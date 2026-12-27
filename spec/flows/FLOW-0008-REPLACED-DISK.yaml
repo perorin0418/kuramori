@@ -1,0 +1,13 @@
+format: sdh/flow@1
+id: FLOW-0008-REPLACED-DISK
+title: 交換した HDD と復元先
+carries: StorageLayout
+steps:
+  - context: provisioning
+  - context: recovery
+    via: REL-0014-LAYOUT-RECOVER
+end_to_end:
+  - id: E2E-0008-REPLACED-DISK
+    statement: "HDD の交換を伴う復元とパリティの再作成で書き込む先は、交換した後の構成で、故障した HDD と同じ割り当て名の HDD だけとする。削除したファイルの復元で書き込む先は、そのファイルがあった割り当て名の HDD だけとする。交換した HDD の識別情報と UUID が対応表に登録されるまで、復元も再作成も始めない"
+    tolerance: 0
+    rationale: "ストーリー STORY-0001 から：復元の操作を間違えるのが怖い。対応表が古いままだと、正常な HDD に書き込むか、次の故障で別の HDD を故障と判定する"

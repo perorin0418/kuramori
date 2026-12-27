@@ -1,0 +1,13 @@
+format: sdh/flow@1
+id: FLOW-0009-SLOT-CAPACITY
+title: 割り当てる HDD の容量
+carries: DiskCapacity
+steps:
+  - context: inventory
+  - context: provisioning
+    via: REL-0007-DISK-BUILD
+end_to_end:
+  - id: E2E-0009-SLOT-CAPACITY
+    statement: "容量は、調べた値をバイトの整数のまま比較し、丸めた値で判定しない。パリティ用の容量は、データ用のどの HDD の容量以上でもある"
+    tolerance: 0
+    rationale: "STORY-0001 に残した手順書の要点から：パリティ用が小さいと、データ用の全体を守れない"

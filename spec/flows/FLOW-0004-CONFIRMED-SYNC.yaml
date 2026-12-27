@@ -1,0 +1,17 @@
+format: sdh/flow@1
+id: FLOW-0004-CONFIRMED-SYNC
+title: 確認した変更の一覧と実行する sync
+carries: ConfirmedOperation
+steps:
+  - context: confirmation
+  - context: protection
+    via: REL-0011-CONFIRM-PROTECT
+end_to_end:
+  - id: E2E-0004-CONFIRMED-SYNC
+    statement: "1 回だけ通す sync は、削除された・書き換わったファイルが、人が画面で確認した一覧にすべて含まれるときだけ実行する。一覧に無いファイルが 1 つでもあれば、件数が同じでも実行せず、確認し直す。1 回の確認で 2 回は実行しない"
+    tolerance: 0
+    rationale: "人から聞いた（STORY-0001 の問い）：通すと、削除したファイルを復元できなくなるので、確認コードを求める。AI が決めた：件数だけを比較すると、確認の後に別のファイルが消えても通るので、一覧で比較する"
+  - id: E2E-0012-CONFIRMED-LIMIT
+    statement: "件数の上限を大きくするときは、確認コードで確認した値だけを保存する。確認していない引き上げは保存しない。小さくするときは確認を求めない"
+    tolerance: 0
+    rationale: "人から聞いた（STORY-0001 の問い）：上限を大きくすると、大量の削除が確認なしに通るので、確認コードを求める"

@@ -1,0 +1,13 @@
+format: sdh/flow@1
+id: FLOW-0005-LAYOUT
+title: 構築した構成と毎晩使う構成
+carries: StorageLayout
+steps:
+  - context: provisioning
+  - context: protection
+    via: REL-0013-LAYOUT-PROTECT
+end_to_end:
+  - id: E2E-0005-LAYOUT
+    statement: "sync と scrub の前にマウントを点検する HDD は、いまの構成の 5 台と、UUID とマウント先まで一致する。1 台でも欠けているか、違う HDD がマウントされていれば、sync も scrub もしない"
+    tolerance: 0
+    rationale: "ストーリー STORY-0001 から：1 台が外れたまま sync すると、その HDD のファイルが消えたものとして扱われ、復元できなくなる"

@@ -1,0 +1,37 @@
+format: sdh/signoff@1
+kind: examination
+bundle: strategy
+by: ai-panel
+at: "2026-12-27T15:17:13Z"
+tool_version: 0.10.0
+files:
+    - path: spec/flows/FLOW-0001-DISK-IDENTITY.yaml
+      blob: 9b8e053586d8a568b5a636ad1e71e9cc46631a35
+    - path: spec/flows/FLOW-0002-CONFIRMED-TARGET.yaml
+      blob: f614879f8398cc24c7bf47ace2361a730465d89b
+    - path: spec/flows/FLOW-0003-CONFIRMED-RECOVERY.yaml
+      blob: ce11d9c782e8f6114dcaab133c152d0cb7e72816
+    - path: spec/flows/FLOW-0004-CONFIRMED-SYNC.yaml
+      blob: 8a351c85969c6ae8664551e89bfb9e2283d37fec
+    - path: spec/flows/FLOW-0005-LAYOUT.yaml
+      blob: 1dacb159747921866578bfc41331db5098bc8813
+    - path: spec/flows/FLOW-0006-RECOVERY-HOLD.yaml
+      blob: 89018d2faf3272d87ced1d27c592403f76a7cdd3
+    - path: spec/flows/FLOW-0007-DISK-HEALTH.yaml
+      blob: fac6184d79f524ef99b9cb0d18a5416e4eeb8742
+    - path: spec/flows/FLOW-0008-REPLACED-DISK.yaml
+      blob: 4ee58bc90c741828e173e32c6e470513e4652151
+    - path: spec/flows/FLOW-0009-SLOT-CAPACITY.yaml
+      blob: d25ff1031eb5fae7336ab87be0c52a99501cd799
+    - path: spec/flows/FLOW-0010-REPLACEMENT-CAPACITY.yaml
+      blob: 51d6159a1145820c62a6cd0fa43cb5fd02cd0ae7
+    - path: spec/flows/FLOW-0011-SYNC-RECORD.yaml
+      blob: 81e8c977130478498cf4a7c3e2947db668ae7dae
+    - path: spec/strategic/context-map.yaml
+      blob: b31c2cec7f1d370062aea81f2b1ab9cb3c49ec00
+    - path: spec/strategic/glossary.yaml
+      blob: 13af97f74d911b1a4654cd3e6b6a25c953ac75bd
+    - path: spec/strategic/quality.yaml
+      blob: 740f838e7a99f6503412526104abcb69ac7f189c
+round: 1
+epoch: 0

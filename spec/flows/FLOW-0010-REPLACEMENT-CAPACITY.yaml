@@ -1,0 +1,13 @@
+format: sdh/flow@1
+id: FLOW-0010-REPLACEMENT-CAPACITY
+title: 交換用の HDD の容量
+carries: DiskCapacity
+steps:
+  - context: inventory
+  - context: recovery
+    via: REL-0009-DISK-RECOVER
+end_to_end:
+  - id: E2E-0010-REPLACEMENT-CAPACITY
+    statement: "容量は、調べた値をバイトの整数のまま比較する。交換用のデータ用の HDD は、復元するデータが収まり、パリティ用の容量以下とする。交換用のパリティ用の HDD は、データ用のどの HDD の容量以上でもある。満たさなければ交換を始めない"
+    tolerance: 0
+    rationale: "STORY-0001 に残した手順書の要点から：復元の途中で容量が足りなくなることと、パリティが足りなくなることを防ぐ"

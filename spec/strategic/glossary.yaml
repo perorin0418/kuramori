@@ -1,0 +1,122 @@
+format: sdh/glossary@1
+terms:
+  - term: HDD の識別情報
+    code_name: DiskIdentity
+    meanings:
+      - context: inventory
+        definition: "型番・シリアル・容量・接続位置・/dev/disk/by-id の名前の組。/dev/sda のような名前は再起動で変わるので含めない。シリアルが重複するか読めない HDD は、OS のディスクのほかに 1 台だけを接続したときにしか、初期化の対象にできない"
+  - term: 容量
+    code_name: DiskCapacity
+    meanings:
+      - context: inventory
+        definition: "HDD の大きさ。バイトの整数で扱い、比較もバイトで行う。TB にするのは画面に出すときだけ"
+  - term: 割り当て名
+    code_name: DiskSlot
+    meanings:
+      - context: inventory
+        definition: "HDD の役割の名前。データ用は d1〜d4、パリティ用は parity1。使い始めたら、HDD を交換しても変えない"
+  - term: 割り当て案
+    code_name: SlotProposal
+    meanings:
+      - context: inventory
+        definition: "どの HDD をどの割り当て名にするかの案。一番大きい 1 台をパリティ用、残り 4 台をデータ用にする"
+  - term: 健康状態
+    code_name: DiskHealth
+    meanings:
+      - context: inventory
+        definition: "SMART の結果と、USB の切断・電圧不足・I/O エラーの記録から求めた、異常なし・故障の兆候あり・調べられない、のどれか。兆候があるときは、その種類と値を持つ"
+  - term: 対応表
+    code_name: DiskRegister
+    meanings:
+      - context: inventory
+        definition: "割り当て名ごとの、HDD の識別情報とファイルシステムの UUID の一覧。UUID の正しい値はここだけに保存する"
+  - term: 構成
+    code_name: StorageLayout
+    meanings:
+      - context: provisioning
+        definition: "対応表に、マウント先と /srv/pool へのまとめ方を加えたもの。使うたびに対応表から作り、UUID を別に保存しない"
+  - term: 初期化
+    code_name: Initialization
+    meanings:
+      - context: provisioning
+        definition: "パーティションを作り、XFS で書き直すこと。HDD のデータはすべて消える"
+  - term: プール
+    code_name: StoragePool
+    meanings:
+      - context: provisioning
+        definition: "4 台のデータ用の HDD をまとめたフォルダ /srv/pool"
+  - term: パリティ
+    code_name: Parity
+    meanings:
+      - context: protection
+        definition: "HDD が 1 台故障したときに、そのデータを計算し直すためのデータ。parity1 に保存する"
+  - term: sync
+    code_name: SyncRun
+    meanings:
+      - context: protection
+        definition: "今のファイルに合わせてパリティを更新すること。更新すると、その前に削除したファイルは復元できなくなる"
+  - term: scrub
+    code_name: ScrubRun
+    meanings:
+      - context: protection
+        definition: "保存されているデータが破損していないかを点検すること"
+  - term: sync の停止
+    code_name: SyncHold
+    meanings:
+      - context: protection
+        definition: "sync と scrub をしない状態。理由（故障の兆候・復元中・復元できないファイルあり）ごとに持つ。読めていた HDD が読めなくなったことは故障の兆候に、パリティの再作成中は復元中に含める。1 つでも残っていれば停止する。解除は、その理由の停止だけに効く。故障の兆候は人の画面での確認、復元中は recovery の依頼、復元できないファイルは確認コードか、やり直した復元の検証の一致で解除する。再起動しても続く"
+  - term: sync の見送り
+    code_name: SyncSkip
+    meanings:
+      - context: protection
+        definition: "件数の超過では sync だけを、HDD の欠けか違う HDD のマウントでは sync と scrub を、その回だけしないこと。次の回にもう一度判定する"
+  - term: 変更の一覧
+    code_name: ChangeSet
+    meanings:
+      - context: protection
+        definition: "前回の sync から削除された・書き換わったファイルのパスの一覧と件数"
+  - term: 件数の上限
+    code_name: ChangeLimit
+    meanings:
+      - context: protection
+        definition: "変更の一覧の件数の上限。最初の値は、削除 100 件、書き換え 500 件。ちょうどの件数までは sync し、超えたら見送る"
+  - term: 復元
+    code_name: RecoveryRun
+    meanings:
+      - context: recovery
+        definition: "削除したファイルか、故障したデータ用の HDD のデータを、最後に sync した時点の状態に計算し直して書くこと"
+  - term: パリティの再作成
+    code_name: ParityRebuild
+    meanings:
+      - context: recovery
+        definition: "故障したパリティ用の HDD を交換した後に、データ用の 4 台からパリティを計算し直して書くこと。毎晩の sync とは別の操作"
+  - term: 交換
+    code_name: DiskReplacement
+    meanings:
+      - context: recovery
+        definition: "故障した HDD の割り当て名に、別の HDD を割り当てること"
+  - term: 確認コード
+    code_name: ConfirmationCode
+    meanings:
+      - context: confirmation
+        definition: "Pi の端末に出る 1 回限りのコード。1 つの操作と 1 つの対象にだけ使える"
+  - term: 確認済みの操作
+    code_name: ConfirmedOperation
+    meanings:
+      - context: confirmation
+        definition: "確認コード（シリアルを読める HDD の初期化ではシリアルも）が一致した、操作の種類と対象の組。対象は、依頼した側が作る照合用の値と表示用の文で表す。1 回実行したら使えなくなる"
+  - term: 操作の記録
+    code_name: OperationRecord
+    meanings:
+      - context: journal
+        definition: "いつ、どの操作を、どの対象に行い、どうなったかの記録 1 件。確認コードと Webhook の URL は含めない"
+  - term: 履歴
+    code_name: History
+    meanings:
+      - context: journal
+        definition: "操作の記録の集まり。1 年を過ぎた記録は自動で削除する。ただし、最後に成功した sync の記録は残す"
+  - term: 通知
+    code_name: Notification
+    meanings:
+      - context: journal
+        definition: "見送り・停止・失敗と、最後に成功した sync からの日数の超過を、画面・ログ・Discord に出すこと"

@@ -1,7 +1,7 @@
 ---
 format: sdh/detail@1
 derives_from:
-  - { id: STORY-0001, blob: 1a68da7cb7b8913050712e82da9ca5c2870567cf }
+  - { id: STORY-0001, blob: 225740f73aae75895c73db049f7d91195be429ec }
 ---
 # 検査範囲の詳細
 
@@ -9,10 +9,10 @@ derives_from:
 
 - **コンテキストを 7 つに分けた**：STORY-0001 の「まとめて使い」「1 台壊れても元に戻せる」「操作を間違えるのも怖い」から決めた。
   - inventory：接続された HDD を読み取り専用で調べ、パリティ用とデータ用の割り当て案を作る。HDD の対応表を持ち、構築が済んだデータ用の HDD にだけ、対応表のコピーを書く。
-  - provisioning：ソフトの導入、初期化、マウント、SnapRAID の設定ファイルの作成、動作の試験を行う。故障した HDD を交換するときの初期化・マウント・fstab の書き直しも、ここだけが行う。
-  - protection：sync と scrub を決まった時刻に実行し、異常があれば sync せずに停止する。停止する件数の上限の設定を持つ。
-  - recovery：削除したファイルと、故障した HDD のデータを復元する。復元が終わるまで sync を停止する。交換した HDD の初期化は provisioning に依頼する。
-  - confirmation：初期化と復元の前に確認コードを照合し、初期化の前には HDD のシリアルも照合する。provisioning と recovery の両方が使う規則なので、1 か所にまとめた。
+  - provisioning：ソフトの導入、初期化、マウント、SnapRAID の設定ファイルの作成までを行う。故障した HDD を交換するときの初期化・マウント・fstab の書き直しも、ここだけが行う。
+  - protection：sync と scrub を決まった時刻に実行し、異常があれば sync しない。最初の sync、動作の試験の合否の判定、タイマーの有効化も行う。復元の試験は recovery が実行して結果を渡し、すべて合格したときだけタイマーを有効にする。件数の上限の設定を持つ。
+  - recovery：削除したファイルと、故障した HDD のデータを復元する。パリティの再作成も行う。復元が終わるまで、protection に sync の停止を依頼する（タイマーは直接操作しない）。交換した HDD の初期化は provisioning に依頼する。
+  - confirmation：初期化、復元、元に戻せない sync の操作の前に確認コードを照合し、初期化の前には HDD のシリアルも照合する。provisioning・recovery・protection が使う規則なので、1 か所にまとめた。
   - journal：操作と sync の履歴を 1 年間残し、失敗を画面・ログ・Discord に通知する。Webhook の URL の設定を持つ。
   - foundation：外部コマンドの実行、ファイルの安全な書き換え、画面の共通のコンポーネントを持つ。業務の規則は置かない。
 - **コードの場所**：コードはまだ無いので、`src/<コンテキスト>/<層>/` に置くと決めた。層は domain・application・infrastructure・presentation の 4 つ（foundation には application が無い）。モジュール宣言は `src/lib.rs` にまとめて書き、`mod.rs` は作らない。`src/main.rs`・`src/lib.rs`・`src/entry/` を除いて、`src/` にどのコンテキストにも対応しないファイルが無いことをテストで確認する。

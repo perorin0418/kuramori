@@ -1,0 +1,13 @@
+format: sdh/flow@1
+id: FLOW-0003-CONFIRMED-RECOVERY
+title: 確認した復元と実行する復元
+carries: ConfirmedOperation
+steps:
+  - context: confirmation
+  - context: recovery
+    via: REL-0012-CONFIRM-RECOVER
+end_to_end:
+  - id: E2E-0003-CONFIRMED-RECOVERY
+    statement: "確認コードを照合した復元・パリティの再作成の種類と対象は、実行するものと一致する。確認していない復元と再作成は実行せず、1 回の確認で 2 回は実行しない"
+    tolerance: 0
+    rationale: "人から聞いた（STORY-0001 の問い）：復元の実行には、1 回限りの確認コードの入力を求める"

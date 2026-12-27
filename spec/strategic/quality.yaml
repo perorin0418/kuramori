@@ -1,0 +1,23 @@
+format: sdh/quality@1
+goals:
+  - id: QLT-0001-UNPROTECTED-DAYS
+    statement: 最後に sync が成功してから 3 日を過ぎたら、毎晩の通知とは別に、画面のすべてのページの上部に警告を出し、ログと Discord に 1 日 1 回通知する
+    measured_by: 画面に出す、最後に成功した sync からの経過日数。一度も成功していなければ、SnapRAID の設定ファイルの作成まで終えた日時から数える
+    unit: 日
+    threshold: { max: 3 }
+    relates_to: [journal, E2E-0011-SYNC-RECORD]
+    rationale: "人から聞いた（STORY-0001 の問い）：3 日。sync が停止している間に増やしたファイルは、HDD が故障すると復元できないため"
+  - id: QLT-0002-HISTORY-DAYS
+    statement: 操作と sync の履歴を 1 年間残す
+    measured_by: 使い始めて 1 年を過ぎた後の、残っているいちばん古い履歴の経過日数
+    unit: 日
+    threshold: { min: 365 }
+    relates_to: [journal]
+    rationale: "人から聞いた（STORY-0001 の問い）：履歴は 1 年を過ぎたら自動で削除する"
+  - id: QLT-0003-RESTORE-MISMATCH
+    statement: 最後の sync の後にファイルを変えていなければ、データ用の HDD が 1 台故障しても、すべてのファイルを、パスと内容（ハッシュ値）が元と一致する状態に復元できる
+    measured_by: 復元の後の検証で、一致しなかったファイルの件数
+    unit: 件
+    threshold: { max: 0 }
+    relates_to: [recovery, E2E-0006-RECOVERY-HOLD]
+    rationale: "ストーリー STORY-0001 から：1 台壊れても元のデータに復元できるようにしたい。SnapRAID は所有者と権限を保存しないので（公式マニュアルの Limitations）、一致の対象に含めず、復元の後に、構築のときに指定したユーザーを所有者に設定し直す"

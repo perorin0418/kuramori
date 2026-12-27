@@ -1,17 +1,191 @@
 format: sdh/context-map@1
 name: kuramori
+purpose: 容量の違う USB HDD を 1 つのフォルダにまとめ、1 台が故障しても元のデータに復元できる NAS ストレージを、ブラウザーの画面から構築・運用・復元する
+background: |
+  自宅の NAS を管理する人は、大事な動画や画像を失いたくない。mergerfs と SnapRAID を使えば実現できるが、手作業では、初期化する HDD を取り違える、
+  大量に消えた状態のままパリティを更新して復元できなくする、復元の途中で sync が動く、といった操作の間違いが怖い。
+  手順書のとおりにコマンドを実行する代わりに、アプリが状態を調べ、危険な操作の前に確認し、異常があれば更新せずに停止して通知する。
 contexts:
   - name: inventory
     title: HDD の調査と割り当て
+    layers: [domain, application, infrastructure, presentation]
   - name: provisioning
     title: ストレージの構築
+    layers: [domain, application, infrastructure, presentation]
   - name: protection
     title: パリティの更新と点検
+    layers: [domain, application, infrastructure, presentation]
   - name: recovery
     title: 復元
+    layers: [domain, application, infrastructure, presentation]
   - name: confirmation
     title: 破壊的な操作の確認
+    layers: [domain, application, infrastructure, presentation]
   - name: journal
     title: 履歴と通知
+    layers: [domain, application, infrastructure, presentation]
   - name: foundation
     title: 共通の基盤
+    layers: [domain, infrastructure, presentation]
+relations:
+  - id: REL-0001-BASE-INVENTORY
+    upstream: foundation
+    downstream: inventory
+    pattern: conformist
+    rationale: "AI が決めた：ディスクを調べるコマンドの実行に使う。画面の共通のコンポーネントも使う。業務の規則は foundation に置かない"
+  - id: REL-0002-BASE-PROVISIONING
+    upstream: foundation
+    downstream: provisioning
+    pattern: conformist
+    rationale: "AI が決めた：初期化のコマンドの実行と、fstab などの設定ファイルをバックアップしてから書き換える処理に使う。画面の共通のコンポーネントも使う。業務の規則は foundation に置かない"
+  - id: REL-0003-BASE-PROTECTION
+    upstream: foundation
+    downstream: protection
+    pattern: conformist
+    rationale: "AI が決めた：SnapRAID の実行と、sync の停止の状態の保存に使う。画面の共通のコンポーネントも使う。業務の規則は foundation に置かない"
+  - id: REL-0004-BASE-RECOVERY
+    upstream: foundation
+    downstream: recovery
+    pattern: conformist
+    rationale: "AI が決めた：SnapRAID の実行と、復元の進み具合の保存に使う。画面の共通のコンポーネントも使う。業務の規則は foundation に置かない"
+  - id: REL-0005-BASE-CONFIRMATION
+    upstream: foundation
+    downstream: confirmation
+    pattern: conformist
+    rationale: "AI が決めた：確認コードの保存と、時刻の取得に使う。画面の共通のコンポーネントも使う。業務の規則は foundation に置かない"
+  - id: REL-0006-BASE-JOURNAL
+    upstream: foundation
+    downstream: journal
+    pattern: conformist
+    rationale: "AI が決めた：履歴の保存と、時刻の取得に使う。画面の共通のコンポーネントも使う。業務の規則は foundation に置かない"
+  - id: REL-0007-DISK-BUILD
+    upstream: inventory
+    downstream: provisioning
+    pattern: customer-supplier
+    carries: [DiskIdentity, DiskSlot, DiskCapacity, DiskRegister]
+    rationale: "ストーリー STORY-0001 から：初期化する HDD を取り違えないように、inventory が調べた識別情報と割り当て案だけを使って初期化する。初期化の直前にも inventory に調べ直しを依頼して照合する。割り当て名・識別情報・UUID の正しい値は inventory の対応表だけに保存し、provisioning は構築と交換のたびに登録する。データ用の HDD に置くコピーの保存先は、登録のときに provisioning が渡す"
+  - id: REL-0008-DISK-PROTECT
+    upstream: inventory
+    downstream: protection
+    pattern: customer-supplier
+    carries: [DiskIdentity, DiskHealth]
+    rationale: "人から聞いた（STORY-0001 の問い）：故障の兆候・USB の切断・電圧不足があれば sync を停止する。調べ方は inventory に 1 つだけ置き、protection は sync の直前に調べた結果を受け取る"
+  - id: REL-0009-DISK-RECOVER
+    upstream: inventory
+    downstream: recovery
+    pattern: customer-supplier
+    carries: [DiskIdentity, DiskSlot, DiskCapacity]
+    rationale: "AI が決めた：交換用の HDD の識別情報と容量を受け取り、大きさの条件を満たすかを判定する。どの HDD が欠けているかは、provisioning の構成で判定する"
+  - id: REL-0010-CONFIRM-BUILD
+    upstream: confirmation
+    downstream: provisioning
+    pattern: customer-supplier
+    carries: [ConfirmedOperation]
+    rationale: "人から聞いた（STORY-0001 の問い）：初期化の前に、端末に出る 1 回限りの確認コードと、その HDD のシリアルの入力を求める。何を確認するか（照合用の値と表示用の文）は依頼する側が同じ識別情報から作り、confirmation は内容を解釈しない。シリアルを読めない HDD では、その 1 台だけを接続していることと確認コードで確認し、シリアルの入力は求めない"
+  - id: REL-0011-CONFIRM-PROTECT
+    upstream: confirmation
+    downstream: protection
+    pattern: customer-supplier
+    carries: [ConfirmedOperation]
+    rationale: "人から聞いた（STORY-0001 の問い）：件数の上限を超えた sync を 1 回だけ通す、件数の上限を大きくする、復元できないファイルが残ったまま sync を再開する、の 3 つの操作に確認コードを求める"
+  - id: REL-0012-CONFIRM-RECOVER
+    upstream: confirmation
+    downstream: recovery
+    pattern: customer-supplier
+    carries: [ConfirmedOperation]
+    rationale: "人から聞いた（STORY-0001 の問い）：復元の実行の前に、確認コードを求める。パリティの再作成も、HDD に書き込む復元の作業なので同じ扱いにする"
+  - id: REL-0013-LAYOUT-PROTECT
+    upstream: provisioning
+    downstream: protection
+    pattern: customer-supplier
+    carries: [StorageLayout]
+    rationale: "AI が決めた：マウントされているべき HDD の一覧は、構成だけで判定する。1 台でも欠けていれば sync しない。最初の sync、動作の試験の合否の判定、タイマーの有効化は、点検と停止を必ず通すように protection が行い、provisioning は SnapRAID の設定ファイルの作成までを行う"
+  - id: REL-0014-LAYOUT-RECOVER
+    upstream: provisioning
+    downstream: recovery
+    pattern: customer-supplier
+    carries: [StorageLayout]
+    rationale: "AI が決めた：交換した HDD の初期化・マウント・fstab の書き直しは provisioning だけが行い、recovery はそれを依頼する。交換用の HDD の初期化は、復元の確認とは別に、FLOW-0002 の初期化の確認が済んでいなければ実行しない。構築が済んだ割り当て名の初期化は、recovery からの交換の依頼だけで受け付ける"
+  - id: REL-0015-HOLD-RECOVER
+    upstream: protection
+    downstream: recovery
+    pattern: customer-supplier
+    carries: [SyncHold]
+    rationale: "STORY-0001 に残した手順書の要点から：復元が終わるまで sync しない。停止は protection が理由ごとに保存し、recovery は「復元中」の停止だけを依頼・解除できる。復元できないファイルが残ったら、recovery が結果を渡し、protection が「復元中」を「復元できないファイルあり」へ 1 回の保存で置き換える。復元をやり直して検証がすべて一致したときも、recovery が結果を渡し、protection が解除する。動作の試験のうち復元の試験は recovery が実行し、結果を protection に渡す。実行中の sync か scrub があれば、終わるまで復元を始めない。順番は、停止、初期化、対応表の更新、復元、検証、停止の解除とする。パリティ用の HDD の交換でも、パリティの再作成は SnapRAID の fix で recovery が行うので、停止したまま完了できる"
+  - id: REL-0016-JOURNAL-PROVISIONING
+    upstream: journal
+    downstream: provisioning
+    pattern: customer-supplier
+    carries: [OperationRecord]
+    rationale: "人から聞いた（STORY-0001 の問い）：操作と sync の履歴を残し、失敗を画面・ログ・Discord に通知する。記録の形と、通知するかどうかの決定は journal が持つ"
+  - id: REL-0017-JOURNAL-PROTECTION
+    upstream: journal
+    downstream: protection
+    pattern: customer-supplier
+    carries: [OperationRecord]
+    rationale: "人から聞いた（STORY-0001 の問い）：sync の成功・見送り・停止・失敗を渡し、最後の成功から 3 日を過ぎたら通知する。AI が決めた：最後の成功から 3 日を過ぎたかは、sync が起動しなくても分かるように、journal が履歴から、sync のタイマーとは別に 1 日 1 回判定する"
+  - id: REL-0018-JOURNAL-RECOVERY
+    upstream: journal
+    downstream: recovery
+    pattern: customer-supplier
+    carries: [OperationRecord]
+    rationale: "人から聞いた（STORY-0001 の問い）：操作と sync の履歴を残し、失敗を画面・ログ・Discord に通知する。記録の形と、通知するかどうかの決定は journal が持つ"
+  - id: REL-0019-JOURNAL-CONFIRMATION
+    upstream: journal
+    downstream: confirmation
+    pattern: customer-supplier
+    carries: [OperationRecord]
+    rationale: "人から聞いた（STORY-0001 の問い）：操作と sync の履歴を残し、失敗を画面・ログ・Discord に通知する。記録の形と、通知するかどうかの決定は journal が持つ"
+public_contracts:
+  - name: ブラウザーの画面
+    kind: Web の画面
+    contexts: [inventory, provisioning, protection, recovery, confirmation, journal]
+    items:
+      - name: http://<Pi のアドレス>:8470/
+        description: LAN 内の機器から、状態の確認と、構築・運用・復元の操作をする。ログインは無い
+        data: "HTML の画面と、画面が使う JSON。HDD の型番・シリアル・容量（バイトの整数）・健康状態、sync の結果と件数、履歴。Webhook の URL と確認コードは出さない"
+        change_risk: "ポートの番号を変えると、保存したブックマークとファイアウォールの許可が使えなくなる。応答に Webhook の URL や確認コードを加えると、LAN 内の誰でも読めてしまう"
+  - name: kuramori コマンド
+    kind: コマンド
+    contexts: [confirmation, protection]
+    items:
+      - name: kuramori code
+        description: Pi の端末で root が実行し、待っている操作の内容と確認コードを表示する
+        data: "引数なし。操作の種類・対象（初期化なら、HDD の型番・シリアル・容量・接続位置）・確認コード・期限を文字で出し、終了コードを返す"
+        change_risk: "root 以外でも読めるようにすると、端末に入れない人が HDD を初期化できる。コマンドの名前を変えると、画面の案内のとおりに実行した人が失敗する"
+      - name: kuramori sync・kuramori scrub
+        description: systemd のタイマーが実行し、点検してから sync か scrub をする
+        data: "引数なし。結果をログに出し、成功は終了コード 0、見送り・停止・失敗は 0 以外を返す"
+        change_risk: "見送り・停止のときの終了コードを 0 に変えると、systemd が成功とみなし、失敗に気づけない"
+      - name: kuramori serve
+        description: systemd のサービスとして、ブラウザーの画面を提供する
+        data: "引数なし。設定は /etc/kuramori から読む"
+        change_risk: "名前を変えると、前のバージョンのユニットからサービスが起動しなくなる"
+  - name: 設定とデータのファイル
+    kind: ファイル
+    contexts: [inventory, provisioning, protection, recovery, confirmation, journal]
+    items:
+      - name: /etc/kuramori
+        description: 件数の上限と Webhook の URL を保存する設定
+        data: "TOML。消えたファイルの上限と書き換わったファイルの上限（0 以上の整数・件）。Webhook の URL は、root だけが読める別のファイルに書く"
+        change_risk: "項目の名前を変えると、RPM の更新後に人の設定が無視され、既定の件数に戻る。読める人を増やすと Webhook の URL が漏れる"
+      - name: /var/lib/kuramori と、データ用の HDD に置く対応表のコピー
+        description: HDD の対応表・構築のときに指定したユーザー・sync の停止の状態・復元の進み具合・待っている確認・履歴
+        data: "JSON。対応表は、名前（d1〜d4・parity1）・型番・シリアル・容量（バイト）・ファイルシステムの UUID。日時は時差つきの RFC 3339。確認コードは root だけが読めるファイルに書き、使うか期限が切れたら削除する"
+        change_risk: "形を変えると、更新した後に前のバージョンの対応表を読めず、どの HDD が故障したかを調べられない。容量の単位を変えると、交換用の HDD の大きさの確認を誤る"
+      - name: /etc/fstab・/etc/snapraid.conf に書く行
+        description: HDD と /srv/pool のマウントと、SnapRAID の構成
+        data: "HDD ごとの UUID とマウント先（/mnt/disks/d1〜d4・parity1）、/srv/pool の mergerfs の行、SnapRAID の data の名前"
+        change_risk: "SnapRAID の data の名前を変えると、それまでのパリティと対応しなくなり、復元できなくなる"
+      - name: /srv/pool
+        description: 4 台のデータ用の HDD をまとめたフォルダ。人や、ほかのソフトが読み書きする
+        data: "利用者のファイル。所有者は、構築のときに指定した Linux のユーザー"
+        change_risk: "パスや所有者を変えると、ここに書き込む人やソフトが失敗する"
+  - name: RPM のパッケージ
+    kind: 配布物
+    contexts: [provisioning]
+    items:
+      - name: kuramori の aarch64 の RPM
+        description: GitHub Releases から取得し、dnf install で入れる
+        data: "実行ファイル、systemd のユニット、firewalld のサービスの定義。/etc/kuramori の設定は、更新で上書きしない"
+        change_risk: "設定の扱いを変えると、更新のときに人の設定が消える。ユニットの名前を変えると、有効にしたタイマーが動かなくなる"

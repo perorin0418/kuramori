@@ -1,0 +1,99 @@
+format: sdh/resolutions@1
+bundle: strategy
+entries:
+    - key: S4:sec-e2e-FLOW-0001-DISK-IDENTITY
+      rule: S4
+      title: 流れ FLOW-0001-DISK-IDENTITY（初期化する HDD の取り違えの防止）の通しの約束 1 件は、この内容でよいですか。
+      how: accepted
+      note: 初期化の直前に識別情報をすべて照合し、シリアル重複のときは 1 台だけ接続するという人の答えどおりなので、取り違えを防げる。
+      by: ai-panel
+      at: "2026-12-27T15:17:13Z"
+      via: panel
+    - key: S4:sec-e2e-FLOW-0002-CONFIRMED-TARGET
+      rule: S4
+      title: 流れ FLOW-0002-CONFIRMED-TARGET（確認した初期化と実行する初期化）の通しの約束 1 件は、この内容でよいですか。
+      how: accepted
+      note: 確認コードとシリアルを求める答えに合い、確認の使い回しも防ぐ。シリアルを読めないときの代わりの確認も決まっている。
+      by: ai-panel
+      at: "2026-12-27T15:17:13Z"
+      via: panel
+    - key: S4:sec-e2e-FLOW-0003-CONFIRMED-RECOVERY
+      rule: S4
+      title: 流れ FLOW-0003-CONFIRMED-RECOVERY（確認した復元と実行する復元）の通しの約束 1 件は、この内容でよいですか。
+      how: accepted
+      note: 復元に確認コードを求める答えに合い、HDD に書き込むパリティの再作成も同じ扱いにしている。
+      by: ai-panel
+      at: "2026-12-27T15:17:13Z"
+      via: panel
+    - key: S4:sec-e2e-FLOW-0004-CONFIRMED-SYNC
+      rule: S4
+      title: 流れ FLOW-0004-CONFIRMED-SYNC（確認した変更の一覧と実行する sync）の通しの約束 2 件は、この内容でよいですか。
+      how: accepted
+      note: 約束 2 件とも人の答えに合う。件数でなく一覧で比べるので、確認の後に消えた別のファイルを見逃さない。
+      by: ai-panel
+      at: "2026-12-27T15:17:13Z"
+      via: panel
+    - key: S4:sec-e2e-FLOW-0005-LAYOUT
+      rule: S4
+      title: 流れ FLOW-0005-LAYOUT（構築した構成と毎晩使う構成）の通しの約束 1 件は、この内容でよいですか。
+      how: accepted
+      note: HDD の欠けと違う HDD のマウントの両方で sync しないので、手順書の「アンマウントすると sync しない」を満たす。
+      by: ai-panel
+      at: "2026-12-27T15:17:13Z"
+      via: panel
+    - key: S4:sec-e2e-FLOW-0006-RECOVERY-HOLD
+      rule: S4
+      title: 流れ FLOW-0006-RECOVERY-HOLD（復元中の sync の停止）の通しの約束 1 件は、この内容でよいですか。
+      how: accepted
+      note: 「復元が終わるまで sync しない」と、確認コードで再開する答えに合う。やり直した復元による解除の書き足しは次の工程でよい。
+      by: ai-panel
+      at: "2026-12-27T15:17:13Z"
+      via: panel
+    - key: S4:sec-e2e-FLOW-0007-DISK-HEALTH
+      rule: S4
+      title: 流れ FLOW-0007-DISK-HEALTH（故障の兆候と sync の停止）の通しの約束 1 件は、この内容でよいですか。
+      how: accepted
+      note: 新しい兆候・悪化・読めなくなったときは停止し、確認済みの同じ兆候と最初から読めない HDD では続けるという、3 つの答えとそろっている。
+      by: ai-panel
+      at: "2026-12-27T15:17:13Z"
+      via: panel
+    - key: S4:sec-e2e-FLOW-0008-REPLACED-DISK
+      rule: S4
+      title: 流れ FLOW-0008-REPLACED-DISK（交換した HDD と復元先）の通しの約束 1 件は、この内容でよいですか。
+      how: accepted
+      note: 書き込む先を同じ割り当て名の HDD に限り、対応表の登録より前に始めないので、正常な HDD への誤った書き込みを防げる。
+      by: ai-panel
+      at: "2026-12-27T15:17:13Z"
+      via: panel
+    - key: S4:sec-e2e-FLOW-0009-SLOT-CAPACITY
+      rule: S4
+      title: 流れ FLOW-0009-SLOT-CAPACITY（割り当てる HDD の容量）の通しの約束 1 件は、この内容でよいですか。
+      how: accepted
+      note: パリティ用はデータ用の最大以上という手順書の条件を、丸めないバイトの値で判定している。
+      by: ai-panel
+      at: "2026-12-27T15:17:13Z"
+      via: panel
+    - key: S4:sec-e2e-FLOW-0010-REPLACEMENT-CAPACITY
+      rule: S4
+      title: 流れ FLOW-0010-REPLACEMENT-CAPACITY（交換用の HDD の容量）の通しの約束 1 件は、この内容でよいですか。
+      how: accepted
+      note: 交換用のデータ用 HDD の条件は手順書どおりで、パリティ用を交換するときの条件も決まっている。
+      by: ai-panel
+      at: "2026-12-27T15:17:13Z"
+      via: panel
+    - key: S4:sec-e2e-FLOW-0011-SYNC-RECORD
+      rule: S4
+      title: 流れ FLOW-0011-SYNC-RECORD（sync の結果と履歴・通知）の通しの約束 1 件は、この内容でよいですか。
+      how: accepted
+      note: 画面とログに必ず残し、Discord は設定したときだけという答えに合い、送信に失敗しても記録が残る。
+      by: ai-panel
+      at: "2026-12-27T15:17:13Z"
+      via: panel
+    - key: S7:sheet-summary
+      rule: S7
+      title: 業務を 7 つのコンテキストに分け、コンテキストどうしの関係を 19 件にしています。このコンテキストの分け方と関係の向きは、業務の実態どおりですか。
+      how: accepted
+      note: 初期化は provisioning、停止は protection、確認は confirmation と責任が 1 か所ずつに決まり、19 件の関係の向きも、情報や機能を提供する側から使う側へそろっている。
+      by: ai-panel
+      at: "2026-12-27T15:17:13Z"
+      via: panel
