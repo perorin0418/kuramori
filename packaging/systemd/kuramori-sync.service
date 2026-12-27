@@ -1,0 +1,10 @@
+[Unit]
+Description=kuramori: update the SnapRAID parity
+After=local-fs.target kuramori.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/kuramori sync
+Nice=10
+IOSchedulingClass=idle
+UMask=0077

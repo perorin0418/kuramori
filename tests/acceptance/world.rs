@@ -89,10 +89,14 @@ pub struct State {
     dirs: BTreeSet<String>,
     turn: usize,
     hooks: Vec<(String, u32, Hook)>,
+    /// HDD の空き（割り当て名ごと）。無ければ 500 GB。
+    pub free: BTreeMap<String, u64>,
 }
 
 struct Inner {
     root: PathBuf,
+    /// プールの見え方を合わせる処理を、2 つのスレッドで同時に行わない。
+    pool: Mutex<()>,
     state: Mutex<State>,
 }
 
@@ -160,8 +164,9 @@ impl World {
             dirs: BTreeSet::new(),
             turn: 0,
             hooks: vec![],
+            free: BTreeMap::new(),
         };
-        let w = Self { inner: Arc::new(Inner { root, state: Mutex::new(state) }) };
+        let w = Self { inner: Arc::new(Inner { root, pool: Mutex::new(()), state: Mutex::new(state) }) };
         w.plug("mmcblk0", "SD", "OS-SERIAL", 64 * GB, "");
         w.with(|s| {
             s.disks[0].os = true;
@@ -284,6 +289,12 @@ impl World {
         self.edit(name, |d| d.connected = false);
     }
 
+    /// 割り当て名の場所に、別の UUID の HDD がマウントされていることにする。
+    pub fn swap_uuid(&self, slot: &str) {
+        let target = self.mount_point(slot);
+        self.with(|s| s.mounts.iter_mut().find(|m| m.target == target).unwrap().uuid = "other-uuid".into());
+    }
+
     pub fn replug(&self, name: &str) {
         self.edit(name, |d| {
             d.connected = true;
@@ -386,6 +397,23 @@ impl World {
         let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(f));
         assert!(result.is_err_and(|e| e.is::<PowerCut>()), "電源が切れるところまで進まなかった");
         self.reboot();
+    }
+
+    /// プロセスだけが強制終了されるまで動かす。OS は動き続ける。
+    pub fn until_killed<T>(&self, f: impl FnOnce() -> T) {
+        let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(f));
+        assert!(result.is_err_and(|e| e.is::<PowerCut>()), "強制終了するところまで進まなかった");
+    }
+
+    /// 次の snapraid のコマンドに、決めたログと終了コードを返させる。
+    pub fn fake_snapraid(&self, command: &str, code: i32, log: &str) {
+        let log = log.to_string();
+        self.on(&format!(".log {command}"), 1, move |w| {
+            let args = w.state().log.last().unwrap().args.clone();
+            let at = args.iter().position(|a| a == "-l").unwrap();
+            fs::write(&args[at + 1], &log).unwrap();
+            Some(Ok(Output { code, stdout: String::new(), stderr: String::new() }))
+        });
     }
 
     /// OS を起動し直す。fstab のとおりにマウントする。
@@ -553,6 +581,7 @@ impl World {
 
     /// プールの見え方と、各 HDD のファイルを合わせる。新しいファイルは、HDD へ順に振り分ける。
     pub fn sync_pool(&self) {
+        let _gate = self.inner.pool.lock().unwrap_or_else(|e| e.into_inner());
         let pool = self.paths().pool();
         let found = self.state().mounts.iter().find(|m| m.target == text(&pool)).cloned();
         let Some(m) = found else { return };
@@ -630,12 +659,6 @@ impl World {
         written
     }
 
-    pub fn pool_remove(&self, rel: &str) {
-        self.sync_pool();
-        fs::remove_file(self.paths().pool().join(rel)).unwrap();
-        self.sync_pool();
-    }
-
     pub fn pool_hash(&self, rel: &str) -> Option<String> {
         self.sync_pool();
         fs::read(self.paths().pool().join(rel)).ok().map(|b| hex(&Sha256::digest(b)))
@@ -678,6 +701,10 @@ impl World {
                     d.writes += 1;
                 });
                 ok("")
+            }
+            "df" if a.contains(&"--output=avail") => {
+                let slot = last.rsplit('/').next().unwrap();
+                ok(format!("Avail\n{}\n", self.state().free.get(slot).copied().unwrap_or(500 * GB)))
             }
             "df" => ok(format!("Used\n{}\n", tree(Path::new(last)).len() * 1000)),
             "mount" => self.mount(&a),

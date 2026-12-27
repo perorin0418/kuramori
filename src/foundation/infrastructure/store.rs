@@ -104,7 +104,14 @@ pub fn backup(path: &Path, now: &Timestamp) -> Outcome<Option<PathBuf>> {
 
 /// プロセスが終わると自動で外れるロック。
 pub struct Lock {
-    _file: File,
+    file: File,
+}
+
+impl Drop for Lock {
+    /// 閉じるだけでは、同じときに起動した子プロセスが、起動し終わるまでロックを持ち続けることがある。
+    fn drop(&mut self) {
+        let _ = self.file.unlock();
+    }
 }
 
 fn open_lock(path: &Path) -> Outcome<File> {
@@ -119,12 +126,15 @@ impl Lock {
     pub fn wait(path: &Path) -> Outcome<Lock> {
         let file = open_lock(path)?;
         file.lock().map_err(|e| write_error(path, e))?;
-        Ok(Lock { _file: file })
+        Ok(Lock { file })
     }
 
     /// ほかが持っていれば None を返す。
     pub fn attempt(path: &Path) -> Outcome<Option<Lock>> {
         let file = open_lock(path)?;
-        Ok(file.try_lock().is_ok().then_some(Lock { _file: file }))
+        if file.try_lock().is_err() {
+            return Ok(None);
+        }
+        Ok(Some(Lock { file }))
     }
 }

@@ -1,0 +1,237 @@
+//! sync と scrub の実行。
+
+use super::health::Health;
+use super::hold::Hold;
+use super::limits::Limits;
+use crate::foundation::domain::problem::{Outcome, Problem};
+use crate::foundation::domain::timestamp::Timestamp;
+use crate::foundation::infrastructure::env::{Env, random_hex};
+use crate::foundation::infrastructure::store::{self, Lock};
+use crate::journal::application::journal::{Ending, Journal, OpenRun};
+use crate::journal::domain::operation_record::OperationKind;
+use crate::provisioning::application::build::Build;
+use crate::provisioning::application::pool::Pool;
+use crate::protection::domain::change_limit::ChangeLimit;
+use crate::protection::domain::change_set::{ChangeKind, ChangeSet};
+use crate::protection::domain::scrub_run::{OLDER_THAN_DAYS, PERCENT, ScrubRun};
+use crate::protection::domain::shared::DiskSlot;
+use crate::protection::domain::sync_run::{RunState, SyncMode, SyncRun, SyncSkip};
+use crate::protection::infrastructure::snapraid;
+use serde::{Deserialize, Serialize};
+use std::path::PathBuf;
+
+/// 終わりを記録していない実行を保存するフォルダの名前。
+pub const OWNER: &str = "protection";
+
+/// 見送った sync の変更の一覧。人は、これを見て 1 回だけ通すかを決める。
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SkippedChanges {
+    pub id: String,
+    pub at: Timestamp,
+    pub changes: ChangeSet,
+}
+
+#[derive(Clone)]
+pub struct Runner {
+    env: Env,
+    journal: Journal,
+    hold: Hold,
+    health: Health,
+    limits: Limits,
+    pool: Pool,
+    build: Build,
+}
+
+impl Runner {
+    pub fn new(env: Env) -> Self {
+        Self {
+            journal: Journal::new(env.clone()),
+            hold: Hold::new(env.clone()),
+            health: Health::new(env.clone()),
+            limits: Limits::new(env.clone()),
+            pool: Pool::new(env.clone()),
+            build: Build::new(env.clone()),
+            env,
+        }
+    }
+
+    fn skipped_path(&self) -> PathBuf {
+        self.env.paths.var("skipped.json")
+    }
+
+    /// 件数の上限で見送ったままの変更。
+    pub fn skipped_changes(&self) -> Option<SkippedChanges> {
+        store::load(&self.skipped_path()).ok().flatten()
+    }
+
+    /// 動いているものが終わるのを待ってから、sync する。
+    pub fn sync(&self, mode: SyncMode) -> SyncRun {
+        match snapraid::wait(&self.env) {
+            Ok(lock) => self.sync_with(&lock, mode),
+            Err(p) => SyncRun { mode, state: p.into() },
+        }
+    }
+
+    /// 実行権を持って呼ぶ。
+    pub fn sync_with(&self, _lock: &Lock, mode: SyncMode) -> SyncRun {
+        let state = self.recorded(OperationKind::Sync, mode.is_trial(), || self.try_sync(&mode));
+        SyncRun { mode, state }
+    }
+
+    /// `full` なら全体を、そうでなければ 8% ずつ点検する。
+    pub fn scrub(&self, full: bool) -> ScrubRun {
+        let state = match snapraid::wait(&self.env) {
+            Ok(_lock) => self.recorded(OperationKind::Scrub, false, || self.try_scrub(full)),
+            Err(p) => p.into(),
+        };
+        ScrubRun { state }
+    }
+
+    /// 始める前に実行の ID を保存し、終わり方を 1 件記録する（INV-0308）。
+    fn recorded(&self, kind: OperationKind, trial: bool, work: impl FnOnce() -> Outcome<RunState>) -> RunState {
+        let target = if trial { "動作の試験" } else { "" };
+        let begun = self.close_stale().and_then(|_| self.journal.begin(OWNER, kind, target, ""));
+        let run: OpenRun = match begun {
+            Ok(run) => run,
+            Err(p) => return p.into(),
+        };
+        let state = work().unwrap_or_else(RunState::from);
+        let mut reason = state.reason();
+        if trial && !state.is_success() {
+            reason = format!("動作の試験で、わざと起こしたか、試験の途中で起きたものです。{reason}");
+        }
+        let ending = Ending::because(reason).next(state.next()).files(state.files());
+        if let Err(p) = self.journal.finish(OWNER, &run, state.outcome(), ending) {
+            eprintln!("{} の終わりを記録できませんでした：{p}", kind.label());
+        }
+        state
+    }
+
+    /// 前の実行が途中で終わっていたら、失敗として記録する。実行権を持って呼ぶ。
+    fn close_stale(&self) -> Outcome<()> {
+        for run in self.journal.open_runs(OWNER) {
+            let why = Ending::because("途中で電源が切れたか、強制終了されました。").next("次の sync か scrub で、続きから処理します。");
+            self.journal.finish(OWNER, &run, crate::journal::domain::operation_record::OperationOutcome::Failed, why)?;
+        }
+        Ok(())
+    }
+
+    /// 起動したとき。別のプロセスが動かしている最中なら、何もしない。
+    pub fn recover(&self) -> Outcome<()> {
+        match snapraid::attempt(&self.env)? {
+            Some(_lock) => self.close_stale(),
+            None => Ok(()),
+        }
+    }
+
+    /// 停止の理由 → 5 台のマウント → 故障の兆候の順に点検する（INV-0303）。満たさなければ、その終わり方を返す。
+    fn check(&self) -> Outcome<Option<RunState>> {
+        if !self.build.current()?.is_some_and(|b| b.is_configured()) {
+            return Err(Problem::new("NAS の構築が済んでいません。", "画面の「構築」を最後まで進めてください。"));
+        }
+        self.limits.current()?;
+        if let Some(state) = self.check_again()? {
+            return Ok(Some(state));
+        }
+        self.health.check()?;
+        self.held()
+    }
+
+    fn held(&self) -> Outcome<Option<RunState>> {
+        let hold = self.hold.load()?;
+        Ok(hold.is_held().then(|| RunState::Held { reason: hold.describe(), next: hold.next() }))
+    }
+
+    /// 実行の直前に、停止とマウントをもう一度確かめる。
+    fn check_again(&self) -> Outcome<Option<RunState>> {
+        if let Some(held) = self.held()? {
+            return Ok(Some(held));
+        }
+        let states = self.pool.states()?;
+        let mut missing: Vec<(DiskSlot, String)> =
+            states.iter().filter(|(_, s)| !s.is_ready()).map(|(slot, s)| (*slot, s.describe().to_string())).collect();
+        for slot in DiskSlot::ALL {
+            if !states.iter().any(|(s, _)| *s == slot) {
+                missing.push((slot, "対応表に無い".into()));
+            }
+        }
+        if missing.is_empty() {
+            return Ok(None);
+        }
+        // 欠けを見つけたことを provisioning に伝え、プールを読み取り専用にする。
+        if let Err(p) = self.pool.inspect() {
+            eprintln!("プールの点検に失敗しました：{p}");
+        }
+        Ok(Some(RunState::Skipped(SyncSkip::Missing(missing))))
+    }
+
+    fn try_sync(&self, mode: &SyncMode) -> Outcome<RunState> {
+        if let Some(state) = self.check()? {
+            return Ok(state);
+        }
+        let found = snapraid::diff(&self.env);
+        // 比べている間に HDD が外れると、その HDD のファイルがすべて消えたように見える。件数より先に確かめる。
+        if let Some(state) = self.check_again()? {
+            return Ok(state);
+        }
+        let snapraid::Diff { changes: found, unchanged } = found?;
+        let changes = ChangeSet::new(&found);
+        let count = |kind| found.iter().filter(|c| c.kind == kind).count() as u64;
+        let (removed, updated) = (count(ChangeKind::Removed), count(ChangeKind::Updated));
+        let over = |limit: ChangeLimit| {
+            (!limit.allows(removed, updated)).then(|| SyncSkip::TooMany {
+                removed: changes.paths(ChangeKind::Removed),
+                updated: changes.paths(ChangeKind::Updated),
+                limit,
+            })
+        };
+        let skip = match mode {
+            SyncMode::Nightly => over(self.limits.current()?),
+            SyncMode::TrialLimit => over(ChangeLimit { max_removed: 0, max_updated: 0 }),
+            SyncMode::Trial(folders) if changes.is_only_under(folders) => None,
+            SyncMode::Trial(_) => over(self.limits.current()?),
+            SyncMode::Passed(confirmed) => {
+                let extra = changes.missing_from(confirmed);
+                (!extra.is_empty()).then_some(SyncSkip::NotConfirmed(extra))
+            }
+        };
+        if let Some(skip) = skip {
+            if *mode != SyncMode::TrialLimit {
+                store::save(&self.skipped_path(), &SkippedChanges { id: random_hex(8), at: self.env.now(), changes })?;
+            }
+            return Ok(RunState::Skipped(skip));
+        }
+        let report = snapraid::run(&self.env, &snapraid::args(&["sync"]))?;
+        if !report.ok() {
+            return Ok(report.failure("sync").into());
+        }
+        store::remove(&self.skipped_path())?;
+        Ok(RunState::Succeeded { unchanged })
+    }
+
+    fn try_scrub(&self, full: bool) -> Outcome<RunState> {
+        if let Some(state) = self.check()? {
+            return Ok(state);
+        }
+        if let Some(state) = self.check_again()? {
+            return Ok(state);
+        }
+        let (percent, days) = (PERCENT.to_string(), OLDER_THAN_DAYS.to_string());
+        let args: &[&str] = if full { &["-p", "full", "scrub"] } else { &["-p", &percent, "-o", &days, "scrub"] };
+        let report = snapraid::run(&self.env, &snapraid::args(args))?;
+        if report.ok() {
+            return Ok(RunState::Succeeded { unchanged: false });
+        }
+        let files: Vec<String> = report.damaged().into_iter().map(|(disk, path)| format!("{disk}: {path}")).collect();
+        if files.is_empty() {
+            return Ok(report.failure("scrub").into());
+        }
+        Ok(RunState::Failed {
+            why: Problem::new(
+                format!("壊れたデータが見つかりました（ファイル {} 件）。ファイルは変更していません。", files.len()),
+                "Pi の端末で sudo snapraid -e fix を実行すると、壊れた部分をパリティから直します。続けて sudo kuramori scrub を実行し、成功すれば直っています。直すまでは、このファイルを書き換えないでください。",
+            ),
+            files,
+        })
+    }
+}

@@ -82,6 +82,51 @@ pub mod provisioning {
     }
 }
 
+pub mod protection {
+    pub mod domain {
+        pub mod acknowledged_sign;
+        pub mod change_limit;
+        pub mod change_set;
+        pub mod parity;
+        pub mod protection_setup;
+        pub mod scrub_run;
+        pub mod shared;
+        pub mod sync_hold;
+        pub mod sync_run;
+    }
+    pub mod application {
+        pub mod health;
+        pub mod hold;
+        pub mod limits;
+        pub mod pass;
+        pub mod runner;
+        pub mod service;
+        pub mod trial;
+    }
+    pub mod infrastructure {
+        pub mod settings;
+        pub mod snapraid;
+        pub mod system;
+    }
+}
+
+pub mod recovery {
+    pub mod domain {
+        pub mod disk_replacement;
+        pub mod recovery_run;
+        pub mod shared;
+    }
+    pub mod application {
+        pub mod restore;
+        pub mod replacement;
+        pub mod service;
+    }
+    pub mod infrastructure {
+        pub mod rescue;
+    }
+}
+
 pub mod entry {
+    pub mod command;
     pub mod startup;
 }

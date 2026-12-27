@@ -191,12 +191,17 @@ impl Initialize {
     }
 
     pub fn cancel(&self, id: &str) -> Outcome<()> {
-        let mut i = self.open(id)?;
-        if i.is_running() {
+        if self.open(id)?.is_running() {
             return Err(Problem::new("初期化が動いているので、取り消せません。", "終わるのを待ってください。"));
         }
-        self.confirmation.cancel(&i.confirmation_id, "初期化の依頼を取り消しました。")?;
-        self.close(&mut i, InitializationState::Cancelled, &Problem::new("人が取り消しました。", ""))
+        self.abandon(id, &Problem::new("人が取り消しました。", ""))
+    }
+
+    /// 確認が済んだ後に、続けられない理由が見つかった。書き込まずに取り消す。
+    pub fn abandon(&self, id: &str, why: &Problem) -> Outcome<()> {
+        let mut i = self.open(id)?;
+        self.confirmation.cancel(&i.confirmation_id, &why.cause)?;
+        self.close(&mut i, InitializationState::Cancelled, why)
     }
 
     /// 確認した 1 台を初期化する。失敗したら、設定を元に戻してから失敗を保存する。

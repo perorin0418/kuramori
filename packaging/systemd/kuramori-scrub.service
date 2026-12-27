@@ -1,0 +1,10 @@
+[Unit]
+Description=kuramori: check the data and the SnapRAID parity
+After=local-fs.target kuramori.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/kuramori scrub
+Nice=10
+IOSchedulingClass=idle
+UMask=0077

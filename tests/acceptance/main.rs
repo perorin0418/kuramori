@@ -2,10 +2,15 @@
 
 mod build;
 mod confirm;
+mod health;
 mod history;
 mod initialize;
 mod pool;
+mod replace;
+mod restore;
 mod software;
 mod steps;
 mod survey;
+mod sync;
+mod trial;
 mod world;

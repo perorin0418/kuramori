@@ -8,9 +8,18 @@ use kuramori::inventory::domain::disk_identity::DiskSlot;
 use kuramori::inventory::domain::disk_survey::DiskSurvey;
 use kuramori::journal::application::journal::Journal;
 use kuramori::journal::domain::operation_record::{OperationKind, OperationOutcome, OperationRecord};
+use kuramori::protection::application::health::Health;
+use kuramori::protection::application::hold::Hold;
+use kuramori::protection::application::limits::Limits;
+use kuramori::protection::application::pass::Pass;
+use kuramori::protection::application::runner::Runner;
+use kuramori::protection::application::trial::Trial;
+use kuramori::protection::domain::sync_run::{RunState, SyncMode};
 use kuramori::provisioning::application::build::Build;
 use kuramori::provisioning::application::initialize::Initialize;
 use kuramori::provisioning::application::pool::Pool;
+use kuramori::recovery::application::replacement::Replacement;
+use kuramori::recovery::application::restore::Restore;
 use kuramori::provisioning::domain::disk_initialization::Purpose;
 
 pub fn slot(name: &str) -> DiskSlot {
@@ -35,6 +44,61 @@ impl World {
     }
     pub fn pool(&self) -> Pool {
         Pool::new(self.env())
+    }
+
+    pub fn runner(&self) -> Runner {
+        Runner::new(self.env())
+    }
+    pub fn hold(&self) -> Hold {
+        Hold::new(self.env())
+    }
+    pub fn health(&self) -> Health {
+        Health::new(self.env())
+    }
+    pub fn limits(&self) -> Limits {
+        Limits::new(self.env())
+    }
+    pub fn pass(&self) -> Pass {
+        Pass::new(self.env())
+    }
+    pub fn restore(&self) -> Restore {
+        Restore::new(self.env())
+    }
+    pub fn replacement(&self) -> Replacement {
+        Replacement::new(self.env())
+    }
+
+    /// 選んだものの復元を、依頼から実行まで行う。
+    pub fn restore_now(&self, chosen: &[&str]) -> Outcome<()> {
+        self.sync_pool();
+        self.restore().search()?;
+        self.restore().request(&chosen.iter().map(|c| c.to_string()).collect::<Vec<_>>())?;
+        self.restore().confirm(&self.code())?;
+        self.restore().execute()
+    }
+
+    /// 5 秒ごとの処理を 1 回行う。
+    pub fn tick(&self) {
+        let problems = kuramori::entry::startup::Ticker::default().tick(&self.env());
+        assert!(problems.is_empty(), "{problems:?}");
+    }
+
+    /// 試験用のファイルを小さくした、動作の試験。
+    pub fn trial(&self) -> Trial {
+        Trial::new(self.env()).with_file_bytes(2000)
+    }
+
+    /// 毎晩の sync を 1 回動かし、終わり方を返す。
+    pub fn sync(&self) -> RunState {
+        self.sync_pool();
+        let state = self.runner().sync(SyncMode::Nightly).state;
+        println!("実際: sync={}、理由={}", state.outcome().label(), state.reason());
+        state
+    }
+
+    /// snapraid の決まったコマンドを動かした回数。
+    pub fn snapraid(&self, command: &str) -> usize {
+        self.state().log.iter().filter(|c| c.program == "snapraid" && c.args.iter().any(|a| a == command)).count()
     }
 
     pub fn survey(&self) -> DiskSurvey {
@@ -93,6 +157,11 @@ impl World {
         w.build().configure().unwrap();
         w
     }
+}
+
+/// 前に sync した中身と、同じ大きさで違う中身。
+pub fn body(n: usize) -> String {
+    format!("file {n:05}").repeat(20)
 }
 
 pub fn text_of<T: std::fmt::Debug>(r: Outcome<T>) -> String {

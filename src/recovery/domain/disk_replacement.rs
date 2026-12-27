@@ -1,0 +1,88 @@
+//! HDD の交換。
+
+use super::shared::{DiskCapacity, DiskIdentity, DiskSlot};
+use crate::foundation::domain::problem::{Outcome, Problem};
+use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
+
+const GB: u64 = 1_000_000_000;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ReplacementState {
+    Detected,
+    Holding,
+    Initializing,
+    Initialized,
+    Restoring,
+    Completed,
+    Withdrawn,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DiskReplacement {
+    pub id: String,
+    pub run_id: String,
+    pub slot: DiskSlot,
+    pub state: ReplacementState,
+    /// 最初に外す HDD。
+    pub old: DiskIdentity,
+    /// この交換で外した HDD の UUID。交換用には選べない（INV-0415）。
+    pub removed: Vec<String>,
+    /// まだ読める HDD を、故障の兆候で交換している。
+    pub by_sign: bool,
+    /// 動いている sync が無いことを確かめ、取り外せる状態にした。
+    pub can_unplug: bool,
+    pub initialization_id: String,
+    pub registered: bool,
+    pub recovery_id: String,
+    /// 直近に成功した sync の時点の、この HDD のファイルの合計。
+    pub file_bytes: u64,
+    /// 停止とプールの理由を取り除くところまで済んだか。
+    pub settled: bool,
+    pub reason: String,
+}
+
+impl DiskReplacement {
+    pub fn is_open(&self) -> bool {
+        !matches!(self.state, ReplacementState::Completed | ReplacementState::Withdrawn)
+    }
+}
+
+/// 交換用の HDD に要る容量（INV-0408）。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct CapacityRange {
+    pub min: DiskCapacity,
+    pub max: Option<DiskCapacity>,
+}
+
+impl CapacityRange {
+    pub fn of(slot: DiskSlot, capacities: &BTreeMap<DiskSlot, DiskCapacity>, file_bytes: u64) -> Self {
+        if slot.is_parity() {
+            let data = capacities.iter().filter(|(s, _)| !s.is_parity()).map(|(_, c)| *c).max();
+            return Self { min: data.unwrap_or(DiskCapacity::from_bytes(0)), max: None };
+        }
+        // 2% と 1 GB は、XFS の管理領域の分。端数は切り上げる。
+        let needed = file_bytes + file_bytes.div_ceil(50) + GB;
+        let old = capacities.get(&slot).map_or(needed, |c| c.0);
+        Self { min: DiskCapacity::from_bytes(needed.min(old)), max: capacities.get(&DiskSlot::Parity1).copied() }
+    }
+
+    pub fn check(&self, capacity: DiskCapacity) -> Outcome<()> {
+        if capacity >= self.min && self.max.is_none_or(|m| capacity <= m) {
+            return Ok(());
+        }
+        Err(Problem::new(
+            format!("この HDD の容量（{capacity}、{} バイト）では交換できません。", capacity.0),
+            format!("必要な容量は、{}です。別の HDD を選んでください。", self.describe()),
+        ))
+    }
+
+    pub fn describe(&self) -> String {
+        let min = format!("{}（{} バイト）以上", self.min, self.min.0);
+        match self.max {
+            Some(max) => format!("{min}、{max}（{} バイト）以下", max.0),
+            None => min,
+        }
+    }
+}
