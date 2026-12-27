@@ -1,11 +1,12 @@
 //! 削除したファイルの復元と、進んでいる復元の画面。
 
-use crate::confirmation::presentation::panel::Panel;
+use crate::confirmation::presentation::panel::{CANCEL, Panel};
 use crate::foundation::domain::problem::Outcome;
-use crate::foundation::presentation::html::{Html, Press, Tone, button, date, details, files, form, hidden, lines, notice, section, submit, working};
+use crate::foundation::presentation::html::{Html, Press, Tone, aside, button, date, details, files, form, hidden, lines, notice, preview, section, submit, working};
 use crate::foundation::presentation::screen::{Action, Advice, Desk, Topic};
 use crate::foundation::presentation::web::{Form, encode};
 use crate::html;
+use crate::protection::application::runner::Runner;
 use crate::protection::application::trial::Trial;
 use crate::recovery::application::replacement::Replacement;
 use crate::recovery::application::restore::{Candidates, Restore};
@@ -144,7 +145,7 @@ pub fn panel(desk: &Desk, run: &RecoveryRun, base: &str) -> Outcome<Html> {
                 Scope::Files => ("復元を始める", "選んだファイルを書き戻します。いまあるファイルは上書きしません。"),
             };
             let action = at("confirm");
-            let ask = Panel { action: &action, button: button_text, effect, extra: Html::none() }.show(desk, &run.confirmation_id)?;
+            let ask = Panel { action: &action, button: button_text, effect, extra: Html::none(), about: None, cancel: CANCEL }.show(desk, &run.confirmation_id)?;
             let body = ask.unwrap_or_else(|| {
                 let stop = if run.started { Html::none() } else { button(&at("cancel"), Press::Plain, "依頼を取り消す", &[]) };
                 html!("{}{}", working("いま動いている sync か scrub が終わるのを待っています"), stop)
@@ -166,7 +167,7 @@ pub fn panel(desk: &Desk, run: &RecoveryRun, base: &str) -> Outcome<Html> {
             } else {
                 let action = at("accept/confirm");
                 let effect = "sync を再開します。一覧のファイルは、二度と復元できなくなります。";
-                Panel { action: &action, button: "復元できないファイルを受け入れる", effect, extra: Html::none() }.show(desk, &run.accept_id)?
+                Panel { action: &action, button: "復元できないファイルを受け入れる", effect, extra: Html::none(), about: None, cancel: CANCEL }.show(desk, &run.accept_id)?
             };
             let choose = match ask {
                 Some(p) => p,
@@ -177,14 +178,15 @@ pub fn panel(desk: &Desk, run: &RecoveryRun, base: &str) -> Outcome<Html> {
                 ),
             };
             html!(
-                "{}{}{}{}{}",
+                "{}{}{}{}{}{}",
                 notice(
                     Tone::Bad,
                     &format!("復元できないものが {} 件あります", left.len()),
                     html!(r#"<p class="lines">{}</p><p>復元できたのは {} 件です。受け入れるまで、sync は止まったままです。</p>"#, run.next, run.verified_count())
                 ),
-                files("restore-lost", "復元できないもの", &left),
-                list,
+                preview("restore-lost", "復元できないもの", &left),
+                html!("<p>考えられる原因は、sync の後に、ほかの HDD で同じ位置のファイルを変えたか消したことと、HDD を読めなかったことです。変えたファイルを元に戻せるときや、外れていた HDD をつなぎ直したときは、もう一度試すと復元できることがあります。</p>"),
+                if left.len() == targets.len() { Html::none() } else { list },
                 match run.scope {
                     Scope::Disk { .. } => html!("<p>外した HDD がまだ読めるなら、受け入れる前に、そこからコピーできることがあります。</p>"),
                     _ => Html::none(),
@@ -197,6 +199,11 @@ pub fn panel(desk: &Desk, run: &RecoveryRun, base: &str) -> Outcome<Html> {
         RecoveryState::Cancelled => notice(Tone::Info, &format!("{}を取り消しました", run.title()), lines(&run.reason)),
         RecoveryState::Superseded => Html::none(),
     })
+}
+
+/// 削除したファイルを、もう調べたか。
+pub fn is_searched(desk: &Desk) -> bool {
+    restore(desk).candidates().is_some()
 }
 
 /// 復元のページ。
@@ -212,13 +219,15 @@ pub fn page(desk: &Desk, query: &Form) -> Outcome<Html> {
     };
     let look = |label, press| button("/restore/search", press, label, &[]);
     let body = match restore.candidates() {
+        // 見送った変更の欄に、同じボタンがある。
+        None if Runner::new(desk.env.clone()).skipped_changes().is_some() => return Ok(html!("{}{}", ended, limits())),
         None => html!("<p>最後の sync の時点にあって、いまは無いファイルを探します。調べるだけで、何も書き込みません。</p>{}", look("削除したファイルを調べる", Press::Main)),
         Some(found) if found.files.is_empty() => html!(
             "<p>{} に調べました。最後の sync の時点から、無くなったファイルはありません。</p>{}",
             date(&found.at),
             look("もう一度調べる", Press::Plain)
         ),
-        Some(found) => html!("{}<div class=\"row\">{}</div>", choose(&found, query.get("dir")), look("もう一度調べる", Press::Plain)),
+        Some(found) => choose(&found, query.get("dir")),
     };
     Ok(html!("{}{}{}", ended, section("削除したファイル", body), limits()))
 }
@@ -256,8 +265,8 @@ fn choose(found: &Candidates, dir: &str) -> Html {
         } else {
             html!("<strong>{}</strong>", name)
         };
-        let open = if *folder { html!(r#"<a href="/restore?dir={}">中を見る</a>"#, encode(&path)) } else { Html::none() };
-        html!(r#"<li><label class="pick"><input type="checkbox" name="path" value="{}"><span>{}</span></label>{}</li>"#, path, label, open)
+        let open = if *folder { html!(r#"<a class="peek" href="/restore?dir={}">中を見る</a>"#, encode(&path)) } else { Html::none() };
+        html!(r#"<li><label class="pick"><input type="checkbox" name="path" value="{}" data-count="{}"><span>{}</span></label>{}</li>"#, path, *count, label, open)
     };
     let rows = Html::join(entries.iter().take(SHOWN).map(row));
     let more = if entries.len() > SHOWN {
@@ -280,9 +289,9 @@ fn choose(found: &Candidates, dir: &str) -> Html {
         date(&found.at),
         up,
         if rows.is_empty() {
-            html!(r#"<p class="empty">このフォルダには、復元できるファイルがありません。</p>"#)
+            html!(r#"<p class="empty">このフォルダには、復元できるファイルがありません。</p>{}"#, button("/restore/search", Press::Plain, "もう一度調べる", &[]))
         } else {
-            form("/restore/request", html!(r#"<ul class="picks">{}</ul>{}{}"#, rows, more, submit(Press::Main, "選んだものを復元する")))
+            form("/restore/request", html!(r#"<ul class="picks">{}</ul>{}<div class="row counted">{}{}</div>"#, rows, more, submit(Press::Main, "選んだものを復元する"), aside("/restore/search", "もう一度調べる")))
         }
     )
 }

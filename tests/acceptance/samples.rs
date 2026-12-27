@@ -7,7 +7,7 @@ use crate::world::{GB, TB, World};
 use kuramori::entry::server::answer;
 use kuramori::entry::web::Site;
 use kuramori::foundation::infrastructure::store;
-use kuramori::protection::domain::protection_setup::{ProtectionSetup, SetupState};
+use kuramori::protection::domain::protection_setup::{ProtectionSetup, SetupState, TrialItem, TrialResult};
 use kuramori::provisioning::domain::disk_initialization::Purpose;
 use std::fs;
 use std::sync::Arc;
@@ -89,7 +89,7 @@ fn samples() -> Vec<(&'static str, World)> {
         s.installed.remove("snapraid");
     });
     let assign = disks();
-    assign.fill("sdd", &[("昔の写真/a.jpg", "x"), ("書類/b.txt", "y")]);
+    assign.fill("sdb", &[("昔の写真/a.jpg", "x"), ("書類/b.txt", "y")]);
     assign.survey();
     let initialize = disks();
     initialize.fill("sdb", &[("昔の写真/a.jpg", "x"), ("書類/b.txt", "y")]);
@@ -107,7 +107,8 @@ fn samples() -> Vec<(&'static str, World)> {
     pool.initialized();
     let untested = built();
     let reboot = built();
-    store::save(&reboot.paths().var("trial.json"), &ProtectionSetup { state: SetupState::AwaitingReboot, ..Default::default() }).unwrap();
+    let passed = TrialItem::ALL[..5].iter().map(|item| TrialResult { item: *item, passed: true, reason: String::new() }).collect();
+    store::save(&reboot.paths().var("trial.json"), &ProtectionSetup { state: SetupState::AwaitingReboot, results: passed, ..Default::default() }).unwrap();
     let skipped = enabled();
     remove(&skipped, "写真");
     remove(&skipped, "動画/録画");

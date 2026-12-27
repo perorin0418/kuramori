@@ -47,13 +47,18 @@ fn confirm(desk: &Desk, form: &Form) -> Outcome<()> {
 pub fn panel(desk: &Desk, i: &DiskInitialization, acknowledge: &str, confirm: &str) -> Outcome<Html> {
     let id = &i.seen.identity;
     let serial = if i.seen.has_serial() { id.serial.clone() } else { "読めない".into() };
+    let disk = html!(
+        r#"<div><dt>型番</dt><dd>{}</dd></div><div><dt>シリアル</dt><dd class="mono strong">{}</dd></div><div><dt>容量</dt><dd>{}</dd></div><div><dt>接続位置</dt><dd class="mono">{}</dd></div>"#,
+        id.model, serial, id.capacity.to_string(), id.port
+    );
     let facts = html!(
-        r#"<dl class="facts"><div><dt>割り当て</dt><dd>{}</dd></div><div><dt>型番</dt><dd>{}</dd></div><div><dt>シリアル</dt><dd class="mono">{}</dd></div><div><dt>容量</dt><dd>{}</dd></div><div><dt>接続位置</dt><dd class="mono">{}</dd></div><div><dt>いまの中身</dt><dd>{}</dd></div></dl>"#,
-        i.slot.name(), id.model, serial, id.capacity.to_string(), id.port, describe_found(&i.seen)
+        r#"<dl class="facts"><div><dt>割り当て</dt><dd>{}</dd></div>{}<div><dt>いまの中身</dt><dd>{}</dd></div></dl>"#,
+        i.slot.name(), disk, describe_found(&i.seen)
     );
     if i.is_running() {
         return Ok(html!("{}{}", working(&format!("{} を初期化しています", i.slot)), facts));
     }
+    let cancel = if i.purpose == Purpose::Build { "初期化をやめる" } else { "初期化をやめて、HDD を選び直す" };
     if i.needs_acknowledgement() {
         let hint = if !i.seen.found.readable { "中を読めないので、何が入っているかを確かめられません。" } else { "初期化すると、この中身はすべて消えます。" };
         return Ok(html!(
@@ -61,16 +66,25 @@ pub fn panel(desk: &Desk, i: &DiskInitialization, acknowledge: &str, confirm: &s
             notice(Tone::Bad, "この HDD には、データが入っています", html!("<p>{}必要なものがあれば、取り消して、先に別の場所へコピーしてください。</p>", hint)),
             facts,
             button(acknowledge, Press::Danger, "退避済みか不要なので、続ける", &[("id", &i.id)]),
-            button("/initialize/cancel", Press::Plain, "取り消す", &[("id", &i.id)]),
+            button("/initialize/cancel", Press::Plain, cancel, &[("id", &i.id)]),
         ));
     }
+    let blank = i.seen.is_blank();
+    let what = if blank { "を初期化します" } else { "の中身をすべて消します" };
+    let title = format!("{} にする HDD（{}・{}）{what}", i.slot, id.model, id.capacity);
+    let effect = if blank { "この HDD を、空の状態から使えるようにします。いま入っている区画の情報は消え、元には戻せません。" } else { "この HDD の中身がすべて消えます。元には戻せません。" };
+    let lost = if blank {
+        notice(Tone::Info, "この HDD に、データはありません", Html::none())
+    } else {
+        notice(Tone::Warn, &format!("消えるデータ：{}", describe_found(&i.seen)), Html::none())
+    };
+    let target = html!(r#"{}<dl class="facts">{}</dl>"#, lost, disk);
     let ask = if i.seen.has_serial() {
-        html!(r#"{}<label class="field"><span>この HDD のシリアル（HDD のラベルを見て入力）</span><input name="serial" autocomplete="off" autocapitalize="characters" spellcheck="false" required></label>"#, hidden("id", &i.id))
+        html!(r#"{}<label class="field"><span>この HDD のシリアル（HDD のラベルを見て入力）</span><input name="serial" autocomplete="off" autocapitalize="characters" spellcheck="false" required><small>違う HDD を消さないための確認です。画面を写さず、HDD 本体のラベルを見て入力してください。</small></label>"#, hidden("id", &i.id))
     } else {
         hidden("id", &i.id)
     };
-    let panel = Panel { action: confirm, button: "この HDD を消して初期化する", effect: "この HDD の中身がすべて消えます。元には戻せません。", extra: ask };
-    // 対象は、端末に出るものと同じ文で、入力欄の中に示す。
+    let panel = Panel { action: confirm, button: "この HDD を消して初期化する", effect, extra: ask, about: Some((title, target)), cancel };
     Ok(panel.show(desk, &i.confirmation_id)?.unwrap_or(facts))
 }
 

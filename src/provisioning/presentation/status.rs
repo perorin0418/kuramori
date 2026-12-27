@@ -3,6 +3,7 @@
 use super::build::{Stage, stage};
 use crate::foundation::domain::problem::Outcome;
 use crate::foundation::presentation::screen::{Advice, Desk, Topic};
+use crate::journal::presentation::history::last_sync;
 use crate::provisioning::application::build::Build;
 use crate::provisioning::application::pool::Pool;
 use crate::provisioning::domain::storage_build::StorageBuild;
@@ -37,6 +38,14 @@ fn pool_advice(desk: &Desk) -> Outcome<Vec<Advice>> {
     let states = pool.states()?;
     let replacing = |slot| reasons.reasons.iter().any(|r| matches!(r, PoolReason::Replacing { slot: s, .. } if *s == slot));
     let mut all = vec![];
+    let absent: Vec<_> = states.iter().filter(|(_, s)| !s.is_ready()).map(|(s, _)| *s).collect();
+    let data = match (absent.as_slice(), last_sync(desk)) {
+        ([], _) => "ファイルは読めます。確認が済むまで、/srv/pool には書き込めません。".to_string(),
+        ([one], _) if one.is_parity() => "d1〜d4 のファイルは読めます。parity1 が戻るまで、ほかの HDD の故障には備えられません。".into(),
+        ([one], Some(at)) => format!("{one} の中身は、最後の sync（{at}）の時点に復元できる見込みです。もう 1 台故障すると、復元できなくなります。"),
+        ([one], None) => format!("sync がまだ成功していないので、{one} の中身は復元できません。接続と電源を確認してください。"),
+        _ => "2 台以上が欠けているので、パリティからは復元できません。まず、接続と電源を確認してください。".into(),
+    };
     for (slot, state) in &states {
         let listed = reasons.is_missing(*slot);
         if state.is_ready() && !listed || reasons.is_detached(*slot) && !listed {
@@ -50,11 +59,11 @@ fn pool_advice(desk: &Desk) -> Outcome<Vec<Advice>> {
             Advice::new(
                 Topic::MissingDisk,
                 format!("{slot} が欠けています（{}）。/srv/pool は読み取り専用です", state.describe()),
-                "HDD の接続と電源を確認してください。戻らなければ、別の HDD に交換してください。",
+                "まず、HDD の接続と電源を確認してください。つなぎ直すと、5 分ごとの点検で見つけて、この画面が変わります。戻らなければ、別の HDD に交換してください。",
             )
             .link("/replace", "交換へ")
         };
-        all.push(advice);
+        all.push(advice.data(data.clone()));
     }
     if all.is_empty() && reasons.reasons.is_empty() && pool.state()? != PoolState::ReadWrite {
         all.push(Advice::new(

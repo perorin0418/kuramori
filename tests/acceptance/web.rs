@@ -432,7 +432,7 @@ fn replaces_from_the_screen() {
     w.plug("sdf", "NEW", "N-sdf", 2 * TB, "2-3.1");
     w.plug("sdg", "SMALL", "N-sdg", GB / 2, "2-3.2");
     b.ok("/survey/replace", &[]);
-    has(&b.see("/replace"), &["d2 を外して", "必要な容量", "この HDD を使う", "SMALL", "では交換できません"]);
+    has(&b.see("/replace"), &["交換用の HDD を選んでください", "必要な容量", "この HDD を使う", "SMALL", "では交換できません"]);
     b.ok("/replace/choose", &[("disk", &w.key("sdf"))]);
     let id = w.init().current().unwrap().unwrap().id;
     has(&b.see("/replace"), &["N-sdf", "sudo kuramori code"]);

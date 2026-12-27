@@ -27,7 +27,7 @@ impl TrialItem {
             Self::Limit => "件数の上限を超えると、sync しない",
             Self::Unmount => "HDD が 1 台外れていると、sync しない",
             Self::Reboot => "再起動の後に、自動でマウントされる",
-            Self::Selinux => "SELinux の拒否が無い",
+            Self::Selinux => "OS の保護機能（SELinux）に止められない",
         }
     }
 }

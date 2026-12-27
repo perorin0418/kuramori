@@ -44,6 +44,11 @@ pub fn tone(outcome: OperationOutcome) -> Tone {
     }
 }
 
+/// 最後に sync が成功した日時。まだ無ければ None。
+pub fn last_sync(desk: &Desk) -> Option<String> {
+    journal(desk).history().last(OperationKind::Sync, OperationOutcome::Succeeded).map(|r| r.at.display())
+}
+
 /// 72 時間の超過。問題が無ければ空。
 pub fn advice(desk: &Desk) -> Vec<Advice> {
     let j = journal(desk);
@@ -66,11 +71,25 @@ pub fn overdue_banner(desk: &Desk) -> Html {
     }
 }
 
+/// 先頭だけにした文。
+fn brief(text: &str) -> String {
+    const SHOWN: usize = 36;
+    if text.chars().count() <= SHOWN { text.to_string() } else { format!("{}…", text.chars().take(SHOWN).collect::<String>()) }
+}
+
 fn row(r: &OperationRecord) -> Html {
     let target = if r.target.is_empty() { Html::none() } else { html!(r#"<p class="target">{}</p>"#, r.target) };
     let next = if r.next.is_empty() { Html::none() } else { html!(r#"<p class="next lines"><b>次にすること：</b>{}</p>"#, r.next) };
     // 同じ復元や交換の記録は、同じ番号で見分けられる。
     let work = if r.work_id.is_empty() { Html::none() } else { html!(r#"<small class="mono">作業 {}</small>"#, r.work_id.chars().take(6).collect::<String>()) };
+    // 確認の後に行った操作は、別の記録に残る。同じ HDD の説明を繰り返さないように、内容を畳む。
+    if r.kind == OperationKind::Confirmation && r.outcome == OperationOutcome::Used {
+        return html!(
+            r#"<li class="record"><div class="when">{}</div><div class="what quiet">{}</div></li>"#,
+            date(&r.at),
+            details(&format!("used-{}", r.id), &format!("確認コードで承認：{}", brief(&r.target)), html!("{}{}", target, lines(&r.reason))),
+        );
+    }
     html!(
         r#"<li class="record"><div class="when">{}</div><div class="what"><p class="record-head"><strong>{}</strong>{}{}</p>{}{}{}{}</div></li>"#,
         date(&r.at),

@@ -138,7 +138,7 @@ fn ac_0011_06_smallest_capacity() {
     w.plug("sdg", "NEW", "S2", 409_000_000_000, "2-3.2");
     let e = text_of(w.replacement().choose(&w.key("sdf")));
     println!("実際: 1 バイト小さい HDD={e}");
-    assert!(e.contains("409000000000 バイト"));
+    assert!(e.contains("409,000,000,000 バイト"));
     let r = w.replacement().choose(&w.key("sdg"));
     println!("実際: ちょうどの HDD={}", text_of(r.clone()));
     assert!(r.is_ok());

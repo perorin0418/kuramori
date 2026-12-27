@@ -2,7 +2,7 @@
 
 use crate::confirmation::application::confirmation::{Confirmation, WaitingView};
 use crate::foundation::domain::problem::Outcome;
-use crate::foundation::presentation::html::{Html, Press, commands, date, form, hidden, submit};
+use crate::foundation::presentation::html::{Html, Press, Tone, commands, date, form, hidden, icon, submit};
 use crate::foundation::presentation::screen::{Action, Desk};
 use crate::foundation::presentation::web::Form;
 use crate::html;
@@ -25,7 +25,13 @@ pub struct Panel<'a> {
     /// 実行すると何が起きるか。
     pub effect: &'a str,
     pub extra: Html,
+    /// 依頼の文の代わりに示す、見出しと対象。
+    pub about: Option<(String, Html)>,
+    /// 取り消すボタンの文。
+    pub cancel: &'a str,
 }
+
+pub const CANCEL: &str = "依頼を取り消す";
 
 impl Panel<'_> {
     /// 確認を待っている依頼 `id` の入力欄。もう待っていなければ None。
@@ -40,21 +46,29 @@ impl Panel<'_> {
             self.extra,
             submit(Press::Danger, self.button),
         );
+        let (title, target) = match &self.about {
+            Some((title, target)) => (title.clone(), target.clone()),
+            None => (
+                w.operation.operation.label().to_string(),
+                html!(r#"<dl class="facts"><div><dt>対象</dt><dd>{}</dd></div></dl>"#, w.operation.display),
+            ),
+        };
         html!(
-            r#"<div class="confirm"><h3>{}</h3>
-<dl class="facts"><div><dt>対象</dt><dd>{}</dd></div><div><dt>実行すると</dt><dd>{}</dd></div><div><dt>期限</dt><dd>{} まで。あと {} 回間違えると取り消し</dd></div></dl>
+            r#"<div class="confirm"><h3>{}<span>{}</span></h3>{}
+<dl class="facts"><div><dt>実行すると</dt><dd>{}</dd></div><div><dt>期限</dt><dd>{} まで。あと {} 回間違えると取り消し</dd></div></dl>
 <ol class="how"><li>Pi の端末で、次のコマンドを実行します。{}</li><li>端末に出た操作と対象が、上の内容と同じことを確かめます。</li><li>端末に出た確認コードを入力します。</li></ol>
 {}
 <form method="post" action="/confirmation/cancel" class="inline">{}{}</form></div>"#,
-            w.operation.operation.label(),
-            w.operation.display,
+            icon(Tone::Bad),
+            title,
+            target,
             self.effect,
             date(&w.expires_at),
             w.remaining_tries.to_string(),
             commands(&["sudo kuramori code".to_string()]),
             form(self.action, fields),
             hidden("id", &w.id),
-            submit(Press::Plain, "依頼を取り消す"),
+            submit(Press::Plain, self.cancel),
         )
     }
 }

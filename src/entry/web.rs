@@ -198,13 +198,21 @@ fn status_page(desk: &Desk) -> Html {
     let (all, problems) = advice(desk);
     let only = |topics: &[Topic]| problems.is_empty() && all.iter().all(|a| topics.contains(&a.topic));
     let (tone, title, text) = if only(&[]) {
-        (Tone::Good, "問題ありません", "HDD が 1 台故障しても、最後の sync の時点に復元できます。")
+        (Tone::Good, "問題ありません", "HDD が 1 台故障しても、最後の sync の時点に復元できます。".to_string())
     } else if only(&[Topic::Build]) {
-        (Tone::Info, "NAS の構築が済んでいません", "構築と動作の試験が終わるまで、大事なファイルを入れないでください。")
+        (Tone::Info, "NAS の構築が済んでいません", "構築と動作の試験が終わるまで、大事なファイルを入れないでください。".into())
     } else if only(&[Topic::Trial]) {
-        (Tone::Warn, "まだ守られていません", "動作の試験に合格すると、毎晩の sync が動き始めます。")
+        (Tone::Warn, "まだ守られていません", "動作の試験に合格すると、毎晩の sync が動き始めます。".into())
     } else {
-        (Tone::Bad, "安全ではありません", "次にすることを、上から順に行ってください。")
+        let held = problems.is_empty() && all.iter().all(|a| a.tone == Tone::Warn);
+        let data = all.first().map(|a| a.data.clone()).unwrap_or_default();
+        let order = match all.len() {
+            0 => "調べられなかったものがあります。",
+            1 if !data.is_empty() => "",
+            1 => "次にすることを確認してください。",
+            _ => "次にすることを、上から順に行ってください。",
+        };
+        (if held { Tone::Warn } else { Tone::Bad }, "安全ではありません", format!("{data}{order}"))
     };
     let headline = html!(
         r#"<div class="headline {}">{}<div><p class="verdict">{}</p><p>{}</p></div></div>"#,
@@ -239,7 +247,7 @@ fn welcome() -> Html {
     section(
         "kuramori でできること",
         html!(
-            r#"<ul class="points"><li><strong>5 台を 1 つに</strong><p>容量の違う USB HDD 4 台を、/srv/pool という 1 つのフォルダにまとめます。残りの 1 台は、復元のために使います。</p></li><li><strong>1 台故障しても戻せる</strong><p>毎晩 3:00 に、復元のためのデータ（パリティ）を更新します。HDD が 1 台故障しても、中身を計算して戻せます。</p></li><li><strong>おかしいときは止まる</strong><p>大量に消えていたり、HDD が外れていたりしたら、更新せずに知らせます。</p></li></ul>"#
+            r#"<ul class="points"><li><strong>4 台を 1 つのフォルダに</strong><p>容量の違う USB HDD 4 台を、/srv/pool という 1 つのフォルダにまとめます。残りの 1 台は、復元のために使います。</p></li><li><strong>1 台故障しても戻せる</strong><p>毎晩 3:00 に、復元のためのデータ（パリティ）を更新します。HDD が 1 台故障しても、中身を計算して戻せます。</p></li><li><strong>おかしいときは止まる</strong><p>大量に消えていたり、HDD が外れていたりしたら、更新せずに知らせます。</p></li></ul>"#
         ),
     )
 }
@@ -267,7 +275,7 @@ fn build_page(desk: &Desk) -> Outcome<Html> {
 }
 
 fn restore_page(desk: &Desk, query: &Form) -> Outcome<Html> {
-    Ok(html!("{}{}{}", control::pass(desk)?, restore::page(desk, query)?, restore::how()))
+    Ok(html!("{}{}{}", control::pass(desk, restore::is_searched(desk))?, restore::page(desk, query)?, restore::how()))
 }
 
 fn replace_page(desk: &Desk) -> Outcome<Html> {

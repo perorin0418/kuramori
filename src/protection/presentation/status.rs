@@ -7,7 +7,7 @@ use crate::html;
 use crate::inventory::application::inventory::Inventory;
 use crate::journal::application::journal::Journal;
 use crate::journal::domain::operation_record::{OperationKind, OperationOutcome, OperationRecord};
-use crate::journal::presentation::history::tone;
+use crate::journal::presentation::history::{last_sync, tone};
 use crate::protection::application::health::{Caution, Health};
 use crate::protection::application::hold::Hold;
 use crate::protection::application::runner::{OWNER, Runner};
@@ -48,6 +48,11 @@ pub fn advice(desk: &Desk) -> Outcome<Vec<Advice>> {
         return Ok(vec![]);
     }
     let mut all = vec![];
+    let synced = last_sync(desk);
+    let kept = match &synced {
+        Some(at) => format!("パリティは、最後の sync（{at}）の時点のまま残しています。"),
+        None => "sync がまだ成功していないので、故障した HDD は復元できません。".to_string(),
+    };
     for r in Hold::new(desk.env.clone()).load()?.reasons {
         if let HoldReason::DiskSign { slot, signs, .. } = r {
             let signs: Vec<String> = signs.iter().map(|s| s.describe()).collect();
@@ -57,6 +62,8 @@ pub fn advice(desk: &Desk) -> Outcome<Vec<Advice>> {
                     format!("{slot} に故障の兆候があり、sync を止めています：{}", signs.join("、")),
                     "兆候を確認し、HDD を交換するか、このまま続けるかを選んでください。",
                 )
+                .data(format!("{slot} は動いていますが、故障が近いおそれがあります。{kept}"))
+                .held()
                 .link("/replace", "兆候を確認する"),
             );
         }
@@ -71,6 +78,8 @@ pub fn advice(desk: &Desk) -> Outcome<Vec<Advice>> {
                     format!("sync を見送りました：{}", r.reason),
                     "変わったファイルの一覧を見て、消したファイルを復元するか、この変更を 1 回だけ通すかを選んでください。",
                 )
+                .data(format!("{kept}間違って消したファイルは、いまなら復元できる見込みです。"))
+                .held()
                 .link("/restore", "一覧を見て選ぶ"),
             ),
             OperationOutcome::Skipped | OperationOutcome::Failed => all.push(run_advice("sync", r)),
@@ -111,10 +120,27 @@ pub fn summary(desk: &Desk) -> Outcome<Html> {
         return Ok(Html::none());
     }
     let history = Journal::new(desk.env.clone()).history();
-    let safe = match history.protected_since() {
-        Some(r) => date(&r.at),
-        None => html!("まだありません"),
+    let synced = last_sync(desk);
+    let absent = Pool::new(desk.env.clone()).states()?.iter().any(|(_, s)| !s.is_ready());
+    let held = Hold::new(desk.env.clone()).load()?.reasons;
+    let stopped = if absent {
+        Some("停止中（HDD がそろうまで）")
+    } else if held.iter().any(|r| !matches!(r, HoldReason::DiskSign { .. })) {
+        Some("停止中（復元か交換が終わるまで）")
+    } else if !held.is_empty() {
+        Some("停止中（兆候を確認するまで）")
+    } else {
+        None
     };
+    let skipped = Runner::new(desk.env.clone()).skipped_changes().is_some();
+    let promise = match &synced {
+        _ if absent => "HDD がそろうまで、ほかの HDD の故障には備えられません。",
+        Some(_) if skipped => "消したファイルを戻すか、変更を通すまで、HDD が故障したときに復元できないファイルが出ることがあります。",
+        Some(_) if !held.is_empty() => "この日時までに保存し、その後変えていないファイルは、HDD が 1 台故障しても復元できる見込みです。",
+        Some(_) => "この日時までに保存したファイルは、HDD が 1 台故障しても復元できます。",
+        None => "sync が成功すると、HDD が 1 台故障しても復元できるようになります。",
+    };
+    let safe = synced.map_or(html!("まだありません"), |at| html!("<time>{}</time>", at));
     let ended = |kind| match latest(&history.records, kind) {
         Some(r) => html!("{} {}", badge(tone(r.outcome), r.outcome.label()), date(&r.at)),
         None => html!("まだ動いていません"),
@@ -123,6 +149,7 @@ pub fn summary(desk: &Desk) -> Outcome<Html> {
     let enabled = trial.current()?.state == SetupState::Enabled;
     let next = if enabled { trial.next_runs().unwrap_or_default() } else { vec![] };
     let planned = |name: &str| match next.iter().find(|(unit, _)| unit.contains(name)) {
+        _ if enabled && stopped.is_some() => badge(Tone::Warn, stopped.unwrap_or_default()),
         Some((_, at)) => date(at),
         None if enabled => badge(Tone::Bad, "タイマーが動いていません"),
         None => html!("動作の試験に合格すると動きます"),
@@ -132,11 +159,12 @@ pub fn summary(desk: &Desk) -> Outcome<Html> {
         None => Html::none(),
     };
     Ok(html!(
-        r#"<div class="runs"><div><h3>sync（パリティの更新）</h3><dl class="facts"><div><dt>最後に成功</dt><dd class="strong">{}</dd></div><div><dt>最後の回</dt><dd>{}</dd></div><div><dt>次の予定</dt><dd>{}</dd></div></dl><p class="note">この日時までに保存したファイルは、HDD が 1 台故障しても復元できます。</p></div>
+        r#"<div class="runs"><div><h3>sync（パリティの更新）</h3><dl class="facts"><div><dt>最後に成功</dt><dd class="strong">{}</dd></div><div><dt>最後の回</dt><dd>{}</dd></div><div><dt>次の予定</dt><dd>{}</dd></div></dl><p class="note">{}</p></div>
 <div><h3>scrub（データの点検）</h3><dl class="facts"><div><dt>最後の回</dt><dd>{}</dd></div><div><dt>次の予定</dt><dd>{}</dd></div></dl><p class="note">毎週およそ 8% ずつ、データが壊れていないかを調べます。</p>{}</div></div>"#,
         safe,
         ended(OperationKind::Sync),
-        planned("sync"),
+        if skipped && stopped.is_none() { html!("{}<br><small>件数が上限を超えたままなら、また見送ります</small>", planned("sync")) } else { planned("sync") },
+        promise,
         ended(OperationKind::Scrub),
         planned("scrub"),
         damaged,
@@ -163,12 +191,13 @@ pub fn shelf(desk: &Desk) -> Outcome<Html> {
         let state = states.iter().find(|(s, _)| *s == slot).map(|(_, s)| s.clone());
         let mine: Vec<&Caution> = cautions.iter().filter(|c| c.slot == slot && !c.removed_disk).collect();
         let lost = state.as_ref().is_some_and(|s| !s.is_ready());
-        let badge = match state {
-            Some(s) if !s.is_ready() => badge(Tone::Bad, &format!("欠けています（{}）", s.describe())),
-            _ if mine.iter().any(|c| c.needs_check) => badge(Tone::Bad, "故障の兆候"),
+        let badge = match &state {
+            Some(s) if !s.is_ready() => badge(Tone::Bad, "欠けています"),
+            _ if mine.iter().any(|c| c.needs_check) => badge(Tone::Warn, "故障の兆候"),
             _ if !mine.is_empty() => badge(Tone::Warn, "注意"),
             _ => badge(Tone::Good, "正常"),
         };
+        let known = matches!(usage, Some((size, _)) if size > 0);
         let fill = match usage {
             Some((size, used)) if size > 0 => {
                 if !slot.is_parity() {
@@ -181,17 +210,20 @@ pub fn shelf(desk: &Desk) -> Outcome<Html> {
                     fill(percent), DiskCapacity::from_bytes(used).to_string(), DiskCapacity::from_bytes(size).to_string(), percent
                 )
             }
-            _ => html!(r#"{}<p class="fill-text">使用量を読めません</p>"#, fill(0)),
+            _ => {
+                let why = if lost { state.as_ref().map(|s| s.describe().to_string()).unwrap_or_default() } else { "使用量を読めません".to_string() };
+                html!(r#"{}<p class="fill-text">{}</p>"#, fill(0), why)
+            }
         };
         let notes = Html::join(mine.iter().map(|c| html!("<li>{}</li>", c.text)));
         let notes = if notes.is_empty() { notes } else { html!(r#"<ul class="cautions">{}</ul>"#, notes) };
         bays.push(html!(
-            r#"<li class="bay{}{}"><div class="bay-head"><strong>{}</strong><small>{}</small></div>{}{}<p class="bay-id">{} {}<br><span class="mono">{}</span></p>{}</li>"#,
+            r#"<li class="bay{}{}"><div class="bay-head"><strong>{}</strong><small>{}</small></div>{}{}<p class="bay-id">{}{}<br><span class="mono">{}</span></p>{}</li>"#,
             if slot.is_parity() { " parity" } else { "" },
-            if lost { " lost" } else { "" },
+            if lost { " lost" } else if mine.iter().any(|c| c.needs_check) { " caution" } else { "" },
             slot.name(),
             if slot.is_parity() { "パリティ用" } else { "データ用" },
-            fill, badge, d.identity.model, d.identity.capacity.to_string(), d.identity.serial, notes
+            badge, fill, d.identity.model, if known { String::new() } else { format!(" {}", d.identity.capacity) }, d.identity.serial, notes
         ));
     }
     let total = if size_all > 0 {
@@ -220,11 +252,11 @@ pub fn signs(desk: &Desk) -> Outcome<Html> {
     let Some(seen) = health.last().filter(|_| !unseen.is_empty()) else { return Ok(Html::none()) };
     let rows = Html::join(unseen.iter().map(|c| {
         let gone = if c.removed_disk { "（交換で外した HDD）" } else { "" };
-        html!("<li><strong>{}{}</strong><span>{}</span><span>{}</span></li>", c.slot.name(), gone, c.text, c.disk)
+        html!("<li><strong>{}{}：{}</strong><span>{}</span><small>{}</small></li>", c.slot.name(), gone, c.text, c.meaning, c.disk)
     }));
     Ok(html!(
-        r#"<section><h2>故障の兆候</h2>{}<ul class="signs">{}</ul><p>値が増え続けるときや、大事なデータがあるときは、下の「交換を始める」で早めに交換してください。ケーブルの抜けや、一時的な電圧不足など、原因が分かっているときは、確認して続けられます。</p>{}</section>"#,
-        notice(Tone::Bad, "確認するまで、sync と scrub を止めています", html!("<p>最後に調べた日時：{}</p>", date(&seen.at))),
+        r#"<section><h2>故障の兆候</h2>{}<ul class="signs">{}</ul><p>値が増え続けるときや、大事なデータがあるときは、下の「この HDD の交換を始める」で早めに交換してください。ケーブルの抜けや、一時的な電圧不足など、原因が分かっているときは、確認して続けられます。</p>{}</section>"#,
+        notice(Tone::Warn, "確認するまで、sync と scrub を止めています", html!("<p>最後に調べた日時：{}</p>", date(&seen.at))),
         rows,
         button("/signs/acknowledge", Press::Plain, "兆候を確認した。このまま続ける", &[("observation", &seen.id)]),
     ))

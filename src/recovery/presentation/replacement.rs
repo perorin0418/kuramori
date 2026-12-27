@@ -7,8 +7,9 @@ use crate::foundation::presentation::screen::{Action, Advice, Desk, Topic};
 use crate::foundation::presentation::web::Form;
 use crate::html;
 use crate::inventory::application::inventory::Inventory;
-use crate::inventory::domain::disk_survey::SurveyedDisk;
+use crate::inventory::domain::disk_survey::{DiskSurvey, SurveyedDisk};
 use crate::inventory::presentation::survey;
+use crate::journal::presentation::history::last_sync;
 use crate::protection::application::health::Health;
 use crate::provisioning::application::initialize::Initialize;
 use crate::provisioning::application::pool::Pool;
@@ -89,7 +90,8 @@ pub fn advice(desk: &Desk) -> Outcome<Vec<Advice>> {
             _ => "復元が終わるまでお待ちください。",
         },
     };
-    Ok(vec![Advice::new(Topic::Recovery, format!("{} の交換の途中です", r.slot), next).link("/replace", "交換の続きへ")])
+    let data = "交換が終わるまで、/srv/pool は読み取り専用で、sync は止まっています。";
+    Ok(vec![Advice::new(Topic::Recovery, format!("{} の交換の途中です", r.slot), next).data(data).link("/replace", "交換の続きへ")])
 }
 
 pub fn page(desk: &Desk) -> Outcome<Html> {
@@ -130,7 +132,9 @@ fn html_start(desk: &Desk) -> Outcome<Html> {
     };
     let register = Inventory::new(desk.env.clone()).register()?.unwrap_or_default();
     let reasons = Pool::new(desk.env.clone()).reasons()?;
-    let rows = Html::join(r.eligible()?.into_iter().map(|slot| {
+    let eligible = r.eligible()?;
+    let missing = eligible.iter().any(|s| reasons.is_missing(*s));
+    let rows = Html::join(eligible.into_iter().map(|slot| {
         let sign = Health::new(desk.env.clone()).has_sign(slot).unwrap_or_default();
         let why = if sign && !reasons.is_missing(slot) { badge(Tone::Warn, "故障の兆候があります") } else { badge(Tone::Bad, "欠けています") };
         let name = register.disks.get(&slot).map(|d| d.identity.describe()).unwrap_or_default();
@@ -142,9 +146,19 @@ fn html_start(desk: &Desk) -> Outcome<Html> {
     let body = if rows.is_empty() {
         html!(r#"<p class="empty">交換が必要な HDD はありません。欠けているか、故障の兆候がある HDD だけを交換できます。</p>"#)
     } else {
+        let cable = if missing {
+            let hope = match last_sync(desk) {
+                Some(at) => format!("交換すると、中身は最後の sync（{at}）の時点に復元できる見込みです。"),
+                None => "sync がまだ成功していないので、交換しても中身は復元できません。".into(),
+            };
+            notice(Tone::Info, "ケーブルや電源が原因なら、交換は要りません", html!("<p>先に、接続と電源を確認してください。つなぎ直すと、5 分ごとの点検で見つけて、この画面が変わります。</p><p>{}</p>", hope))
+        } else {
+            Html::none()
+        };
+        let wait = if missing { "" } else { "HDD は、画面に「外して」と出てから外してください。" };
         html!(
-            r#"<p>始めると、sync と /srv/pool への書き込みを止めます。まだ何も消しません。HDD は、「外してよい」と出てから外してください。</p><ul class="rows">{}</ul>"#,
-            rows
+            r#"{}<p>始めると、sync と /srv/pool への書き込みを止めます。まだ何も消しません。{}</p><ul class="rows">{}</ul>"#,
+            cable, wait, rows
         )
     };
     Ok(html!("{}{}{}{}", ended, returned_panel(desk)?, section("HDD を交換する", body), flow()))
@@ -166,7 +180,7 @@ fn html_open(desk: &Desk, r: &DiskReplacement) -> Outcome<Html> {
         ReplacementState::Initializing => 2,
         _ => 3,
     };
-    let names = ["sync を止める", "HDD を選ぶ", "初期化する", "復元する"];
+    let names = ["sync 停止", "HDD を選ぶ", "初期化する", "復元する"];
     let track = Html::join(names.iter().enumerate().map(|(i, name)| {
         let (class, current) = match i.cmp(&reached) {
             std::cmp::Ordering::Less => ("past", Html::none()),
@@ -197,8 +211,8 @@ fn html_open(desk: &Desk, r: &DiskReplacement) -> Outcome<Html> {
         Html::none()
     } else {
         html!(
-            r#"<div class="leave"><p>交換用の HDD を初期化する前なら、取りやめられます。</p>{}</div>"#,
-            button("/replace/withdraw", Press::Plain, "交換を取りやめる", &[])
+            r#"<div class="leave"><p>交換用の HDD を初期化する前なら、交換そのものをやめられます。</p>{}</div>"#,
+            button("/replace/withdraw", Press::Quiet, &format!("{} の交換をすべて取りやめる", r.slot), &[])
         )
     };
     Ok(html!(
@@ -216,19 +230,25 @@ fn choose_disk(desk: &Desk, r: &DiskReplacement) -> Outcome<Html> {
     };
     let found = Inventory::new(desk.env.clone()).last_survey();
     let look = if found.is_some() { survey::survey_button("/survey/replace", Press::Plain, true) } else { survey::survey_button("/survey/replace", Press::Main, false) };
-    let list = match found {
+    let refusal = |found: &DiskSurvey, d: &SurveyedDisk| {
+        if d.uuids.iter().any(|u| r.removed.contains(u)) {
+            Some("この交換で外す HDD です。".to_string())
+        } else {
+            found.refusal(d).or_else(|| range.check(d.identity.capacity).err().map(|p| p.cause))
+        }
+    };
+    let ready = found.as_ref().is_some_and(|f| f.disks.iter().any(|d| refusal(f, d).is_none()));
+    let list = match &found {
         None => Html::none(),
-        Some(found) => survey::list(&found, |d: &SurveyedDisk| {
-            let refusal = if d.uuids.iter().any(|u| r.removed.contains(u)) {
-                Some("この交換で外す HDD です。".to_string())
-            } else {
-                found.refusal(d).or_else(|| range.check(d.identity.capacity).err().map(|p| p.cause))
-            };
-            match refusal {
-                Some(why) => html!(r#"<p class="why">{}</p>"#, why),
-                None => form("/replace/choose", html!("{}{}", hidden("disk", &d.identity.key()), submit(Press::Main, "この HDD を使う"))),
-            }
+        Some(found) => survey::list(found, |d: &SurveyedDisk| match refusal(found, d) {
+            Some(why) => html!(r#"<p class="why">{}</p>"#, why),
+            None => form("/replace/choose", html!("{}{}", hidden("disk", &d.identity.key()), submit(Press::Main, "この HDD を使う"))),
         }),
+    };
+    let guide = if ready {
+        notice(Tone::Info, "交換用の HDD を選んでください", html!("<p>選んでも、まだ何も消しません。{} を外していなければ、外してください（シリアル {}）。</p>", r.slot.name(), r.old.serial))
+    } else {
+        notice(Tone::Good, &format!("{} を外して、交換用の HDD を接続してください", r.slot), html!("<p>接続したら、下のボタンで調べます。外す HDD のシリアルは {} です。</p>", r.old.serial))
     };
     let clash = details(
         "one-disk",
@@ -237,7 +257,7 @@ fn choose_disk(desk: &Desk, r: &DiskReplacement) -> Outcome<Html> {
     );
     Ok(html!(
         r#"{}<p>必要な容量：<strong>{}</strong></p>{}{}<div class="row">{}</div>{}"#,
-        notice(Tone::Good, &format!("{} を外して、交換用の HDD を接続してください", r.slot), html!("<p>接続したら、下のボタンで調べます。外す HDD のシリアルは {} です。</p>", r.old.serial)),
+        guide,
         range.describe(),
         sign,
         list,

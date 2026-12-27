@@ -151,7 +151,7 @@ pub fn problem(p: &Problem) -> Html {
 
 /// 端末で実行するコマンド。
 pub fn commands(list: &[String]) -> Html {
-    html!(r#"<pre class="commands" tabindex="0"><code>{}</code></pre>"#, list.join("\n"))
+    html!(r#"<div class="terminal"><pre class="commands" tabindex="0"><code>{}</code></pre></div>"#, list.join("\n"))
 }
 
 pub fn hidden(name: &str, value: &str) -> Html {
@@ -163,6 +163,8 @@ pub enum Press {
     Main,
     Plain,
     Danger,
+    /// 目立たせない操作。
+    Quiet,
 }
 
 impl Press {
@@ -171,12 +173,18 @@ impl Press {
             Self::Main => "main",
             Self::Plain => "plain",
             Self::Danger => "danger",
+            Self::Quiet => "quiet",
         }
     }
 }
 
 pub fn submit(press: Press, label: &str) -> Html {
     html!(r#"<button type="submit" class="button {}">{}</button>"#, press.name(), label)
+}
+
+/// 同じフォームの中の、別の操作へのボタン。入力欄の内容は使わない。
+pub fn aside(action: &str, label: &str) -> Html {
+    html!(r#"<button type="submit" formaction="{}" formnovalidate class="button plain">{}</button>"#, action, label)
 }
 
 /// 入力欄のある操作。
@@ -212,6 +220,34 @@ pub fn files(id: &str, title: &str, list: &[String]) -> Html {
     let rows = Html::join(list.iter().take(SHOWN).map(|f| html!("<li>{}</li>", f)));
     let more = if list.len() > SHOWN { html!("<p>ほか {} 件</p>", list.len() - SHOWN) } else { Html::none() };
     details(id, &format!("{title}（{} 件）", list.len()), html!(r#"<ul class="files">{}</ul>{}"#, rows, more))
+}
+
+/// 判断に使うファイルの一覧。フォルダごとの件数と例を、開かなくても見えるようにする。
+pub fn preview(id: &str, title: &str, list: &[String]) -> Html {
+    const SHOWN: usize = 10;
+    if list.is_empty() {
+        return Html::none();
+    }
+    if list.len() <= SHOWN {
+        let rows = Html::join(list.iter().map(|f| html!("<li>{}</li>", f)));
+        return html!(r#"<div class="preview"><strong>{}（{} 件）</strong><ul class="files">{}</ul></div>"#, title, list.len(), rows);
+    }
+    // フォルダごとに、件数と、ファイル名の例。
+    let mut folders = std::collections::BTreeMap::<&str, Vec<&str>>::new();
+    for f in list {
+        let (dir, name) = f.rsplit_once('/').unwrap_or(("（一番上）", f));
+        folders.entry(dir).or_default().push(name);
+    }
+    let rows = Html::join(folders.iter().take(SHOWN).map(|(dir, names)| {
+        let examples = names.iter().take(2).copied().collect::<Vec<_>>().join("、");
+        let and = if names.len() > 2 { " など" } else { "" };
+        html!(r#"<li><strong>{}</strong><b>{} 件</b><small>{}{}</small></li>"#, *dir, names.len(), examples, and)
+    }));
+    let rest = if folders.len() > SHOWN { html!("<p>ほか {} フォルダ</p>", folders.len() - SHOWN) } else { Html::none() };
+    html!(
+        r#"<div class="preview"><strong>{}（{} 件）</strong><ul class="folders">{}</ul>{}{}</div>"#,
+        title, list.len(), rows, rest, files(id, "すべて見る", list)
+    )
 }
 
 /// 処理の途中であることを示す。画面は、自動で更新される。

@@ -31,6 +31,20 @@ impl SignKind {
         }
     }
 
+    /// 何を表す値かの説明。
+    pub fn meaning(&self) -> &'static str {
+        match self {
+            Self::SmartFailed => "HDD が、自分の故障が近いと判定しています。",
+            Self::Reallocated => "傷んで使えなくなり、予備の場所に置き換えた数です。",
+            Self::Pending => "正しく読めず、置き換えを待っている場所の数です。",
+            Self::Uncorrectable => "読み取りに失敗し、直せなかった場所の数です。",
+            Self::UsbDisconnect => "HDD との接続が、使っている途中で切れました。",
+            Self::UnderVoltage => "Pi に届く電力が足りなくなりました。",
+            Self::IoError => "HDD の読み書きに失敗しました。",
+            Self::SmartLost => "前は読めた HDD の自己診断を、読めなくなりました。",
+        }
+    }
+
     /// カーネルのログの 1 件ごとの記録か（そうでなければ、SMART の今の値）。
     pub fn is_event(&self) -> bool {
         matches!(self, Self::UsbDisconnect | Self::UnderVoltage | Self::IoError)

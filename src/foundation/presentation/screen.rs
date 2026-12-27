@@ -43,13 +43,28 @@ pub struct Advice {
     /// 何が起きているか。
     pub title: String,
     pub next: String,
+    /// データはいまどうなっているか。見出しに、いちばん上のものを出す。
+    pub data: String,
+    /// 見出しの色。止めて守っているだけなら Warn。
+    pub tone: Tone,
     /// 続きを行うページと、ボタンの文。
     pub link: Option<(&'static str, &'static str)>,
 }
 
 impl Advice {
     pub fn new(topic: Topic, title: impl Into<String>, next: impl Into<String>) -> Self {
-        Self { topic, title: title.into(), next: next.into(), link: None }
+        Self { topic, title: title.into(), next: next.into(), data: String::new(), tone: Tone::Bad, link: None }
+    }
+
+    pub fn data(mut self, text: impl Into<String>) -> Self {
+        self.data = text.into();
+        self
+    }
+
+    /// 止めて守っている状態。故障や失敗とは、色で区別する。
+    pub fn held(mut self) -> Self {
+        self.tone = Tone::Warn;
+        self
     }
 
     pub fn link(mut self, href: &'static str, label: &'static str) -> Self {

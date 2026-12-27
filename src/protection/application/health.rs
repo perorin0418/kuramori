@@ -36,6 +36,8 @@ pub struct Caution {
     pub slot: DiskSlot,
     pub disk: String,
     pub text: String,
+    /// 兆候が何を表すか。兆候でない注意では空。
+    pub meaning: &'static str,
     /// 人がまだ確認していない。sync は停止している。
     pub needs_check: bool,
     /// 交換で外した HDD の兆候。
@@ -154,16 +156,16 @@ impl Health {
         for r in self.hold.load()?.reasons {
             if let HoldReason::DiskSign { uuid, slot, disk, signs } = r {
                 let removed_disk = register.slot_of_uuid(&uuid).is_none();
-                let caution = |s: &Sign| Caution { slot, disk: disk.clone(), text: s.describe(), needs_check: true, removed_disk };
+                let caution = |s: &Sign| Caution { slot, disk: disk.clone(), text: s.describe(), meaning: s.kind.meaning(), needs_check: true, removed_disk };
                 all.extend(signs.iter().map(caution));
             }
         }
         for d in self.last().into_iter().flat_map(|o| o.disks).filter(|d| register.slot_of_uuid(&d.uuid).is_some()) {
             let entry = book.get(&d.uuid).cloned().unwrap_or_default();
-            let known = |text: String| Caution { slot: d.slot, disk: d.disk.clone(), text, needs_check: false, removed_disk: false };
-            all.extend(d.signs.iter().filter(|s| !entry.is_new(s)).map(|s| known(s.describe())));
+            let known = |text: String, meaning| Caution { slot: d.slot, disk: d.disk.clone(), text, meaning, needs_check: false, removed_disk: false };
+            all.extend(d.signs.iter().filter(|s| !entry.is_new(s)).map(|s| known(s.describe(), s.kind.meaning())));
             if !d.smart_readable && !d.signs.iter().any(|s| s.kind == SignKind::SmartLost) {
-                all.push(known("SMART を読めないので、故障の兆候に気づきにくい HDD です".into()));
+                all.push(known("SMART を読めないので、故障の兆候に気づきにくい HDD です".into(), ""));
             }
         }
         Ok(all)

@@ -2,7 +2,7 @@
 
 use super::initialization::{self, slot_of};
 use crate::foundation::domain::problem::{Outcome, Problem};
-use crate::foundation::presentation::html::{Html, Press, Tone, badge, button, commands, details, form, hidden, notice, submit};
+use crate::foundation::presentation::html::{Html, Press, Tone, aside, badge, button, commands, details, form, hidden, notice, submit};
 use crate::foundation::presentation::screen::{Action, Desk};
 use crate::foundation::presentation::web::Form;
 use crate::html;
@@ -13,7 +13,7 @@ use crate::provisioning::application::build::Build;
 use crate::provisioning::application::initialize::Initialize;
 use crate::provisioning::application::pool::Pool;
 use crate::provisioning::application::software::Software;
-use crate::provisioning::domain::disk_initialization::{DiskInitialization, Purpose};
+use crate::provisioning::domain::disk_initialization::{DiskInitialization, Purpose, describe_found};
 use crate::provisioning::domain::shared::{DiskIdentity, DiskSlot};
 use crate::provisioning::domain::software_setup::SoftwareStatus;
 use crate::provisioning::domain::storage_build::{DEFAULT_MINFREE, StorageBuild};
@@ -191,27 +191,38 @@ fn assign_step(desk: &Desk, _: &[DiskSlot]) -> Outcome<Html> {
         let picked = assigned.get(&slot).filter(|i| found.find(i).is_some()).or(proposal.get(&slot)).map(|i| i.key());
         let options = Html::join(found.disks.iter().filter(|d| !matches!(d.mark, Some(Mark::InUse(_) | Mark::LooksLike(_) | Mark::OldNas))).map(|d| {
             let on = if picked.as_deref() == Some(d.identity.key().as_str()) { Html(" selected".into()) } else { Html::none() };
-            html!(r#"<option value="{}"{}>{}　{}　{}（{}）</option>"#, d.identity.key(), on, d.identity.capacity.to_string(), d.identity.model, d.identity.serial, d.identity.port)
+            let id = &d.identity;
+            let (data, alert) = if d.is_blank() { ("", "no") } else { ("データあり　", "yes") };
+            let note = format!("シリアル {}・接続位置 {}・中身：{}", if d.has_serial() { &id.serial } else { "読めない" }, id.port, describe_found(d));
+            html!(
+                r#"<option value="{}" data-note="{}" data-alert="{}"{}>{}　{}{}（{}）</option>"#,
+                id.key(), note, alert, on, id.capacity.to_string(), data, id.model, id.port
+            )
         }));
-        html!(r#"<label class="field"><span>{}：{}</span><select name="{}" required><option value="">選んでください</option>{}</select></label>"#, slot.name(), label, slot.name(), options)
+        html!(r#"<label class="field"><span>{}：{}</span><select name="{}" required><option value="">選んでください</option>{}</select><small class="picked" hidden></small></label>"#, slot.name(), label, slot.name(), options)
     };
     let form = form(
         "/build/assign",
         html!(
-            r#"<div class="fields">{}</div>{}"#,
+            r#"<div class="fields two">{}</div><div class="row">{}{}</div>"#,
             Html::join([DiskSlot::Parity1, DiskSlot::D1, DiskSlot::D2, DiskSlot::D3, DiskSlot::D4].into_iter().map(choose)),
-            submit(Press::Main, "この割り当てにする")
+            submit(Press::Main, "この割り当てにする"),
+            aside("/survey/build", "HDD を調べ直す")
         ),
     );
     let plan = match why {
-        Some(w) if register.disks.is_empty() => notice(Tone::Warn, "割り当て案を作れません", html!("<p>{}</p>", w)),
+        Some(w) if register.disks.is_empty() => html!(
+            r#"{}<div class="row">{}</div>"#,
+            notice(Tone::Warn, "割り当て案を作れません", html!("<p>{}</p>", w)),
+            survey::survey_button("/survey/build", Press::Main, true)
+        ),
         _ => html!(
             "<h3>割り当て</h3><p>一番大きい 1 台を parity1（パリティ用）、残りを d1〜d4（データ用）にする案です。パリティは、1 台が故障したときに中身を計算し直すためのデータです。変えることもできます。まだ何も消しません。</p>{}",
             form
         ),
     };
     let none = |_: &SurveyedDisk| Html::none();
-    Ok(html!("{}{}{}<div class=\"row\">{}</div>", old_nas(desk, &found), survey::list(&found, none), plan, survey::survey_button("/survey/build", Press::Plain, true)))
+    Ok(html!("{}{}{}", old_nas(desk, &found), survey::list(&found, none), plan))
 }
 
 fn initialize_step(desk: &Desk, left: &[DiskSlot]) -> Outcome<Html> {
@@ -223,7 +234,11 @@ fn initialize_step(desk: &Desk, left: &[DiskSlot]) -> Outcome<Html> {
     let assigned = Build::new(desk.env.clone()).current()?.map(|b| b.assigned).unwrap_or_default();
     let states: BTreeMap<_, _> = Pool::new(desk.env.clone()).states()?.into_iter().collect();
     let row = |slot: DiskSlot| {
-        let name = assigned.get(&slot).map(|i| i.describe()).unwrap_or_default();
+        let name = match assigned.get(&slot) {
+            Some(i) if open.is_some() => format!("{}・{}", i.model, i.capacity),
+            Some(i) => i.describe(),
+            None => String::new(),
+        };
         let side = if register.disks.contains_key(&slot) {
             let ready = states.get(&slot).is_some_and(|s| s.is_ready());
             if ready {
@@ -232,7 +247,7 @@ fn initialize_step(desk: &Desk, left: &[DiskSlot]) -> Outcome<Html> {
                 html!("{}{}", badge(Tone::Bad, "接続が切れています"), button("/build/drop", Press::Plain, "この HDD は故障した", &[("slot", slot.name())]))
             }
         } else if open.is_some_and(|i| i.slot == slot) {
-            badge(Tone::Info, "下で確認中")
+            badge(Tone::Info, "確認中")
         } else if open.is_some() {
             badge(Tone::Quiet, "この後")
         } else {
@@ -240,9 +255,17 @@ fn initialize_step(desk: &Desk, left: &[DiskSlot]) -> Outcome<Html> {
         };
         html!(r#"<li><div><strong>{}</strong><span>{}</span></div><div class="side">{}</div></li>"#, slot.name(), name, side)
     };
-    let list = html!(r#"<ul class="rows">{}</ul>"#, Html::join(DiskSlot::ALL.into_iter().map(row)));
+    // 確認の欄は、対象の HDD のすぐ下に開く。
+    let panel = match open {
+        Some(i) => html!(r#"<li class="opened">{}</li>"#, initialization::panel(desk, i, "/initialize/acknowledge", "/initialize/confirm")?),
+        None => Html::none(),
+    };
+    let list = html!(
+        r#"<ul class="rows">{}</ul>"#,
+        Html::join(DiskSlot::ALL.into_iter().map(|s| if open.is_some_and(|i| i.slot == s) { html!("{}{}", row(s), panel) } else { row(s) }))
+    );
     let below = match &latest {
-        Some(i) if i.is_open() => html!("<h3>{} の初期化</h3>{}", i.slot.name(), initialization::panel(desk, i, "/initialize/acknowledge", "/initialize/confirm")?),
+        Some(i) if i.is_open() => Html::none(),
         Some(i) => initialization::failure(i),
         None => Html::none(),
     };

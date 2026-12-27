@@ -1,8 +1,8 @@
 //! 1 回だけ通す操作・件数の上限・動作の試験の画面。
 
-use crate::confirmation::presentation::panel::Panel;
+use crate::confirmation::presentation::panel::{CANCEL, Panel};
 use crate::foundation::domain::problem::{Outcome, Problem};
-use crate::foundation::presentation::html::{Html, Press, Tone, badge, button, date, details, files, form, notice, section, submit, working};
+use crate::foundation::presentation::html::{Html, Press, Tone, badge, button, date, details, form, notice, preview, section, submit, working};
 use crate::foundation::presentation::screen::{Action, Desk};
 use crate::foundation::presentation::web::Form;
 use crate::html;
@@ -44,16 +44,18 @@ fn confirm_limits(desk: &Desk, form: &Form) -> Outcome<()> {
     limits.confirm(&waiting, form.get("code"))
 }
 
-/// 見送った変更を 1 回だけ通す欄。無ければ空。
-pub fn pass(desk: &Desk) -> Outcome<Html> {
+/// 見送った変更を 1 回だけ通す欄。無ければ空。`searched` は、削除したファイルの一覧が下にあるか。
+pub fn pass(desk: &Desk, searched: bool) -> Outcome<Html> {
     let pass = Pass::new(desk.env.clone());
     if let Some(r) = pass.current()? {
-        let lists = |title: &str, kind| files(&format!("pass-{title}"), title, &r.list.changes.paths(kind));
+        let lists = |title: &str, kind| preview(&format!("pass-{title}"), title, &r.list.changes.paths(kind));
         let ask = Panel {
             action: "/pass/confirm",
             button: "この変更を 1 回だけ通す",
             effect: "すぐに sync します。消したファイルは、もう復元できなくなります。",
             extra: Html::none(),
+            about: None,
+            cancel: CANCEL,
         }
         .show(desk, &r.confirmation_id)?;
         let body = match ask {
@@ -63,13 +65,19 @@ pub fn pass(desk: &Desk) -> Outcome<Html> {
         return Ok(section("見送った変更を 1 回だけ通す", html!("{}{}{}", lists("削除", ChangeKind::Removed), lists("書き換え", ChangeKind::Updated), body)));
     }
     let Some(s) = Runner::new(desk.env.clone()).skipped_changes() else { return Ok(Html::none()) };
+    let back = if searched {
+        html!("<p>下の「削除したファイル」で選んで、復元してください。</p>")
+    } else {
+        html!("<p>削除したファイルを調べて、戻すものを選びます。</p>{}", button("/restore/search", Press::Main, "削除したファイルを調べる", &[]))
+    };
     Ok(section(
         "見送った変更",
         html!(
-            r#"{}{}{}<p><b>間違って消したものがあれば</b>、先に下の「削除したファイル」から復元してください。<b>すべて自分で変えたものなら</b>、1 回だけ通せます。通すのは、この一覧にある変更だけです。</p>{}"#,
+            r#"{}{}{}<div class="either"><div><h3>間違って消したものがある</h3>{}</div><div><h3>すべて自分で変えた</h3><p>この一覧にある変更だけを、1 回だけ通します。通すと、消したファイルは復元できなくなります。</p>{}</div></div>"#,
             notice(Tone::Warn, "件数が多いので、sync を見送っています", html!("<p>{} の sync で見つかりました。</p>", date(&s.at))),
-            files("skipped-removed", "削除", &s.changes.paths(ChangeKind::Removed)),
-            files("skipped-updated", "書き換え", &s.changes.paths(ChangeKind::Updated)),
+            preview("skipped-removed", "削除", &s.changes.paths(ChangeKind::Removed)),
+            preview("skipped-updated", "書き換え", &s.changes.paths(ChangeKind::Updated)),
+            back,
             button("/pass/request", Press::Plain, "この変更を 1 回だけ通す", &[("list", &s.id)]),
         ),
     ))
@@ -84,6 +92,8 @@ pub fn limits(desk: &Desk) -> Outcome<Html> {
             button: "上限を変える",
             effect: "この件数までの削除と書き換えは、止まらずに sync されます。",
             extra: Html::none(),
+            about: None,
+            cancel: CANCEL,
         }
         .show(desk, &w.confirmation_id)?
         .unwrap_or_default(),
