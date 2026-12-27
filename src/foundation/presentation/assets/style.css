@@ -18,7 +18,7 @@
   }
 }
 * { box-sizing: border-box; }
-html { -webkit-text-size-adjust: 100%; scrollbar-gutter: stable; }
+html { -webkit-text-size-adjust: 100%; }
 body {
   margin: 0; background: var(--ground); color: var(--ink);
   font: 16px/1.75 system-ui, -apple-system, "Hiragino Sans", "Noto Sans JP", "Noto Sans CJK JP", "Yu Gothic UI", Meiryo, sans-serif;
@@ -26,6 +26,8 @@ body {
 }
 .wide { width: min(100% - 2rem, 68rem); margin-inline: auto; }
 h1, h2, h3, p, ul, ol, dl, pre { margin: 0; }
+p, li, dd { text-wrap: pretty; }
+h1, h2, h3, .verdict, .button { word-break: auto-phrase; }
 h1 { font-size: 1.6rem; line-height: 1.35; letter-spacing: .01em; }
 h2 { font-size: 1.2rem; line-height: 1.45; }
 h3 { font-size: 1.02rem; line-height: 1.5; }
@@ -67,8 +69,8 @@ footer { color: var(--soft); font-size: .88rem; padding-bottom: 2rem; }
 .icon.good, .badge.good { color: var(--good); } .icon.info, .badge.info { color: var(--info); }
 .icon.warn, .badge.warn { color: var(--warn); } .icon.bad, .badge.bad { color: var(--bad); }
 .icon.quiet, .badge.quiet { color: var(--soft); }
-.badge { display: inline-flex; align-items: flex-start; gap: .35rem; font-weight: 600; font-size: .92rem; line-height: 1.5; }
-.badge .icon { width: 1.05rem; height: 1.05rem; margin-top: .17rem; }
+.badge { display: inline-flex; align-items: baseline; gap: .35rem; font-weight: 600; font-size: .92rem; line-height: 1.5; }
+.badge .icon { width: 1.05rem; height: 1.05rem; align-self: flex-start; margin-top: .17rem; }
 
 .headline { display: flex; gap: 1.1rem; align-items: center; padding: 1.35rem 1.5rem; border-radius: var(--radius); border: 1px solid; }
 .headline > .icon { width: 3rem; height: 3rem; }
@@ -101,6 +103,7 @@ form.inline { display: inline-grid; }
 .field > span { font-weight: 600; }
 .field.short { width: 10rem; }
 .fields { display: grid; gap: 1rem; width: 100%; }
+.fields:has(.short) { display: flex; flex-wrap: wrap; gap: 1rem 1.5rem; }
 input:not([type=checkbox]), select { width: 100%; min-height: 2.75rem; padding: .45rem .75rem; font: inherit; color: var(--ink); background: var(--wall); border: 1px solid var(--edge); border-radius: 7px; }
 .field.code input { font-size: 1.35rem; letter-spacing: .14em; width: 14rem; max-width: 100%; font-variant-numeric: tabular-nums; }
 input[type=checkbox] { width: 1.25rem; height: 1.25rem; margin: .25rem 0 0; accent-color: var(--indigo); flex: none; }
@@ -123,11 +126,12 @@ details .inside { display: grid; gap: .8rem; padding-top: .8rem; }
 .fill .space { fill: var(--wall); } .fill .used { fill: var(--used); } .parity .fill .used { fill: var(--used-parity); }
 .fill-text { display: flex; flex-wrap: wrap; gap: 0 .3rem; } .fill-text span { margin-left: auto; color: var(--soft); }
 .bay-id { color: var(--soft); line-height: 1.55; }
+.bay.lost { border: 2px solid var(--bad); background: var(--bad-wall); }
 .empty-bay { display: block; border-style: dashed; color: var(--soft); }
 .cautions { padding-left: 1.1rem; font-size: .88rem; line-height: 1.55; }
 
 .facts { display: grid; gap: .45rem; }
-.facts > div { display: grid; grid-template-columns: 7rem 1fr; gap: .75rem; }
+.facts > div { display: grid; grid-template-columns: 7rem 1fr; gap: .75rem; align-items: baseline; }
 .facts dt { color: var(--soft); } .facts dd { margin: 0; min-width: 0; }
 .strong { font-weight: 700; font-size: 1.12rem; }
 .runs { display: grid; grid-template-columns: 1fr 1fr; gap: 1.25rem 2.5rem; }
@@ -151,7 +155,7 @@ details .inside { display: grid; gap: .8rem; padding-top: .8rem; }
 .badges { display: flex; flex-wrap: wrap; gap: .3rem 1rem; } .badges:empty { display: none; }
 .rows, .picks, .signs { list-style: none; padding: 0; width: 100%; }
 .rows > li, .picks > li { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: .5rem 1.25rem; padding-block: .85rem; border-top: 1px solid var(--line); }
-.rows.tight > li { padding-block: .5rem; } .rows.tight strong { font-weight: 500; }
+.rows.tight > li { padding-block: .5rem; flex-wrap: nowrap; } .rows.tight > li > div:first-child { flex-basis: auto; } .rows.tight .side { flex: none; } .rows.tight strong { font-weight: 500; }
 .rows > li:last-child, .picks > li:last-child { border-bottom: 1px solid var(--line); }
 .rows > li > div:first-child { display: flex; flex-wrap: wrap; gap: .1rem .9rem; flex: 1 1 18rem; min-width: 0; }
 .side { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .9rem; }

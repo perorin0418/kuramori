@@ -73,16 +73,23 @@ impl CapacityRange {
             return Ok(());
         }
         Err(Problem::new(
-            format!("この HDD の容量（{capacity}、{} バイト）では交換できません。", capacity.0),
+            format!("この HDD の容量（{capacity}、{} バイト）では交換できません。", grouped(capacity.0)),
             format!("必要な容量は、{}です。別の HDD を選んでください。", self.describe()),
         ))
     }
 
     pub fn describe(&self) -> String {
-        let min = format!("{}（{} バイト）以上", self.min, self.min.0);
+        let min = format!("{}（{} バイト）以上", self.min, grouped(self.min.0));
         match self.max {
-            Some(max) => format!("{min}、{max}（{} バイト）以下", max.0),
+            Some(max) => format!("{min}、{max}（{} バイト）以下", grouped(max.0)),
             None => min,
         }
     }
+}
+
+/// 3 桁ごとに区切る。
+fn grouped(n: u64) -> String {
+    let digits = n.to_string();
+    let parts: Vec<&str> = digits.as_bytes().rchunks(3).rev().filter_map(|c| std::str::from_utf8(c).ok()).collect();
+    parts.join(",")
 }

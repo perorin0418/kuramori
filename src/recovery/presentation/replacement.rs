@@ -131,7 +131,8 @@ fn html_start(desk: &Desk) -> Outcome<Html> {
     let register = Inventory::new(desk.env.clone()).register()?.unwrap_or_default();
     let reasons = Pool::new(desk.env.clone()).reasons()?;
     let rows = Html::join(r.eligible()?.into_iter().map(|slot| {
-        let why = if reasons.is_missing(slot) { badge(Tone::Bad, "欠けています") } else { badge(Tone::Warn, "故障の兆候があるか、読めません") };
+        let sign = Health::new(desk.env.clone()).has_sign(slot).unwrap_or_default();
+        let why = if sign && !reasons.is_missing(slot) { badge(Tone::Warn, "故障の兆候があります") } else { badge(Tone::Bad, "欠けています") };
         let name = register.disks.get(&slot).map(|d| d.identity.describe()).unwrap_or_default();
         html!(
             r#"<li><div><strong>{}</strong><span>{}</span>{}</div><div class="side">{}</div></li>"#,
@@ -213,7 +214,9 @@ fn choose_disk(desk: &Desk, r: &DiskReplacement) -> Outcome<Html> {
     } else {
         Html::none()
     };
-    let list = match Inventory::new(desk.env.clone()).last_survey() {
+    let found = Inventory::new(desk.env.clone()).last_survey();
+    let look = if found.is_some() { survey::survey_button("/survey/replace", Press::Plain, true) } else { survey::survey_button("/survey/replace", Press::Main, false) };
+    let list = match found {
         None => Html::none(),
         Some(found) => survey::list(&found, |d: &SurveyedDisk| {
             let refusal = if d.uuids.iter().any(|u| r.removed.contains(u)) {
@@ -238,7 +241,7 @@ fn choose_disk(desk: &Desk, r: &DiskReplacement) -> Outcome<Html> {
         range.describe(),
         sign,
         list,
-        survey::survey_button("/survey/replace", Press::Main, false),
+        look,
         clash
     ))
 }

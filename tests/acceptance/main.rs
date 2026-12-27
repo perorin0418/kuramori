@@ -8,6 +8,7 @@ mod initialize;
 mod pool;
 mod replace;
 mod restore;
+mod samples;
 mod software;
 mod steps;
 mod survey;

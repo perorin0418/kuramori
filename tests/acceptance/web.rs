@@ -167,7 +167,7 @@ fn ac_0013_03_fresh() {
     w.with(|s| s.installed.remove("snapraid"));
     let b = Browser::new(&w);
     let todo = b.todo();
-    assert_eq!((todo.len(), b.verdict().as_str()), (1, "NAS の構築がまだです"));
+    assert_eq!((todo.len(), b.verdict().as_str()), (1, "NAS の構築が済んでいません"));
     has(&todo[0], &["ソフトを入れます", "構築を進める"]);
 }
 

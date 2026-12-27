@@ -200,7 +200,7 @@ fn status_page(desk: &Desk) -> Html {
     let (tone, title, text) = if only(&[]) {
         (Tone::Good, "問題ありません", "HDD が 1 台故障しても、最後の sync の時点に復元できます。")
     } else if only(&[Topic::Build]) {
-        (Tone::Info, "NAS の構築がまだです", "構築と動作の試験が終わるまで、大事なファイルを入れないでください。")
+        (Tone::Info, "NAS の構築が済んでいません", "構築と動作の試験が終わるまで、大事なファイルを入れないでください。")
     } else if only(&[Topic::Trial]) {
         (Tone::Warn, "まだ守られていません", "動作の試験に合格すると、毎晩の sync が動き始めます。")
     } else {
@@ -221,7 +221,7 @@ fn status_page(desk: &Desk) -> Html {
     let shelf = show(protection::shelf(desk));
     let shelf = if shelf.is_empty() { shelf } else { section("HDD", shelf) };
     let runs = show(protection::summary(desk));
-    let runs = if runs.is_empty() { welcome() } else { section("守りの状態", runs) };
+    let runs = if runs.is_empty() { welcome() } else { section("sync と scrub", runs) };
     html!(
         "{}{}{}{}{}{}{}",
         headline,

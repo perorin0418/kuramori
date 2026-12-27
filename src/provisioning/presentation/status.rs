@@ -13,13 +13,13 @@ pub fn advice(desk: &Desk) -> Outcome<Vec<Advice>> {
     let (now, left) = stage(desk)?;
     let (title, next) = match now {
         Stage::Done => return Ok(all),
-        Stage::Software => ("NAS の構築がまだです".to_string(), "最初に、必要なソフトを入れます。".to_string()),
-        Stage::Assign => ("NAS の構築がまだです".into(), "接続している HDD を調べて、割り当てを決めます。".into()),
+        Stage::Software => ("構築：ソフトを入れる".to_string(), "最初に、必要なソフトを入れます。".to_string()),
+        Stage::Assign => ("構築：HDD を調べて、割り当てを決める".into(), "接続している HDD を調べて、割り当てを決めます。".into()),
         Stage::Initialize => {
             let first = left.first().map(|s| s.name()).unwrap_or_default();
-            (format!("NAS の構築の途中です（初期化は残り {} 台）", left.len()), format!("{first} を初期化します。"))
+            (format!("構築：5 台を初期化する（残り {} 台）", left.len()), format!("{first} を初期化します。"))
         }
-        Stage::Pool => ("NAS の構築の途中です".into(), "5 台の初期化が済みました。1 つのフォルダにまとめます。".into()),
+        Stage::Pool => ("構築：1 つのフォルダにまとめる".into(), "5 台の初期化が済みました。1 つのフォルダにまとめます。".into()),
     };
     all.push(Advice::new(Topic::Build, title, next).link("/build", "構築を進める"));
     Ok(all)

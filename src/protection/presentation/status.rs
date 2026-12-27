@@ -162,6 +162,7 @@ pub fn shelf(desk: &Desk) -> Outcome<Html> {
         let usage = pool.usage(slot)?;
         let state = states.iter().find(|(s, _)| *s == slot).map(|(_, s)| s.clone());
         let mine: Vec<&Caution> = cautions.iter().filter(|c| c.slot == slot && !c.removed_disk).collect();
+        let lost = state.as_ref().is_some_and(|s| !s.is_ready());
         let badge = match state {
             Some(s) if !s.is_ready() => badge(Tone::Bad, &format!("欠けています（{}）", s.describe())),
             _ if mine.iter().any(|c| c.needs_check) => badge(Tone::Bad, "故障の兆候"),
@@ -185,8 +186,9 @@ pub fn shelf(desk: &Desk) -> Outcome<Html> {
         let notes = Html::join(mine.iter().map(|c| html!("<li>{}</li>", c.text)));
         let notes = if notes.is_empty() { notes } else { html!(r#"<ul class="cautions">{}</ul>"#, notes) };
         bays.push(html!(
-            r#"<li class="bay{}"><div class="bay-head"><strong>{}</strong><small>{}</small></div>{}{}<p class="bay-id">{} {}<br><span class="mono">{}</span></p>{}</li>"#,
+            r#"<li class="bay{}{}"><div class="bay-head"><strong>{}</strong><small>{}</small></div>{}{}<p class="bay-id">{} {}<br><span class="mono">{}</span></p>{}</li>"#,
             if slot.is_parity() { " parity" } else { "" },
+            if lost { " lost" } else { "" },
             slot.name(),
             if slot.is_parity() { "パリティ用" } else { "データ用" },
             fill, badge, d.identity.model, d.identity.capacity.to_string(), d.identity.serial, notes
@@ -224,7 +226,7 @@ pub fn signs(desk: &Desk) -> Outcome<Html> {
         r#"<section><h2>故障の兆候</h2>{}<ul class="signs">{}</ul><p>値が増え続けるときや、大事なデータがあるときは、下の「交換を始める」で早めに交換してください。ケーブルの抜けや、一時的な電圧不足など、原因が分かっているときは、確認して続けられます。</p>{}</section>"#,
         notice(Tone::Bad, "確認するまで、sync と scrub を止めています", html!("<p>最後に調べた日時：{}</p>", date(&seen.at))),
         rows,
-        button("/signs/acknowledge", Press::Main, "兆候を確認した。このまま続ける", &[("observation", &seen.id)]),
+        button("/signs/acknowledge", Press::Plain, "兆候を確認した。このまま続ける", &[("observation", &seen.id)]),
     ))
 }
 

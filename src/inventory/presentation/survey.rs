@@ -1,7 +1,7 @@
 //! 接続している HDD の調査。
 
 use crate::foundation::domain::problem::Outcome;
-use crate::foundation::presentation::html::{Html, Press, Tone, badge, button, date};
+use crate::foundation::presentation::html::{Html, Press, Tone, badge, button, date, details};
 use crate::foundation::presentation::screen::{Action, Desk};
 use crate::foundation::presentation::web::Form;
 use crate::html;
@@ -81,15 +81,20 @@ pub fn list(survey: &DiskSurvey, foot: impl Fn(&SurveyedDisk) -> Html) -> Html {
             id.model, id.capacity.to_string(), serial, id.port, contents(d), health(&d.health), mark(d), clash, slow, foot(d)
         )
     };
+    // 使用中の HDD は、選ぶ HDD と間違えないように、分けて畳んでおく。
+    let in_use = |d: &&SurveyedDisk| matches!(d.mark, Some(Mark::InUse(_)));
+    let free = Html::join(survey.disks.iter().filter(|d| !in_use(d)).map(card));
+    let used = Html::join(survey.disks.iter().filter(in_use).map(card));
     let blocked = match &survey.blocked {
         Some(why) => crate::foundation::presentation::html::notice(Tone::Bad, "初期化の対象を選べません", html!("<p>{}</p>", why)),
         None => Html::none(),
     };
     html!(
-        r#"<p class="meta">{} に調査。OS のディスクを除いて {} 台</p>{}<ul class="disks">{}</ul>"#,
+        r#"<p class="meta">{} に調査。OS のディスクを除いて {} 台</p>{}{}{}"#,
         date(&survey.at),
         survey.disks.len(),
         blocked,
-        Html::join(survey.disks.iter().map(card)),
+        if free.is_empty() { html!(r#"<p class="empty">選べる HDD は見つかりませんでした。接続と電源を確認して、調べ直してください。</p>"#) } else { html!(r#"<ul class="disks">{}</ul>"#, free) },
+        if used.is_empty() { used } else { details("used-disks", "この NAS で使用中の HDD", html!(r#"<ul class="disks">{}</ul>"#, used)) },
     )
 }

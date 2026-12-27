@@ -70,7 +70,8 @@ pub fn panel(desk: &Desk, i: &DiskInitialization, acknowledge: &str, confirm: &s
         hidden("id", &i.id)
     };
     let panel = Panel { action: confirm, button: "この HDD を消して初期化する", effect: "この HDD の中身がすべて消えます。元には戻せません。", extra: ask };
-    Ok(html!("{}{}", facts, panel.show(desk, &i.confirmation_id)?.unwrap_or_default()))
+    // 対象は、端末に出るものと同じ文で、入力欄の中に示す。
+    Ok(panel.show(desk, &i.confirmation_id)?.unwrap_or(facts))
 }
 
 /// 最後の初期化が失敗したか、取り消されたときの理由。

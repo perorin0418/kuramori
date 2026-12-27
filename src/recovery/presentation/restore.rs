@@ -177,14 +177,18 @@ pub fn panel(desk: &Desk, run: &RecoveryRun, base: &str) -> Outcome<Html> {
                 ),
             };
             html!(
-                "{}{}{}<p>外した HDD がまだ読めるなら、受け入れる前に、そこからコピーできることがあります。</p>{}",
+                "{}{}{}{}{}",
                 notice(
                     Tone::Bad,
                     &format!("復元できないものが {} 件あります", left.len()),
-                    html!(r#"<p class="lines">{} {}</p><p>復元できたのは {} 件です。受け入れるまで、sync は止まったままです。</p>"#, run.reason, run.next, run.verified_count())
+                    html!(r#"<p class="lines">{}</p><p>復元できたのは {} 件です。受け入れるまで、sync は止まったままです。</p>"#, run.next, run.verified_count())
                 ),
                 files("restore-lost", "復元できないもの", &left),
                 list,
+                match run.scope {
+                    Scope::Disk { .. } => html!("<p>外した HDD がまだ読めるなら、受け入れる前に、そこからコピーできることがあります。</p>"),
+                    _ => Html::none(),
+                },
                 choose
             )
         }
