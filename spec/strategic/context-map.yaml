@@ -1,0 +1,17 @@
+format: sdh/context-map@1
+name: kuramori
+contexts:
+  - name: inventory
+    title: HDD の調査と割り当て
+  - name: provisioning
+    title: ストレージの構築
+  - name: protection
+    title: パリティの更新と点検
+  - name: recovery
+    title: 復元
+  - name: confirmation
+    title: 破壊的な操作の確認
+  - name: journal
+    title: 履歴と通知
+  - name: foundation
+    title: 共通の基盤

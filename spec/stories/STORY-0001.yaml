@@ -1,0 +1,18 @@
+format: sdh/story@1
+id: STORY-0001
+title: HDD が 1 台故障しても復元できる NAS ストレージ
+as: "自宅の NAS を管理する人"
+want: "容量の違う USB HDD を 1 つのフォルダにまとめて使い、1 台壊れても元に戻せるようにしたい"
+so_that: "大事な動画や画像を失いたくなく、消去や復元の操作を間違えるのも怖いから"
+questions:
+  - { stage: story, q: "このアプリに、どこまで任せたいですか", a: "構築から復旧まで。HDD の調査・割り当て案・1 台ずつ確認しての初期化・マウント・毎晩の sync・失敗の通知・削除や故障からの復元まで、アプリが案内して実行する" }
+  - { stage: story, q: "技術的な前提を確かめますか", a: "確かめる" }
+  - { stage: story, q: "どう使うものにしますか", a: "ブラウザーの画面。ログイン機能はいらない" }
+  - { stage: story, q: "どこで動けばよいですか", a: "Raspberry Pi 4 の Fedora（aarch64）だけ。開発とテストは x86_64 の Fedora でも行えるようにする" }
+  - { stage: story, q: "作る言語に希望はありますか", a: "Rust" }
+  - { stage: story, q: "どうやって配り、新しいバージョンへ更新しますか", a: "GitHub Releases に置く aarch64 の RPM。dnf install で入れ、更新も新しい RPM で行う" }
+  - { stage: story, q: "ログインが無いので、画面を開ける範囲をどこまでにしますか", a: "LAN 内のどの機器からでも開ける。HDD の初期化と復元の実行だけは、Pi の端末に出る 1 回限りの確認コードを画面に入力する。初期化の前には、その HDD のシリアルの入力も求める" }
+  - { stage: story, q: "毎晩の sync などが失敗したとき、どう知らせますか", a: "画面とログに必ず残し、Discord の Webhook を設定すればそこへも送る。Webhook の URL は root だけが読めるファイルに置く" }
+  - { stage: story, q: "前提にするソフトは、Fedora の標準の部品（systemd・XFS など）と、snapraid（dnf）、mergerfs 2.41.0 以上（公式の GitHub Releases の RPM）でよいですか", a: "よい。足りないソフトは画面に示し、了承を得てからアプリが入れる。合う mergerfs の RPM が無ければ、入れずに止まって伝える" }
+  - { stage: story, q: "設定とデータを、どこにどれだけの間残しますか", a: "設定は /etc/kuramori、HDD の対応表と操作・sync の履歴は /var/lib/kuramori。履歴は 1 年を過ぎたら自動で消す。対応表と設定は消さずに残し、対応表のコピーをデータ用の HDD にも置く" }
+  - { stage: story, q: "今あるものとの互換は必要ですか", a: "すでに使っている NAS や設定の引き継ぎは無い" }

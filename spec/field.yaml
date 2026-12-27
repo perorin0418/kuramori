@@ -1,0 +1,149 @@
+format: sdh/field@1
+contexts: [inventory, provisioning, protection, recovery, confirmation, journal, foundation]
+laws: [builtin/*, project/*]
+flows: [FLOW-*]
+code:
+  include:
+    - src/**
+    - tests/**
+  readers:
+    - { lang: rust, by: telescope, encoding: utf-8 }
+  contexts:
+    - { match: "src/inventory/domain/**", context: inventory, layer: domain }
+    - { match: "src/inventory/application/**", context: inventory, layer: application }
+    - { match: "src/inventory/infrastructure/**", context: inventory, layer: infrastructure }
+    - { match: "src/inventory/presentation/**", context: inventory, layer: presentation }
+    - { match: "src/provisioning/domain/**", context: provisioning, layer: domain }
+    - { match: "src/provisioning/application/**", context: provisioning, layer: application }
+    - { match: "src/provisioning/infrastructure/**", context: provisioning, layer: infrastructure }
+    - { match: "src/provisioning/presentation/**", context: provisioning, layer: presentation }
+    - { match: "src/protection/domain/**", context: protection, layer: domain }
+    - { match: "src/protection/application/**", context: protection, layer: application }
+    - { match: "src/protection/infrastructure/**", context: protection, layer: infrastructure }
+    - { match: "src/protection/presentation/**", context: protection, layer: presentation }
+    - { match: "src/recovery/domain/**", context: recovery, layer: domain }
+    - { match: "src/recovery/application/**", context: recovery, layer: application }
+    - { match: "src/recovery/infrastructure/**", context: recovery, layer: infrastructure }
+    - { match: "src/recovery/presentation/**", context: recovery, layer: presentation }
+    - { match: "src/confirmation/domain/**", context: confirmation, layer: domain }
+    - { match: "src/confirmation/application/**", context: confirmation, layer: application }
+    - { match: "src/confirmation/infrastructure/**", context: confirmation, layer: infrastructure }
+    - { match: "src/confirmation/presentation/**", context: confirmation, layer: presentation }
+    - { match: "src/journal/domain/**", context: journal, layer: domain }
+    - { match: "src/journal/application/**", context: journal, layer: application }
+    - { match: "src/journal/infrastructure/**", context: journal, layer: infrastructure }
+    - { match: "src/journal/presentation/**", context: journal, layer: presentation }
+    - { match: "src/foundation/domain/**", context: foundation, layer: domain }
+    - { match: "src/foundation/infrastructure/**", context: foundation, layer: infrastructure }
+    - { match: "src/foundation/presentation/**", context: foundation, layer: presentation }
+external_contracts:
+  - name: ディスクを読み取り専用で調べるコマンド
+    kind: コマンド
+    provider: Fedora（util-linux・usbutils・smartmontools）
+    version: 動かしている Fedora の標準パッケージ
+    contexts: [inventory]
+    check: 出力の実例とループデバイスを使うテストと、Raspberry Pi 4 の実機での確認
+    items:
+      - { name: lsblk, description: "ディスクの容量・型番・シリアル・ファイルシステム・UUID・マウント先を JSON で読む" }
+      - { name: lsusb, description: USB の接続速度を読む }
+      - { name: smartctl, description: HDD の健康状態を読む }
+      - { name: mount の読み取り専用, description: 初期化の前に HDD に残っているデータを調べる }
+      - { name: journalctl のカーネルのログ, description: 電圧不足・USB の切断・I/O エラーの記録を読む }
+  - name: ディスクを初期化してマウントするコマンドと設定
+    kind: コマンドと設定ファイル
+    provider: Fedora（gdisk・xfsprogs・util-linux・e2fsprogs）
+    version: 動かしている Fedora の標準パッケージ
+    contexts: [provisioning]
+    check: ループデバイスを使う結合テストと、Raspberry Pi 4 の実機での確認
+    items:
+      - { name: sgdisk, description: GPT のパーティションを作る }
+      - { name: mkfs.xfs, description: XFS でラベルを付けて初期化する }
+      - { name: /etc/fstab, description: バックアップを取ってから、HDD と mergerfs のマウントを UUID で追記する }
+      - { name: mount・umount, description: HDD と、まとめたフォルダをマウント・アンマウントする }
+      - { name: chattr, description: マウント前の空フォルダを書き込み禁止にする }
+  - name: findmnt
+    kind: コマンド
+    provider: Fedora（util-linux）
+    version: 動かしている Fedora の標準パッケージ
+    contexts: [inventory, provisioning, protection, recovery]
+    check: ループデバイスを使う結合テスト
+    items:
+      - { name: findmnt, description: 必要な HDD がすべてマウントされているかと、fstab の誤りを調べる }
+  - name: SnapRAID
+    kind: コマンドと設定ファイル
+    provider: SnapRAID プロジェクト
+    version: 動かしている Fedora の標準パッケージ
+    contexts: [provisioning, protection, recovery]
+    check: 容量の違うループデバイスのデータ用 4 台とパリティ用 1 台を使う結合テスト
+    document: https://www.snapraid.it/manual
+    items:
+      - { name: snapraid.conf, description: "parity・content・data・exclude・autosave を書く" }
+      - { name: diff, description: 前回の sync からの変更の件数を読む }
+      - { name: sync, description: パリティを更新する }
+      - { name: scrub, description: データの破損を点検する }
+      - { name: fix・check, description: ファイルや HDD のデータを復元し、結果を検証する }
+  - name: mergerfs
+    kind: ファイルシステム（FUSE）とマウントのオプション
+    provider: trapexit（mergerfs の開発者）
+    version: 2.41.0 以上
+    contexts: [provisioning]
+    check: ループデバイスを使う結合テスト
+    document: https://trapexit.github.io/mergerfs/
+    items:
+      - { name: fstab のマウントのオプション, description: 複数の HDD を 1 つのフォルダとしてマウントする }
+  - name: GitHub Releases
+    kind: Web API とファイルの配布
+    provider: GitHub
+    contexts: [provisioning]
+    check: 応答の実例を使うテストと、実際の API を呼ぶ確認
+    items:
+      - { name: リリースの一覧と RPM の取得, description: Fedora のバージョンと aarch64 に合う mergerfs の RPM を探して取得する }
+  - name: dnf と rpm
+    kind: コマンド
+    provider: Fedora
+    version: 動かしている Fedora の標準パッケージ
+    contexts: [provisioning]
+    check: Raspberry Pi 4 の実機での確認
+    items:
+      - { name: rpm -q, description: 入っているソフトとバージョンを調べる }
+      - { name: dnf install, description: 足りないソフトを入れる }
+  - name: firewalld
+    kind: コマンド
+    provider: Fedora
+    version: 動かしている Fedora の標準パッケージ
+    contexts: [provisioning]
+    check: Raspberry Pi 4 の実機で、LAN の別の機器から画面を開いて確認する
+    items:
+      - { name: firewall-cmd, description: LAN から画面を開くためのポートを許可する }
+  - name: systemd
+    kind: OS のサービス管理
+    provider: Fedora
+    version: 動かしている Fedora の標準パッケージ
+    contexts: [provisioning, protection, recovery, journal]
+    check: ユニットの内容の検査と、Raspberry Pi 4 の実機での確認
+    items:
+      - { name: systemctl, description: 設定の再読み込みと、タイマーの有効化・停止・状態の確認を行う }
+      - { name: timer・service, description: 毎晩の sync と毎週の scrub を決まった時刻に実行する }
+      - { name: journald, description: 失敗をログに残す }
+  - name: Discord の Webhook
+    kind: Web API
+    provider: Discord
+    contexts: [journal]
+    check: テスト用の HTTP サーバーを相手にしたテストと、実際の Webhook への試し送信
+    items:
+      - { name: Webhook の実行, description: 失敗の通知を POST で送信する }
+out_of_field:
+  - item: SnapRAID・mergerfs・XFS・カーネルの内部の振る舞い
+    reason: 外部のソフトなので sdh はコードを読まない。容量の違うループデバイスを使う結合テストで、ファイルが各 HDD に分散すること、1 台を取り外して空の 1 台へ復元すると全ファイルのハッシュ値が元と一致することを確認する
+  - item: dnf・systemd・firewalld・GitHub・Discord と、外部のクレートの内部の振る舞い
+    reason: 相手のソースを検査しない。使っている操作だけを、応答の実例を使うテストと実機で確認する
+  - item: HDD・USB ケース・電源の実物の振る舞いと、aarch64 での動作
+    reason: コードから検査できない。Raspberry Pi 4 の実機で、ファイルの分散、sync、1 個の削除と復元、大量削除とアンマウント時の停止、使用中に USB を抜いたときの停止、再起動後の自動マウント、SELinux の拒否が無いことを試して確認する。HDD の故障と電圧不足は実物では起こせないので、ループデバイスを 1 台取り外すテストと、ログの実例を使うテストで代える
+  - item: tests/ のコンテキストの対応
+    reason: 受入基準のテストは複数のコンテキストをまたいで動かすので、1 つのコンテキストに対応させない。受入基準との結び付きは検査される
+  - item: RPM の spec ファイル・systemd のユニット・GitHub Actions の設定
+    reason: sdh が読める言語ではない。systemd-analyze verify と、RPM を作って入れる試験、古い RPM から更新して設定と HDD の対応表が残ることの試験で確認する。GitHub Actions は実際に動かし、できた RPM で確認する
+  - item: 画面の HTML・CSS・JavaScript
+    reason: sdh は見た目と、画面の中の動作を検査しない。業務の規則は持たせない。ブラウザーを使うテストと、スクリーンショットを見る AI レビューで確認する
+  - item: src/main.rs と src/lib.rs と src/entry/
+    reason: すべてのコンテキストを呼び出すエントリーポイントなので、1 つのコンテキストに対応させられない。業務の規則を書いていないことはコードレビューで、動作は起動してからの結合テストで確認する
