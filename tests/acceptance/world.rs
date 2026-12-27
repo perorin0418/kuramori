@@ -91,6 +91,10 @@ pub struct State {
     hooks: Vec<(String, u32, Hook)>,
     /// HDD の空き（割り当て名ごと）。無ければ 500 GB。
     pub free: BTreeMap<String, u64>,
+    /// 画面に出す使用量（割り当て名ごと）。無ければ、ファイルの数から決める。
+    pub used: BTreeMap<String, u64>,
+    /// `ip -json address show` の応答。
+    pub addresses: Value,
 }
 
 struct Inner {
@@ -141,6 +145,7 @@ impl World {
             fs::create_dir_all(root.join(d)).unwrap();
         }
         fs::write(root.join("etc/os-release"), "ID=fedora\nVERSION_ID=45\n").unwrap();
+        fs::write(root.join("proc/sys/kernel/hostname"), "kura-pi\n").unwrap();
         fs::write(root.join("etc/fstab"), "# 人が書いた行\nUUID=os-root / xfs defaults 0 0\n").unwrap();
         let installed = [("snapraid", "15.0"), ("mergerfs", "2.42.0"), ("xfsprogs", "6.15"), ("smartmontools", "7.5"), ("gdisk", "1.0.10")];
         let state = State {
@@ -165,6 +170,11 @@ impl World {
             turn: 0,
             hooks: vec![],
             free: BTreeMap::new(),
+            used: BTreeMap::new(),
+            addresses: json!([
+                {"ifname": "lo", "addr_info": [{"local": "127.0.0.1", "prefixlen": 8}, {"local": "::1", "prefixlen": 128}]},
+                {"ifname": "end0", "addr_info": [{"local": "192.168.1.10", "prefixlen": 24}, {"local": "2001:db8:1::10", "prefixlen": 64}]},
+            ]),
         };
         let w = Self { inner: Arc::new(Inner { root, pool: Mutex::new(()), state: Mutex::new(state) }) };
         w.plug("mmcblk0", "SD", "OS-SERIAL", 64 * GB, "");
@@ -706,6 +716,14 @@ impl World {
                 let slot = last.rsplit('/').next().unwrap();
                 ok(format!("Avail\n{}\n", self.state().free.get(slot).copied().unwrap_or(500 * GB)))
             }
+            "df" if a.contains(&"--output=size,used") => {
+                let slot = last.rsplit('/').next().unwrap();
+                let size = self.state().mounts.iter().find(|m| m.target == last).map(|m| m.uuid.clone());
+                let size = self.state().disks.iter().find(|d| Some(&d.uuid) == size.as_ref()).map_or(0, |d| d.size);
+                let used = self.state().used.get(slot).copied().unwrap_or(tree(Path::new(last)).len() as u64 * 1000);
+                ok(format!("Size Used\n{size} {used}\n"))
+            }
+            "ip" => ok(self.state().addresses.to_string()),
             "df" => ok(format!("Used\n{}\n", tree(Path::new(last)).len() * 1000)),
             "mount" => self.mount(&a),
             "umount" => {

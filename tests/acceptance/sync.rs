@@ -307,7 +307,7 @@ fn ac_0008_23_scrub_arguments() {
 }
 
 /// 1 個のファイルを、大きさと更新日時を変えずに破損させる。
-fn corrupt(w: &World, i: usize) {
+pub fn corrupt(w: &World, i: usize) {
     let path = at(w, i);
     let time = fs::metadata(&path).unwrap().modified().unwrap();
     let mut data = fs::read(&path).unwrap();

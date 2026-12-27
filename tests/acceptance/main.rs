@@ -13,4 +13,5 @@ mod steps;
 mod survey;
 mod sync;
 mod trial;
+mod web;
 mod world;

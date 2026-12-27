@@ -71,6 +71,12 @@ impl Pool {
         self.env.paths.var("watch-suspended.json")
     }
 
+    /// HDD の大きさと、使っている量（バイト）。マウントされていなければ None。
+    pub fn usage(&self, slot: DiskSlot) -> Outcome<Option<(u64, u64)>> {
+        let ready = self.states()?.iter().any(|(s, st)| *s == slot && st.is_ready());
+        Ok(if ready { disks::usage(&self.env, &text(&self.env.paths.disk(slot.name()))) } else { None })
+    }
+
     /// 動作の試験が HDD をアンマウントしている間、点検を止める。
     pub fn suspend_watch(&self) -> Outcome<()> {
         store::save(&self.suspended_path(), &true)

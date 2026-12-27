@@ -63,3 +63,8 @@ impl Clock for SystemClock {
         std::thread::sleep(Duration::from_secs(seconds));
     }
 }
+
+/// 本物の Pi で動かすときの環境。
+pub fn environment() -> super::env::Env {
+    super::env::Env { paths: super::env::Paths::new("/"), exec: std::sync::Arc::new(SystemExec), clock: std::sync::Arc::new(SystemClock) }
+}

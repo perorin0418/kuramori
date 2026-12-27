@@ -6,6 +6,7 @@ use crate::foundation::domain::problem::Outcome;
 use crate::foundation::infrastructure::env::Env;
 use crate::protection::application::runner::Runner;
 use crate::protection::domain::sync_run::{RunState, SyncMode};
+use crate::recovery::application::restore::Restore;
 
 const USAGE: &str = "使い方：
   sudo kuramori code     画面で依頼した操作の、確認コードを表示する
@@ -22,7 +23,16 @@ pub fn run(env: &Env, args: &[String], uid: u32) -> i32 {
             eprintln!("root で実行してください。sudo kuramori {}", args[0]);
             1
         }
-        ["sync"] => ended("sync", &Runner::new(env.clone()).sync(SyncMode::Nightly).state),
+        ["serve"] if uid != 0 => {
+            eprintln!("root で実行してください。通常は、systemctl start kuramori で起動します。");
+            1
+        }
+        ["serve"] => super::server::serve(env),
+        ["sync"] => {
+            // 期限の切れた復元の依頼が残した停止を、先に片付ける。
+            Restore::new(env.clone()).advance().err().iter().for_each(|p| eprintln!("{p}"));
+            ended("sync", &Runner::new(env.clone()).sync(SyncMode::Nightly).state)
+        }
         ["scrub"] => ended("scrub", &Runner::new(env.clone()).scrub(false).state),
         ["--version" | "-V"] => show(Ok(format!("kuramori {}", env!("CARGO_PKG_VERSION")))),
         ["--help" | "-h" | "help"] => show(Ok(USAGE.into())),

@@ -9,9 +9,17 @@ pub mod foundation {
     }
     pub mod infrastructure {
         pub mod env;
+        pub mod memo;
         pub mod mounts;
         pub mod store;
         pub mod system;
+    }
+    pub mod presentation {
+        pub mod guard;
+        pub mod html;
+        pub mod jobs;
+        pub mod screen;
+        pub mod web;
     }
 }
 
@@ -28,6 +36,9 @@ pub mod inventory {
     pub mod infrastructure {
         pub mod probe;
     }
+    pub mod presentation {
+        pub mod survey;
+    }
 }
 
 pub mod journal {
@@ -42,6 +53,9 @@ pub mod journal {
     pub mod infrastructure {
         pub mod webhook;
     }
+    pub mod presentation {
+        pub mod history;
+    }
 }
 
 pub mod confirmation {
@@ -54,6 +68,7 @@ pub mod confirmation {
         pub mod confirmation;
     }
     pub mod presentation {
+        pub mod panel;
         pub mod terminal;
     }
 }
@@ -79,6 +94,11 @@ pub mod provisioning {
         pub mod fstab;
         pub mod packages;
         pub mod snapraid_conf;
+    }
+    pub mod presentation {
+        pub mod build;
+        pub mod initialization;
+        pub mod status;
     }
 }
 
@@ -108,6 +128,10 @@ pub mod protection {
         pub mod snapraid;
         pub mod system;
     }
+    pub mod presentation {
+        pub mod control;
+        pub mod status;
+    }
 }
 
 pub mod recovery {
@@ -124,9 +148,15 @@ pub mod recovery {
     pub mod infrastructure {
         pub mod rescue;
     }
+    pub mod presentation {
+        pub mod replacement;
+        pub mod restore;
+    }
 }
 
 pub mod entry {
     pub mod command;
+    pub mod server;
     pub mod startup;
+    pub mod web;
 }

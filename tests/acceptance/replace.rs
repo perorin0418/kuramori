@@ -21,13 +21,13 @@ fn run(w: &World) -> RecoveryRun {
     r
 }
 
-fn signs(w: &World, s: &str, n: u64) {
+pub fn signs(w: &World, s: &str, n: u64) {
     w.edit(&w.name_of(s), |d| d.smart.reallocated = n);
     w.health().check().unwrap();
 }
 
 /// 欠けた HDD の交換を始め、新しい HDD を接続する。
-fn begin_missing(w: &World, s: &str, new: &str, size: u64) {
+pub fn begin_missing(w: &World, s: &str, new: &str, size: u64) {
     w.unplug(&w.name_of(s));
     w.pool().inspect().unwrap();
     w.replacement().begin(slot(s)).unwrap();
@@ -64,7 +64,7 @@ fn held(w: &World) -> bool {
 }
 
 /// d2 が故障し、交換用の HDD を登録したところ。
-fn registered() -> World {
+pub fn registered() -> World {
     let w = synced(12);
     begin_missing(&w, "d2", "sdf", 2 * TB);
     initialize(&w, "sdf");

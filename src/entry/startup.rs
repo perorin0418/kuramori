@@ -22,6 +22,7 @@ pub fn recover(env: &Env) -> Vec<Problem> {
 #[derive(Default)]
 pub struct Ticker {
     last_watch: Option<Timestamp>,
+    last_daily: Option<String>,
 }
 
 impl Ticker {
@@ -34,6 +35,12 @@ impl Ticker {
         }
         problems.extend(crate::protection::application::service::tick(env));
         problems.extend(crate::recovery::application::service::tick(env));
+        // 1 日 1 回。サービスを起動した直後にも行う。
+        let today = env.now().display().split(' ').next().unwrap_or_default().to_string();
+        if self.last_daily.as_ref() != Some(&today) {
+            problems.extend(Journal::new(env.clone()).daily().err());
+            self.last_daily = Some(today);
+        }
         problems.extend(Journal::new(env.clone()).deliver_due().err());
         problems
     }

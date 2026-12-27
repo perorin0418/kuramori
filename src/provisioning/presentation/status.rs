@@ -1,0 +1,67 @@
+//! 構築の段階・欠けている HDD・読み取り専用の理由から、次にすることを決める（REQ-0013-04）。
+
+use super::build::{Stage, stage};
+use crate::foundation::domain::problem::Outcome;
+use crate::foundation::presentation::screen::{Advice, Desk, Topic};
+use crate::provisioning::application::build::Build;
+use crate::provisioning::application::pool::Pool;
+use crate::provisioning::domain::storage_build::StorageBuild;
+use crate::provisioning::domain::storage_pool::{PoolReason, PoolState};
+
+pub fn advice(desk: &Desk) -> Outcome<Vec<Advice>> {
+    let mut all = pool_advice(desk)?;
+    let (now, left) = stage(desk)?;
+    let (title, next) = match now {
+        Stage::Done => return Ok(all),
+        Stage::Software => ("NAS の構築がまだです".to_string(), "最初に、必要なソフトを入れます。".to_string()),
+        Stage::Assign => ("NAS の構築がまだです".into(), "接続している HDD を調べて、割り当てを決めます。".into()),
+        Stage::Initialize => {
+            let first = left.first().map(|s| s.name()).unwrap_or_default();
+            (format!("NAS の構築の途中です（初期化は残り {} 台）", left.len()), format!("{first} を初期化します。"))
+        }
+        Stage::Pool => ("NAS の構築の途中です".into(), "5 台の初期化が済みました。1 つのフォルダにまとめます。".into()),
+    };
+    all.push(Advice::new(Topic::Build, title, next).link("/build", "構築を進める"));
+    Ok(all)
+}
+
+fn pool_advice(desk: &Desk) -> Outcome<Vec<Advice>> {
+    if !Build::new(desk.env.clone()).current()?.is_some_and(|b| StorageBuild::has_pool(&b)) {
+        return Ok(vec![]);
+    }
+    let pool = Pool::new(desk.env.clone());
+    if pool.is_watch_suspended() {
+        return Ok(vec![]);
+    }
+    let reasons = pool.reasons()?;
+    let states = pool.states()?;
+    let replacing = |slot| reasons.reasons.iter().any(|r| matches!(r, PoolReason::Replacing { slot: s, .. } if *s == slot));
+    let mut all = vec![];
+    for (slot, state) in &states {
+        let listed = reasons.is_missing(*slot);
+        if state.is_ready() && !listed || reasons.is_detached(*slot) && !listed {
+            continue;
+        }
+        let advice = if replacing(*slot) {
+            Advice::new(Topic::MissingDisk, format!("{slot} が欠けています（いま交換している HDD です）"), "交換を最後まで進めると、/srv/pool に書き込めるように戻ります。").link("/replace", "交換へ")
+        } else if state.is_ready() {
+            Advice::new(Topic::MissingDisk, format!("欠けていた {slot} が戻りました。/srv/pool は、まだ読み取り専用です"), "接続が安定していることを確かめて、書き込みを再開してください。").link("/replace", "戻ったことを確認する")
+        } else {
+            Advice::new(
+                Topic::MissingDisk,
+                format!("{slot} が欠けています（{}）。/srv/pool は読み取り専用です", state.describe()),
+                "HDD の接続と電源を確認してください。戻らなければ、別の HDD に交換してください。",
+            )
+            .link("/replace", "交換へ")
+        };
+        all.push(advice);
+    }
+    if all.is_empty() && reasons.reasons.is_empty() && pool.state()? != PoolState::ReadWrite {
+        all.push(Advice::new(
+            Topic::MissingDisk,
+            "/srv/pool に書き込めません",
+            "5 分ごとの点検で、マウントし直します。続くときは、Pi の端末で journalctl -u kuramori を実行して、理由を確認してください。",
+        ));
+    }
+    Ok(all)
+}

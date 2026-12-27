@@ -241,7 +241,7 @@ fn ac_0010_14_leftover() {
 }
 
 /// 1 番を復元できない環境。
-fn incomplete() -> World {
+pub fn incomplete() -> World {
     let w = synced(8);
     delete(&w, 1..2);
     break_one(&w);

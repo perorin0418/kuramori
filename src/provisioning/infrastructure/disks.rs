@@ -62,6 +62,13 @@ fn state(env: &Env, entry: &LayoutEntry, mounted: &[Mount]) -> DiskState {
     }
 }
 
+/// マウントした HDD の大きさと、使っている量（バイト）。読めなければ None。
+pub fn usage(env: &Env, mount: &str) -> Option<(u64, u64)> {
+    let out = env.run(Cmd::new("df", &["--block-size=1", "--output=size,used", mount]).timeout(READ_TIMEOUT)).ok().filter(|o| o.ok())?;
+    let mut numbers = out.stdout.lines().last()?.split_whitespace().map(|n| n.parse::<u64>());
+    Some((numbers.next()?.ok()?, numbers.next()?.ok()?))
+}
+
 pub fn mount_disk(env: &Env, entry: &LayoutEntry) -> Outcome<()> {
     env.must(Cmd::new("mount", &[&entry.mount])).map(|_| ())
 }
