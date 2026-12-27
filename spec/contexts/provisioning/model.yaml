@@ -1,0 +1,133 @@
+format: sdh/model@1
+context: provisioning
+value_objects:
+  - name: DiskIdentity
+    convention: { form: "型番・シリアル・容量・接続位置・by-id の名前の組", compare: "全項目の完全一致" }
+  - name: DiskSlot
+    convention: { form: "d1・d2・d3・d4・parity1 のどれか" }
+  - name: DiskCapacity
+    convention: { unit: "byte", scale: 0 }
+  - name: DiskRegister
+    convention: { key: "割り当て名", uuid: "ファイルシステムの UUID（小文字、ハイフン区切り）" }
+  - name: StorageLayout
+    convention: { key: "割り当て名", uuid: "ファイルシステムの UUID（小文字、ハイフン区切り）", mount: "絶対パス" }
+  - name: ConfirmedOperation
+    convention: { form: "操作の種類・照合用の値・表示用の文", compare: "操作の種類と照合用の値の完全一致" }
+  - name: OperationRecord
+    convention: { id: "実行ごとの ID", time: "時差つきの RFC 3339", secret: "確認コードと Webhook の URL を含めない" }
+aggregates:
+  - name: SoftwareSetup
+    root: SoftwareSetup
+    invariants:
+      - id: INV-0201-CONSENT
+        statement: "足りないソフトとバージョンを画面に示し、人が了承したものだけを入れる"
+        rationale: "人から聞いた（STORY-0001 の問い）：了承を得てからアプリが入れる"
+      - id: INV-0202-MERGERFS
+        statement: "mergerfs は 2.41.0 以上で、動かしている Fedora のバージョンと CPU の種類の両方に合う公式の RPM だけを入れる。合うものが無ければ、何も入れずに中止して伝える"
+        rationale: "人から聞いた（STORY-0001 の問い）：合う mergerfs の RPM が無ければ、入れずに止まって伝える"
+    commands:
+      - { name: check }
+      - { name: install }
+  - name: StorageBuild
+    root: StorageBuild
+    states: [planning, assigned, initialized, pooled, configured]
+    terminal: [configured]
+    invariants:
+      - id: INV-0203-ORDER
+        statement: "割り当て、5 台の初期化と登録、プールのマウント、SnapRAID の設定ファイルの作成を、この順で行う。前の段階が済むまで次に進まない。途中で中断したら、済んだ段階の次から再開する"
+        rationale: "ストーリー STORY-0001 から：操作を間違えるのが怖い。電源が切れても、済んだ初期化をやり直さずに済むようにする"
+      - id: INV-0204-NO-REBUILD
+        statement: "構築が済んだ後は、構築をもう一度始めない。画面では、端末で設定を削除する手順だけを案内する"
+        rationale: "人から聞いた（STORY-0001 の問い）：作り終えた後の初期化は、故障した HDD の交換だけにする"
+      - id: INV-0205-BACKUP
+        statement: "/etc/fstab などの既にあるファイルは、日時の付いた名前でバックアップを取ってから書き換える。書き換えた結果に誤りがあれば、バックアップから復元する"
+        rationale: "STORY-0001 に残した手順書の要点から：既存のファイルは変更前にバックアップを取る"
+      - id: INV-0206-EMPTY-MOUNTPOINT
+        statement: "マウント先のフォルダは、マウントする前に書き込みを禁止する。HDD が外れたときに、microSD に書き込まれるのを防ぐ"
+        rationale: "STORY-0001 に残した手順書の要点から：マウントする前の空のフォルダを書き込み禁止にする"
+      - id: INV-0207-PARITY-LARGEST
+        statement: "parity1 の容量（バイト）は、データ用のどの HDD の容量以上でもある。満たさない割り当ては受け付けない。割り当てを変えるたびに確認し直す"
+        rationale: "STORY-0001 に残した手順書の要点から：パリティ用は、データ用の最大以上の容量が要る"
+      - id: INV-0219-REASSIGN
+        statement: "割り当てを変えられるのは、初期化が済んでいない割り当て名（失敗したものを含み、実行中のものを除く）と、初期化が済んだ後に HDD が故障した割り当て名だけとする。故障した HDD では、プールをアンマウントし、その割り当て名の登録だけを取り消して、別の HDD を割り当てる。ほかの HDD は、もう一度初期化せずにそのまま使う"
+        rationale: "AI が決めた：初期化した HDD の役割が後から変わると、対応表と実際の HDD が合わなくなるため。構築の途中で HDD が故障しても、先へ進めるようにする"
+      - id: INV-0220-FROM-REGISTER
+        statement: "fstab と SnapRAID の設定ファイルは、対応表から毎回再作成し、手で書いた値を混ぜない。初期化の途中だけは、これから登録する 1 行を対応表に加えたものから fstab を作る。SnapRAID の設定では、対応表のコピーを必ず対象から除く"
+        rationale: "ストーリー STORY-0001 から：HDD を取り違えると復元できなくなる。対応表と設定が違う状態を作らないため"
+      - id: INV-0223-KEEP-FILE
+        statement: "構築のときに、データ用の各 HDD に、空でない管理用のファイルを 1 つ作り、SnapRAID の対象に含める。対応表のコピーとは別のファイルにし、内容を変えず、アプリからは削除しない。名前と内容と更新日時は、割り当て名ごとに決まった値にする。交換の中の復元が終わったときに無ければ、停止を解除する前に、同じ値で再作成する"
+        rationale: "AI が決めた：SnapRAID は、ある HDD のファイルがすべて無くなると、強制のオプションが無ければ sync を中止する。試験のファイルを削除した後や、1 台分のファイルを削除した後にも sync できるようにするため"
+      - id: INV-0221-RECORD
+        statement: "ソフトの導入・構築・初期化・プールの切り替えの終わり方ごとに、1 回につき 1 件を journal に渡す。実行ごとの ID を始める前に保存し、電源が切れて終わらなかったものは、次に起動したときに同じ ID で渡す。中断した構築を再開したら、新しい実行の ID で記録する。記録には、構築か初期化の ID も含める"
+        rationale: "人から聞いた（STORY-0001 の問い）：画面とログに必ず残す。何を行ったかを、後から調べられるようにするため"
+    commands:
+      - { name: assign, from: [planning], to: assigned }
+      - { name: reassign, from: [assigned], to: planning }
+      - { name: replaceFailedDisk, from: [assigned, initialized, pooled], to: planning }
+      - { name: finishInitialization, from: [assigned], to: initialized }
+      - { name: mountPool, from: [initialized], to: pooled }
+      - { name: writeConfig, from: [pooled], to: configured }
+  - name: DiskInitialization
+    root: DiskInitialization
+    states: [requested, acknowledged, confirmed, formatting, mounted, failed, cancelled]
+    terminal: [mounted, failed, cancelled]
+    invariants:
+      - id: INV-0208-ACKNOWLEDGE
+        statement: "データかファイルシステムが見つかった HDD と、中を読めない HDD は、人が一覧を見て「退避済みか不要」と選ぶまで、確認コードに進まない。交換用の HDD でも同じにする。選ばずに確認コードへ進めるのは、中を読めて、何も見つからなかった HDD だけとする"
+        rationale: "人から聞いた（STORY-0001 の問い）：人が「退避済みか不要」と選んでから、確認コードとシリアルに進む"
+      - id: INV-0209-CONFIRMED
+        statement: "確認コードと、読める HDD ではシリアルの入力が一致したものだけを初期化する。確認の照合用の値と表示用の文は、同じ調査の結果から作る"
+        rationale: "人から聞いた（STORY-0001 の問い）：初期化の前に、確認コードと、その HDD のシリアルの入力を求める"
+      - id: INV-0210-RECHECK
+        statement: "初期化の直前に調べ直し、次のすべてを満たすときだけ書き込む。識別情報の全項目が確認したものと一致する。見つかったデータと読めたかどうかが、人が見たものと同じである。OS のディスクでない。マウントされていない。識別情報でもファイルシステムの UUID でも、対応表に登録された HDD でない。シリアルが重複するか読めない HDD では、OS のディスクのほかに 1 台だけが接続されている。1 つでも違えば、書き込まずに失敗とする"
+        rationale: "ストーリー STORY-0001 から：操作を間違えるのが怖い。/dev/sda のような名前は変わることがあり、使用中の HDD が接触不良でアンマウントされていることもあるため"
+      - id: INV-0211-ONE-AT-A-TIME
+        statement: "初期化は 1 台ずつ行い、確認も 1 台ごとに求める。進行中の初期化を保存する場所は全体で 1 つにし、進行中のものがあれば新しい依頼を受け付けない"
+        rationale: "STORY-0001 に残した手順書の要点から：1 台ずつ明示の了承を得る"
+      - id: INV-0212-REPLACE-ONLY
+        statement: "構築が済んだ割り当て名の初期化は、recovery が交換として依頼したものだけを受け付ける"
+        rationale: "人から聞いた（STORY-0001 の問い）：作り終えた後の初期化は、故障した HDD の交換だけにする"
+      - id: INV-0213-NO-AUTO-RETRY
+        statement: "途中で失敗したか電源が切れた初期化は、失敗とする。やり直すには、新しい依頼として確認からやり直す。ただし、対応表への登録まで済んでいたものは完了とする（INV-0222）"
+        rationale: "人から聞いた（STORY-0001 の問い）：確認コードは 1 回限り"
+      - id: INV-0222-COMPLETE
+        statement: "初期化の完了は、マウント、fstab の書き換え、対応表への登録が、この順ですべて済んだときとする。起動したときに、実行中だった初期化の UUID が対応表にあれば完了とし、無ければ失敗とする。失敗とするときは、実行中でも起動したときでも、fstab を対応表から再作成し、その HDD をアンマウントしてから、失敗を保存する"
+        rationale: "AI が決めた：登録の前に電源が切れたときに、古い UUID のまま完了になるのを防ぐため"
+    commands:
+      - { name: acknowledge, from: [requested], to: acknowledged }
+      - { name: confirm, from: [requested, acknowledged], to: confirmed }
+      - { name: start, from: [confirmed], to: formatting }
+      - { name: complete, from: [formatting], to: mounted }
+      - { name: fail, from: [confirmed, formatting], to: failed }
+      - { name: cancel, from: [requested, acknowledged, confirmed], to: cancelled }
+  - name: StoragePool
+    root: StoragePool
+    states: [unmounted, read_write, read_only]
+    invariants:
+      - id: INV-0214-ALL-DISKS
+        statement: "書き込みできる状態でマウントするのは、構成の 5 台がすべて正しい UUID でマウントされていて読め、読み取り専用にした理由が 1 つも残っていないときだけとする。fstab のプールの行は 5 台のマウントを必須の条件にし、そろわなければ OS の起動時にマウントしない。そのときは、アプリが読み取り専用でマウントする"
+        rationale: "ストーリー STORY-0001 から：欠けたまま書き込むと、ファイルの保存先が偏り、sync もできない。アプリより先に OS がマウントするため、fstab の側でも防ぐ"
+      - id: INV-0215-READ-ONLY-ON-FAILURE
+        statement: "読み取り専用にする理由は、HDD の欠け（missing）と交換中（replacing）の 2 つとし、1 つでもあれば自動で読み取り専用にする。欠けとは、データ用かパリティ用の HDD が、正しい UUID でマウントされていないか、マウントされていても読めないこととする。残った HDD のファイルは読める。欠けの理由は、割り当て名ごとに持つ"
+        rationale: "人から聞いた（STORY-0001 の問い）：故障を見つけたら自動で切り替え、復元が終わるまで読み取り専用にする。パリティ用の欠けと、兆候だけの HDD の交換中も含めるのは AI が決めた。どちらも、その間の書き込みを復元できないため"
+      - id: INV-0216-RETURN
+        statement: "書き込みできる状態に戻すのは、理由が 1 つも無くなったときだけとする。欠けの理由は、次の 3 つのどれかのときに、その割り当て名のものだけを取り除く。交換の中の復元が終わったとき。HDD が同じ UUID で戻り、人が画面で確認したとき。構築が済む前に故障した HDD を替え、別の HDD の初期化が完了したとき。交換中の理由は、recovery が、交換の中の復元が終わったか、交換を取りやめたと渡したときに取り除く。復元が終わったとは、検証がすべて一致したか、復元できないファイルを人が確認コードで受け入れたことを指す"
+        rationale: "人から聞いた（STORY-0001 の問い）：復元が終わったら書き込みできる状態に戻す。HDD が戻ったときの扱いは AI が決めた。接触不良なら、また外れることがあるため"
+      - id: INV-0217-OWNER
+        statement: "プールの所有者は、構築のときに人が指定した Linux のユーザーにする。復元の後にも設定し直す"
+        rationale: "STORY-0001 に残した手順書の要点から：マウントの後、所有者を利用者のユーザーにする。SnapRAID は所有者を保存しないため"
+      - id: INV-0218-SAVE-FIRST
+        statement: "読み取り専用にするときは、理由と、読み取り専用にした fstab の行を保存してから切り替える。戻すときは、条件を確認してから保存を変え、その後に切り替える。理由は再起動しても残る"
+        rationale: "AI が決めた：切り替えの途中で電源が切れても、書き込みできる状態で起動しないようにするため"
+    commands:
+      - { name: mount, from: [unmounted], to: read_write }
+      - { name: mountReadOnly, from: [unmounted], to: read_only }
+      - { name: restrict, from: [read_write], to: read_only }
+      - { name: addReason, from: [read_only], to: read_only }
+      - { name: release, from: [read_only], to: read_write }
+      - { name: lose, from: [read_write, read_only], to: unmounted }
+policies:
+  - id: POL-0201-WATCH
+    name: DiskWatch
+    statement: "画面を提供するサービスが、起動したときと 5 分ごとに、5 台が正しい UUID でマウントされていて、実際に読めることを点検し、欠けを見つけたらプールを読み取り専用にする。protection が sync の前の点検で欠けを見つけたときも、この点検を依頼する。動作の試験で HDD をアンマウントしている間は点検しない"
+    rationale: "AI が決めた：毎晩の sync まで待つと、昼に故障した後の削除や書き換えで、復元できないファイルが増えるため。USB が切れてもマウントの表示が残ることがあるので、読めることも調べる"

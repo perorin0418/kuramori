@@ -1,0 +1,5 @@
+format: sdh/model@1
+context: foundation
+value_objects:
+  - name: Timestamp
+    convention: { form: "時差つきの RFC 3339", time_zone: "Pi の設定" }

@@ -1,0 +1,41 @@
+format: sdh/model@1
+context: confirmation
+value_objects:
+  - name: ConfirmedOperation
+    convention: { form: "操作の種類・照合用の値・表示用の文", compare: "操作の種類と照合用の値の完全一致" }
+  - name: OperationRecord
+    convention: { id: "実行ごとの ID", time: "時差つきの RFC 3339", secret: "確認コードと Webhook の URL を含めない" }
+aggregates:
+  - name: ConfirmationRequest
+    root: ConfirmationRequest
+    states: [waiting, confirmed, used, expired, cancelled]
+    terminal: [used, expired, cancelled]
+    invariants:
+      - id: INV-0501-ONE-TIME
+        statement: "確認コードは、依頼ごとに推測できない値を新しく作り、1 つの操作と 1 つの対象にだけ使える。1 回使うか、作ってから 10 分が過ぎるか、取り消したら、二度と使えない"
+        rationale: "人から聞いた（STORY-0001 の問い）：端末に出る 1 回限りの確認コード。期限は 10 分"
+      - id: INV-0502-TERMINAL-ONLY
+        statement: "確認コードは、Pi の端末で root が実行したコマンドにだけ表示する。画面・応答・ログ・履歴・通知には出さない"
+        rationale: "人から聞いた（STORY-0001 の問い）：Pi の端末に出る確認コードを画面に入力する。root に限るのは AI が決めた。画面から読めると、端末に入れない人が操作できるため"
+      - id: INV-0503-WRONG-CODE
+        statement: "5 回間違えたら、依頼を取り消す。同時に待つ依頼は 1 つだけとし、待つ依頼を保存する場所を全体で 1 つにする"
+        rationale: "人から聞いた（STORY-0001 の問い）：5 回間違えたら無効にする。待つ依頼を 1 つにするのは AI が決めた。端末の表示と画面の対象を取り違えないため"
+      - id: INV-0504-MATCH
+        statement: "使うときに、操作の種類と照合用の値が、確認したものと一致しなければ拒否する"
+        rationale: "ストーリー STORY-0001 から：確認した HDD と違う HDD を操作しないようにする"
+      - id: INV-0505-WITHDRAWN
+        statement: "依頼した側が操作を取りやめたら、確認も取り消す"
+        rationale: "AI が決めた：取りやめた操作の確認が、期限まで使えるまま残るのを防ぐため"
+      - id: INV-0506-RECORD
+        statement: "確認の依頼の終わり方ごとに、1 回につき 1 件を journal に渡す。実行ごとの ID を始める前に保存し、電源が切れて終わらなかったものは、次に起動したときに同じ ID で渡す"
+        rationale: "人から聞いた（STORY-0001 の問い）：画面とログに必ず残す。何を行ったかを、後から調べられるようにするため"
+    commands:
+      - { name: confirm, from: [waiting], to: confirmed }
+      - { name: use, from: [confirmed], to: used }
+      - { name: expire, from: [waiting, confirmed], to: expired }
+      - { name: cancel, from: [waiting, confirmed], to: cancelled }
+policies:
+  - id: POL-0501-SCOPE
+    name: GuardedOperations
+    statement: "確認コードを求める操作は、HDD の初期化、復元、パリティの再作成、件数の上限を超えた sync、件数の上限の引き上げ、復元できないファイルが残ったままの sync の再開の 6 つ。ほかの操作には求めない"
+    rationale: "人から聞いた（STORY-0001 の問い）：この 6 つに求める。故障の兆候は画面での確認だけで再開する。パリティの再作成は AI が復元と同じ扱いにした"

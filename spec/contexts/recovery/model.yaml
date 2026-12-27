@@ -1,0 +1,101 @@
+format: sdh/model@1
+context: recovery
+value_objects:
+  - name: DiskIdentity
+    convention: { form: "型番・シリアル・容量・接続位置・by-id の名前の組", compare: "全項目の完全一致" }
+  - name: DiskSlot
+    convention: { form: "d1・d2・d3・d4・parity1 のどれか" }
+  - name: DiskCapacity
+    convention: { unit: "byte", scale: 0 }
+  - name: StorageLayout
+    convention: { key: "割り当て名", uuid: "ファイルシステムの UUID（小文字、ハイフン区切り）", mount: "絶対パス" }
+  - name: SyncHold
+    convention: { values: "disk_sign・recovering・unrecoverable" }
+  - name: ConfirmedOperation
+    convention: { form: "操作の種類・照合用の値・表示用の文", compare: "操作の種類と照合用の値の完全一致" }
+  - name: OperationRecord
+    convention: { id: "実行ごとの ID", time: "時差つきの RFC 3339", secret: "確認コードと Webhook の URL を含めない" }
+aggregates:
+  - name: RecoveryRun
+    root: RecoveryRun
+    states: [requested, confirmed, running, interrupted, reconfirmed, incomplete, verified, accepted, cancelled, superseded]
+    terminal: [verified, accepted, cancelled, superseded]
+    invariants:
+      - id: INV-0401-HOLD-FIRST
+        statement: "復元かパリティの再作成を始める前に、protection に復元中の停止を依頼し、保存されたことを確認し、SnapRAID の実行権を取ってから始める。動いている sync か scrub があれば、終わるまで待つ"
+        rationale: "STORY-0001 に残した手順書の要点から：復元が終わるまで sync しない"
+      - id: INV-0402-CONFIRMED
+        statement: "確認コードで確認した種類・対象だけを実行する。1 回の確認で実行するのは 1 回だけ。中断した復元の再開とやり直しにも、新しい確認を求める"
+        rationale: "人から聞いた（STORY-0001 の問い）：復元の実行には、1 回限りの確認コードの入力を求める"
+      - id: INV-0403-TARGET
+        statement: "削除したファイルの復元は、いま無いファイルだけを対象にし、今あるファイルを上書きしない。書き込む先は、そのファイルがあった割り当て名の HDD だけとする。HDD の復元で書き込む先は、交換した HDD だけとする。パリティの再作成で書き込む先は、交換した parity1 だけとする。削除したファイルの復元では、対象の一覧を始める前に保存し、再開とやり直しでは、その一覧のうち検証が一致していないファイルを書き直せる。復元が書いたと判定できないファイルは上書きせず、復元できないファイルとして示す"
+        rationale: "ストーリー STORY-0001 から：復元の操作を間違えて、今あるファイルを失うのを防ぐ"
+      - id: INV-0417-MOUNT-CHECK
+        statement: "どの復元も再作成も、対象の一覧を作るときと書き込みの直前に、構成の 5 台が正しい UUID とマウント先でマウントされていて読めることを確認する。1 台でも違えば始めず、HDD の交換を案内する"
+        rationale: "AI が決めた：1 台が外れているときに始めると、その HDD のすべてのファイルが削除されたものに見え、違う HDD に書き込むおそれがあるため"
+      - id: INV-0404-VERIFY
+        statement: "復元の後に、対象のすべてのファイル（パリティの再作成ではパリティ）を SnapRAID で検証する。すべて一致したときだけ検証済みとし、停止の解除を依頼する"
+        rationale: "ストーリー STORY-0001 から：1 台壊れても復元できるようにしたい"
+      - id: INV-0405-UNRECOVERABLE
+        statement: "復元できないファイルが 1 つでもあれば、パスの一覧を示し、停止を復元できないファイルありに置き換えるよう protection に依頼する。中断した復元をあきらめるときは、検証していないファイルも復元できないファイルとして扱う。人は、やり直すか、確認コードで受け入れて再開するかを選ぶ。受け入れの確認コードを使うのは protection だけとし、recovery は、同じ ID の停止が解除されたことを、画面を開いたときと起動したときに調べて、受け入れ済みにする。受け入れ済みにできるのは、同じ ID の停止が確認コードで解除されたときだけとする。起動したときと、やり直しの確認の期限が切れたときに、同じ ID の停止が復元できないファイルありなら、復元できないファイルが残った状態に合わせる"
+        rationale: "STORY-0001 に残した手順書の要点から：復元できないファイルがあれば、sync せずに報告する。確認コードを使う担当を 1 つにするのは AI が決めた。コードは 1 回しか使えないため"
+      - id: INV-0406-CANNOT-GUARANTEE
+        statement: "始める前に、最後に sync が成功した日時と、その後に増えた・変わったファイルは復元できないこと、複数の HDD から削除されたファイルは一部を復元できないことがあることを示す"
+        rationale: "STORY-0001 に残した手順書の要点から：守れないのは、2 台同時の故障と、最後の sync より後の変更。パリティ 1 台では、同じ位置で 2 台以上のデータが欠けると計算できないため"
+      - id: INV-0411-ONE-WORK
+        statement: "終わっていない復元か交換は、全体で 1 つだけとする。あれば、別の復元も交換も始めない。交換の中で行う復元は、その交換の一部として扱い、停止には交換の ID を使う"
+        rationale: "AI が決めた：別の復元が先に終わり、終わっていない復元の停止まで解除されるのを防ぐため"
+      - id: INV-0412-CANCEL
+        statement: "取り消せるのは、一度も書き込みを始めていない復元だけとする。交換に属さない復元を取り消したら、復元中の停止を解除するよう依頼する。交換の中の復元を取り消しても、停止と読み取り専用を続け、交換の中で復元の依頼からやり直す。一度でも始めた復元は、検証の一致か、復元できないファイルの受け入れでだけ終わる。交換用の HDD をもう一度替えたときは、停止を復元中に置き換えてから、前の復元を置き換え済みとする。停止は残す"
+        rationale: "AI が決めた：途中まで書いた復元を検証せずに終えると、次の sync で復元できなくなるため"
+      - id: INV-0416-FINISH-REQUESTS
+        statement: "復元か交換の結果を保存してから、停止の解除とプールの理由を取り除くことを依頼し、済んだことを保存する。起動したときに、済んでいない依頼を同じ ID でもう一度行う。同じ依頼を繰り返しても、結果は変わらない"
+        rationale: "AI が決めた：結果を保存した直後に電源が切れると、停止と読み取り専用が残り続けるため"
+      - id: INV-0413-RECORD
+        statement: "復元・パリティの再作成・交換の終わり方ごとに、1 回につき 1 件を journal に渡す。実行ごとの ID を始める前に保存し、電源が切れて終わらなかったものは、次に起動したときに同じ ID で渡す。再開とやり直しでは、新しい実行の ID で記録する。記録には、復元か交換の ID も含める"
+        rationale: "人から聞いた（STORY-0001 の問い）：画面とログに必ず残す。何を行ったかを、後から調べられるようにするため"
+    commands:
+      - { name: confirm, from: [requested], to: confirmed }
+      - { name: start, from: [confirmed], to: running }
+      - { name: interrupt, from: [running], to: interrupted }
+      - { name: reconfirm, from: [interrupted, incomplete], to: reconfirmed }
+      - { name: restart, from: [reconfirmed], to: running }
+      - { name: expireReconfirmation, from: [reconfirmed], to: interrupted }
+      - { name: verify, from: [running], to: verified }
+      - { name: leaveUnrecoverable, from: [requested, running, interrupted], to: incomplete }
+      - { name: accept, from: [incomplete, interrupted, reconfirmed], to: accepted }
+      - { name: cancel, from: [requested, confirmed], to: cancelled }
+      - { name: supersede, from: [requested, confirmed, interrupted, reconfirmed, incomplete], to: superseded }
+  - name: DiskReplacement
+    root: DiskReplacement
+    states: [detected, holding, initializing, initialized, restoring, completed, withdrawn]
+    terminal: [completed, withdrawn]
+    invariants:
+      - id: INV-0407-ONE-FAILURE
+        statement: "交換を始められるのは、欠けている HDD か、故障の兆候がある HDD だけとし、正常な HDD は断る。交換の対象と、それ以外に欠けている HDD を合わせて 2 台以上なら始めず、復元できないことがあると伝える。この台数は、交換を始めるとき、初期化の直前、復元の直前に調べる。シリアルが重複する HDD のために 1 台だけを接続している間は調べず、つなぎ直した後の復元の直前に調べる。交換用の HDD を登録した後に別の HDD が欠けて復元を始められないときは、人が復元をあきらめることを選べる。その割り当て名のすべてのファイルを復元できないファイルとして扱い、受け入れた後に、欠けている HDD の交換を始められる。あきらめるときも、交換の中の復元の依頼を作ってから、復元できないファイルが残った状態にする"
+        rationale: "人から聞いた（STORY-0001 の問い）：故障の兆候が出た HDD も、完全に壊れる前に交換できるようにする。守れないのは、2 台同時の故障"
+      - id: INV-0408-CAPACITY
+        statement: "交換用のデータ用の HDD は、復元するデータが収まり、パリティ用の容量以下とする。交換用のパリティ用の HDD は、データ用のどの HDD の容量以上でもある。バイトで比較し、満たさなければ初期化を依頼しない"
+        rationale: "STORY-0001 に残した手順書の要点から：交換用のデータ用 HDD は、復元するデータが収まり、パリティ用以下の容量のもの"
+      - id: INV-0409-ORDER
+        statement: "sync の停止とプールの読み取り専用、初期化と対応表の更新、復元、検証、停止の解除とプールを書き込みできる状態に戻すことを、この順で行う。途中で中断したら、済んだ段階の次から再開する。復元は、対応表の UUID と、実際にマウントされている UUID が一致したときだけ始める。停止を保存した後、実行権を一度取り、動いている sync と scrub が無いことを確認してから、HDD の取り外しを案内する。復元が検証済みか受け入れ済みになり、停止の解除と、プールの交換中の理由とその割り当て名の欠けの理由を取り除くことが済んだときに、交換を完了とする。ほかの HDD の欠けでプールが読み取り専用のままでも、完了とする"
+        rationale: "ストーリー STORY-0001 から：操作を間違えるのが怖い。順番を違えると、正常な HDD に書き込むか、復元をやり直せなくなる"
+      - id: INV-0410-WITHDRAW
+        statement: "交換用の HDD を対応表に登録する前で、初期化の実行中でなければ、取りやめられる。取りやめたら、交換のために始めた停止と、プールの交換中の理由だけを取り除く。書き込みできる状態に戻るかは INV-0216 に従う。一度でも登録した後は、取りやめられない"
+        rationale: "AI が決めた：ケーブルの接触不良で故障と間違えたときに、もとの HDD のまま使い続けられるようにするため"
+      - id: INV-0414-REPLACE-AGAIN
+        statement: "初期化に失敗したら、停止と読み取り専用を続けたまま、新しい依頼からやり直せる。復元中に交換用の HDD が故障したら、さらに別の HDD に替えられる"
+        rationale: "AI が決めた：交換用の HDD も故障することがあり、先へ進めなくなるのを防ぐため"
+      - id: INV-0415-OLD-DISK
+        statement: "交換で外した HDD には何も書き込まない。兆候だけの HDD を交換するときは、最後の sync より後のファイルが外した HDD に残っていることを示す。外した HDD を、同じ交換の交換用の HDD には選べない"
+        rationale: "ストーリー STORY-0001 から：兆候だけの HDD なら、復元できない新しいファイルを、外した HDD から人がコピーできるため"
+    commands:
+      - { name: begin, from: [detected], to: holding }
+      - { name: startInitialization, from: [holding], to: initializing }
+      - { name: failInitialization, from: [initializing], to: holding }
+      - { name: finishInitialization, from: [initializing], to: initialized }
+      - { name: startRestore, from: [initialized], to: restoring }
+      - { name: cancelRestore, from: [restoring], to: initialized }
+      - { name: replaceAgain, from: [initialized, restoring], to: holding }
+      - { name: complete, from: [restoring], to: completed }
+      - { name: withdraw, from: [detected, holding], to: withdrawn }

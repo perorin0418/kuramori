@@ -1,0 +1,40 @@
+format: sdh/model@1
+context: journal
+value_objects:
+  - name: OperationRecord
+    convention: { id: "実行ごとの ID", time: "時差つきの RFC 3339", secret: "確認コードと Webhook の URL を含めない" }
+aggregates:
+  - name: History
+    root: History
+    invariants:
+      - id: INV-0601-APPEND
+        statement: "記録は追加だけができ、後から書き換えない。同じ実行の ID の終わりの記録は、1 件しか受け付けない"
+        rationale: "AI が決めた：何が起きたかを、後から正しく調べられるようにするため。電源が切れた後の渡し直しで、二重になるのを防ぐ"
+      - id: INV-0602-RETENTION
+        statement: "1 年（365 日）を過ぎた記録は自動で削除する。ただし、最後に成功した sync の記録と、構築が済んだ記録は、過ぎても残す"
+        rationale: "人から聞いた（STORY-0001 の問い）：履歴は 1 年を過ぎたら自動で消す。2 つを残すのは AI が決めた。最後の成功からの日数を数えるため"
+      - id: INV-0603-NO-SECRET
+        statement: "記録と通知に、確認コードと Webhook の URL を含めない"
+        rationale: "人から聞いた（STORY-0001 の問い）：Webhook の URL は root だけが読めるファイルに置く"
+    commands:
+      - { name: append }
+      - { name: prune }
+  - name: Notification
+    root: Notification
+    states: [pending, sent, undelivered]
+    terminal: [sent, undelivered]
+    invariants:
+      - id: INV-0604-ALWAYS-LOCAL
+        statement: "見送り・停止・失敗と、日数の超過は、Discord の設定や送信の結果に関係なく、画面とログに必ず出す"
+        rationale: "人から聞いた（STORY-0001 の問い）：画面とログに必ず残し、Webhook を設定すればそこへも送る"
+      - id: INV-0605-RETRY
+        statement: "Discord への送信に失敗したら、間を空けて 3 回まで送り直し、送信できなければ、送信できなかったことを画面に出す"
+        rationale: "AI が決めた：一時的な通信の失敗で通知が失われるのを防ぎ、設定の誤りに気づけるようにするため"
+    commands:
+      - { name: deliver, from: [pending], to: sent }
+      - { name: giveUp, from: [pending], to: undelivered }
+policies:
+  - id: POL-0601-OVERDUE
+    name: UnprotectedDays
+    statement: "sync のタイマーとは別に 1 日 1 回、最後に sync が成功してからの時間を調べる。72 時間を過ぎていたら、画面のすべてのページの上部に警告を出し、ログと Discord に 1 日 1 回通知する。一度も成功していなければ、provisioning が渡した構築の完了の記録の日時から数える"
+    rationale: "人から聞いた（STORY-0001 の問い）：3 日。sync が起動しなくても気づけるようにするため"

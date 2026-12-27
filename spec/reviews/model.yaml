@@ -1,0 +1,57 @@
+format: sdh/review@1
+bundle: model
+round: 1
+at: "2026-12-27T15:40:29Z"
+tool_version: 0.10.0
+files:
+    - path: spec/contexts/confirmation/model.yaml
+      blob: 9d50bfced9d8d4dc5194bab766f1bd3bcd374333
+    - path: spec/contexts/foundation/model.yaml
+      blob: 35f0af738b3e52cf9bdcfb659ef7e6e2e2cfa36c
+    - path: spec/contexts/inventory/model.yaml
+      blob: 7f69fe2c6e27ba315752d8ce5c121ef72a5e2942
+    - path: spec/contexts/journal/model.yaml
+      blob: 48269b850503c5c4b68a27caa250cc30a876928c
+    - path: spec/contexts/protection/model.yaml
+      blob: 688c7aad83528f2497de275e1aa1f218c7fcd0e7
+    - path: spec/contexts/provisioning/model.yaml
+      blob: 09009ede1375195aa455ef16ec04eafcb49965ca
+    - path: spec/contexts/recovery/model.yaml
+      blob: ea095884475b7ad6583b17408235c9c489fdfd4a
+    - path: spec/field.yaml
+      blob: 29adf572c37b2fd596224634dd4ff2ab13af03c8
+    - path: spec/flows/FLOW-0001-DISK-IDENTITY.yaml
+      blob: 9b8e053586d8a568b5a636ad1e71e9cc46631a35
+    - path: spec/flows/FLOW-0002-CONFIRMED-TARGET.yaml
+      blob: f614879f8398cc24c7bf47ace2361a730465d89b
+    - path: spec/flows/FLOW-0003-CONFIRMED-RECOVERY.yaml
+      blob: ce11d9c782e8f6114dcaab133c152d0cb7e72816
+    - path: spec/flows/FLOW-0004-CONFIRMED-SYNC.yaml
+      blob: 8a351c85969c6ae8664551e89bfb9e2283d37fec
+    - path: spec/flows/FLOW-0005-LAYOUT.yaml
+      blob: 1dacb159747921866578bfc41331db5098bc8813
+    - path: spec/flows/FLOW-0006-RECOVERY-HOLD.yaml
+      blob: 89018d2faf3272d87ced1d27c592403f76a7cdd3
+    - path: spec/flows/FLOW-0007-DISK-HEALTH.yaml
+      blob: fac6184d79f524ef99b9cb0d18a5416e4eeb8742
+    - path: spec/flows/FLOW-0008-REPLACED-DISK.yaml
+      blob: 4ee58bc90c741828e173e32c6e470513e4652151
+    - path: spec/flows/FLOW-0009-SLOT-CAPACITY.yaml
+      blob: d25ff1031eb5fae7336ab87be0c52a99501cd799
+    - path: spec/flows/FLOW-0010-REPLACEMENT-CAPACITY.yaml
+      blob: 51d6159a1145820c62a6cd0fa43cb5fd02cd0ae7
+    - path: spec/flows/FLOW-0011-SYNC-RECORD.yaml
+      blob: 81e8c977130478498cf4a7c3e2947db668ae7dae
+    - path: spec/strategic/context-map.yaml
+      blob: b31c2cec7f1d370062aea81f2b1ab9cb3c49ec00
+    - path: spec/strategic/glossary.yaml
+      blob: 13af97f74d911b1a4654cd3e6b6a25c953ac75bd
+    - path: spec/strategic/quality.yaml
+      blob: 740f838e7a99f6503412526104abcb69ac7f189c
+reviews:
+    - reviewer: spec-reviewer
+      findings: []
+    - reviewer: domain-reviewer
+      findings: []
+    - reviewer: flow-reviewer
+      findings: []

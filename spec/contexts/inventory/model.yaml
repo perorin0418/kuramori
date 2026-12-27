@@ -1,0 +1,56 @@
+format: sdh/model@1
+context: inventory
+value_objects:
+  - name: DiskIdentity
+    convention: { form: "型番・シリアル・容量・接続位置・by-id の名前の組", compare: "全項目の完全一致" }
+  - name: DiskSlot
+    convention: { form: "d1・d2・d3・d4・parity1 のどれか" }
+  - name: DiskCapacity
+    convention: { unit: "byte", scale: 0 }
+  - name: DiskRegister
+    convention: { key: "割り当て名", uuid: "ファイルシステムの UUID（小文字、ハイフン区切り）" }
+  - name: DiskHealth
+    convention: { values: "normal・sign・unreadable", sign: "種類・値・起きた日時・起動の ID・ログの位置の一覧", smart: "読めた・読めない" }
+aggregates:
+  - name: DiskSurvey
+    root: DiskSurvey
+    invariants:
+      - id: INV-0101-READ-ONLY
+        statement: "調査では、HDD に何も書き込まない。中のデータを調べるときは、読み取り専用で一時的にマウントし、終わったらアンマウントする"
+        rationale: "STORY-0001 に残した手順書の要点から：退避が済むまで書き込まない"
+      - id: INV-0102-OS-DISK
+        statement: "OS が入っているディスク（/・/boot・swap のどれかがあるディスク）は、割り当て案にも初期化の対象にも入れない。どれが OS のディスクかを判定できなければ、どの HDD も対象にしない"
+        rationale: "STORY-0001 に残した手順書の要点から：OS のディスクは初期化しない"
+      - id: INV-0103-FOUND-DATA
+        statement: "パーティション・ファイルシステム・データのどれかが見つかった HDD は、最上位のフォルダの名前と、使っている容量を示す。読めなければ、読めないことを示す。調査の結果に、見つかったかどうかと読めたかどうかを必ず含めて provisioning に渡す"
+        rationale: "人から聞いた（STORY-0001 の問い）：中のフォルダと容量を画面に示す"
+      - id: INV-0104-SERIAL-CLASH
+        statement: "シリアルが空か、ほかの HDD と同じ HDD は、取り違えのおそれがあるものとして示す。この HDD は、OS のディスクのほかに 1 台だけを接続しているときに限り、初期化の対象にできる。その状態で調べ直し、割り当て名を人が選び直した結果を、確認と照合に使う。全部をつなぎ直した後は、UUID で対応させ、接続位置を登録し直す"
+        rationale: "人から聞いた（STORY-0001 の問い）：1 台だけを接続した状態でなければ初期化しない。調べ直すのは AI が決めた。つなぎ直すと、接続位置と by-id の名前が変わるため"
+      - id: INV-0105-PROPOSAL
+        statement: "割り当て案は、HDD がちょうど 5 台のときだけ作る。容量が一番大きい 1 台を parity1 に、残りを容量の大きい順に d1〜d4 にする。一番大きいものが 2 台以上あるときは、シリアルの順で先のものを parity1 にする。人は、parity1 の容量がデータ用のどれよりも小さくならない範囲で、割り当てを変えられる"
+        rationale: "STORY-0001 に残した手順書の要点から：一番大きい 1 台をパリティ用、残り 4 台をデータ用にする。同じ容量のときの順は AI が決めた。調べるたびに案が変わらないようにするため"
+    commands:
+      - { name: survey }
+      - { name: propose }
+  - name: DiskRegister
+    root: DiskRegister
+    invariants:
+      - id: INV-0106-ONE-DISK-ONE-SLOT
+        statement: "1 つの割り当て名には 1 台だけを登録し、同じ HDD を 2 つの割り当て名に登録しない"
+        rationale: "ストーリー STORY-0001 から：HDD を取り違えると復元できなくなる"
+      - id: INV-0107-SLOT-FIXED
+        statement: "構築が済んだ後は、割り当て名を変えない。交換では、割り当て名はそのままで、識別情報と UUID だけを置き換える。構築が済む前は、故障した HDD の登録だけを取り消せる。初期化が完了しなかった HDD は、登録されていないものとして扱う"
+        rationale: "STORY-0001 に残した手順書の要点から：SnapRAID の data の名前は、使い始めたら変えない"
+      - id: INV-0108-COPY
+        statement: "登録するたびに、マウントされているデータ用の HDD すべてに対応表のコピーを書く。書けなかった HDD があっても登録は成立させ、書けなかったことを記録する。コピーは、SnapRAID の対象から除いた決まったパスにだけ書く"
+        rationale: "人から聞いた（STORY-0001 の問い）：対応表のコピーをデータ用の HDD にも置く。書けなくても登録を成立させるのは AI が決めた。HDD が 1 台故障していても、交換を進められるようにするため"
+    commands:
+      - { name: register }
+      - { name: replace }
+      - { name: unregister }
+policies:
+  - id: POL-0101-HEALTH
+    name: HealthJudgement
+    statement: "SMART の総合判定が不合格、代替処理済み・代替処理待ち・回復不能のセクターが 1 以上、USB の切断・電圧不足・I/O エラーの記録がある、のどれかなら、故障の兆候ありとする。SMART を読めなくても、切断・電圧不足・I/O エラーの記録があれば兆候ありとする。読めないとするのは、SMART を読めず、ほかの兆候も無いときだけとする。SMART を読めたかどうかは、別の項目で必ず返す。兆候は、protection が渡した起点より後のものを、再起動の前の分も含めて、すべて日時・起動の ID・ログの位置とともに返す。確認済みかどうかは判定しない"
+    rationale: "人から聞いた（STORY-0001 の問い）：故障の兆候・USB の切断・電圧不足で sync を停止する。SMART のどの値を見るかは AI が決めた。どれも、HDD の故障の前に増えることが多い値のため。起動の ID も使うのは、Pi 4 が電源を切ると時刻を保持せず、日時の前後が逆になることがあるため"

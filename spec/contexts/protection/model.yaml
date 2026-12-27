@@ -1,0 +1,140 @@
+format: sdh/model@1
+context: protection
+value_objects:
+  - name: DiskIdentity
+    convention: { form: "型番・シリアル・容量・接続位置・by-id の名前の組", compare: "全項目の完全一致" }
+  - name: DiskHealth
+    convention: { values: "normal・sign・unreadable", sign: "種類・値・起きた日時・起動の ID・ログの位置の一覧", smart: "読めた・読めない" }
+  - name: OperationRecord
+    convention: { id: "実行ごとの ID", time: "時差つきの RFC 3339", secret: "確認コードと Webhook の URL を含めない" }
+  - name: SyncHold
+    convention: { values: "disk_sign・recovering・unrecoverable" }
+  - name: StorageLayout
+    convention: { key: "割り当て名", uuid: "ファイルシステムの UUID（小文字、ハイフン区切り）", mount: "絶対パス" }
+  - name: ConfirmedOperation
+    convention: { form: "操作の種類・照合用の値・表示用の文", compare: "操作の種類と照合用の値の完全一致" }
+  - name: ChangeSet
+    convention: { form: "変更の種類（removed・updated）とパスの組の一覧", compare: "組の包含" }
+  - name: ChangeLimit
+    convention: { unit: "件", scale: 0, min: 0 }
+aggregates:
+  - name: ProtectionSetup
+    root: ProtectionSetup
+    states: [untested, testing, awaiting_reboot, enabled]
+    terminal: [enabled]
+    invariants:
+      - id: INV-0301-TEST-BEFORE-TIMER
+        statement: "次の 7 項目がすべて合格したときだけ、sync と scrub のタイマーを有効にする。(1) ファイルが複数の HDD に分かれて保存され、プールでは 1 か所に見える。(2) sync が成功し、2 回目は変更なしになる。(3) 削除した 1 個を復元でき、ハッシュ値が一致する。(4) 件数の上限を超えると sync しない。(5) 1 台をアンマウントすると sync しない。(6) 再起動の後に、5 台とプールが自動でマウントされる。(7) 関係する SELinux の拒否が無い。1 つでも不合格なら、有効にせずに理由を示し、試験をやり直せるようにする"
+        rationale: "STORY-0001 に残した手順書の要点から：動作の試験に合格してからタイマーを有効にする"
+      - id: INV-0302-TEST-FILES
+        statement: "動作の試験は、プールの試験用のフォルダの中のファイルだけを作り、削除する。上限の試験は、保存した上限を変えず、その試験の中だけの小さい上限で行う。アンマウントした HDD は、試験が自分でマウントし直す。終わったら試験用のフォルダを削除し、sync してから合格とする。この sync は、削除がすべて試験用のフォルダの中のときに限り、件数の上限を使わない"
+        rationale: "ストーリー STORY-0001 から：利用者のファイルを試験で失わないようにする。試験のファイルの削除で、最初の夜の sync が見送りになるのを防ぐ"
+      - id: INV-0313-REBOOT
+        statement: "再起動は、人が画面で了承してから行い、試験の進み具合を保存して、起動した後に続きから再開する。了承していない再起動や電源断で試験が中断したら、不合格としてやり直す"
+        rationale: "STORY-0001 に残した手順書の要点から：再起動は、利用者に断ってから行う"
+      - id: INV-0314-RESTORE-TEST
+        statement: "復元の試験は recovery が実行し、結果を protection に渡す。確認コードは、本番の復元と同じように求める"
+        rationale: "AI が決めた：本番で使う手順をそのまま試すため"
+    commands:
+      - { name: startTest, from: [untested], to: testing }
+      - { name: awaitReboot, from: [testing], to: awaiting_reboot }
+      - { name: resume, from: [awaiting_reboot], to: testing }
+      - { name: failTest, from: [testing, awaiting_reboot], to: untested }
+      - { name: passTest, from: [testing], to: enabled }
+  - name: SyncRun
+    root: SyncRun
+    states: [checking, skipped, held, running, succeeded, failed]
+    terminal: [skipped, held, succeeded, failed]
+    invariants:
+      - id: INV-0303-PRECHECK
+        statement: "sync と scrub は、始める前に、停止の理由が無いこと、構成の 5 台が正しい UUID とマウント先でマウントされていること、POL-0302 で停止にする兆候が無いことを、この順で点検する。停止の理由があるか、兆候で停止にしたときは held、HDD の欠けか UUID の違いは skipped、点検できなければ failed で終わり、SnapRAID を実行しない。実行の直前に、停止の理由とマウントをもう一度確認する"
+        rationale: "ストーリー STORY-0001 から：1 台が外れたまま sync すると、復元できなくなる"
+      - id: INV-0304-LIMIT
+        statement: "削除と書き換えの件数を別々に上限と比較し、どちらかが上限を超えたら skipped で終わる。ちょうどの件数なら sync する。件数を読み取れなければ failed で終わる"
+        rationale: "人から聞いた（STORY-0001 の問い）：最初の値は、削除 100 件、書き換え 500 件。ちょうどの件数までは通す"
+      - id: INV-0305-ONE-TIME-PASS
+        statement: "確認して 1 回だけ通す sync は、人が見た変更の一覧を ID を付けて保存し、その ID と一覧のハッシュ値を確認の照合用の値にする。実行の直前に、いまの変更の一覧のすべての組（変更の種類とパス）が、保存した一覧に含まれるときだけ実行する。書き換えとして確認したファイルが削除されていれば、実行しない。停止と、HDD の欠けは、確認しても通さない"
+        rationale: "人から聞いた（STORY-0001 の問い）：通すと、削除したファイルを復元できなくなるので確認コードを求める。一覧の組で照合することと、停止と HDD の欠けを通さないことは AI が決めた。人が見ていない削除を通さないため"
+      - id: INV-0306-SINGLE
+        statement: "SnapRAID の実行権は全体で 1 つとし、sync・scrub・復元・復元の検証・パリティの再作成は、これを取ってから始める。sync と scrub は、点検を始める前に取り、終わるまで持つ。recovery は、停止を保存してから取り、動いている sync か scrub が終わるまで待つ。実行権は、プロセスが終了したら自動で解放されるものにする"
+        rationale: "AI が決めた：SnapRAID は、同じ構成で 2 つの処理を同時に動かせない。タイマーの sync と画面のサービスは別のプロセスなので、点検と実行の間に復元が始まるのを防ぐ"
+      - id: INV-0307-NO-FORCE
+        statement: "SnapRAID が安全のために異常終了したとき、強制するオプション（--force-empty・--force-zero・--force-uuid）を自動で付けない。失敗とし、原因と、端末で行う手順を画面に示す"
+        rationale: "STORY-0001 に残した手順書の要点から：強制のオプションは、原因を説明し、了承を得てから使う"
+      - id: INV-0308-RECORD
+        statement: "sync と scrub の終わり方（成功・見送り・停止・失敗）ごとに、1 回につき 1 件を journal に渡す。実行ごとの ID を始める前に保存し、電源が切れて終わらなかったものは、次に起動したときに同じ ID で失敗として渡す"
+        rationale: "人から聞いた（STORY-0001 の問い）：失敗したら画面とログに必ず残す"
+    commands:
+      - { name: skip, from: [checking], to: skipped }
+      - { name: hold, from: [checking], to: held }
+      - { name: start, from: [checking], to: running }
+      - { name: finishUnchanged, from: [checking], to: succeeded }
+      - { name: failCheck, from: [checking], to: failed }
+      - { name: succeed, from: [running], to: succeeded }
+      - { name: fail, from: [running], to: failed }
+  - name: ScrubRun
+    root: ScrubRun
+    states: [checking, skipped, held, running, succeeded, failed]
+    terminal: [skipped, held, succeeded, failed]
+    invariants:
+      - id: INV-0315-SCRUB
+        statement: "scrub の前の点検・実行権・記録は、sync と同じにする（INV-0303・INV-0306・INV-0308）。件数の上限は使わない。破損かエラーが 1 つでも見つかれば失敗とし、そのファイルのパスを添えて記録する。自動で修復しない"
+        rationale: "AI が決めた：scrub はファイルを変えないので、件数の上限は要らない。破損を見つけても成功と出ると、人が気づけないため"
+    commands:
+      - { name: skip, from: [checking], to: skipped }
+      - { name: hold, from: [checking], to: held }
+      - { name: start, from: [checking], to: running }
+      - { name: failCheck, from: [checking], to: failed }
+      - { name: succeed, from: [running], to: succeeded }
+      - { name: fail, from: [running], to: failed }
+  - name: SyncHold
+    root: SyncHold
+    invariants:
+      - id: INV-0309-REASONS
+        statement: "停止は、故障の兆候・復元中・復元できないファイルありの 3 つの理由の集まりとして 1 か所に保存する。1 つでも残っていれば、sync も scrub も始めない。再起動しても残る。既にある理由をもう一度加えても変わらない。復元中と復元できないファイルありは、もとになった復元か交換の ID を持つ。故障の兆候は、もとになった HDD と、そのときの兆候の内容を持つ"
+        rationale: "STORY-0001 に残した手順書の要点から：復元が終わるまで sync しない。電源の切断や再起動の後も同じにするため、ファイルに保存する"
+      - id: INV-0310-RELEASE
+        statement: "故障の兆候は、停止に保存した兆候と、最新の調査の兆候を画面に示し、人がすべて確認したときに解除して、確認した内容を保存する。交換で外した HDD の兆候も、同じように確認して解除する。復元中は、同じ ID の復元か交換について、recovery が検証の一致を渡したときか、次の 2 つのどちらかを渡したときだけ解除する。1 つは、交換に属さない復元を、書き込みを一度も始めずに取り消したこと。もう 1 つは、INV-0410 の条件を満たして交換を取りやめたこと。復元できないファイルありは、確認コードで確認したときか、同じ ID のやり直した復元の検証がすべて一致したときに解除する。ほかの理由と、ほかの ID の停止は解除しない。復元中と復元できないファイルありを解除したら、もとになった ID と、解除の方法（検証の一致・取りやめ・確認コード）を、解除と同じ 1 回の保存で残し、recovery が ID で調べられるようにする"
+        rationale: "人から聞いた（STORY-0001 の問い）：故障の兆候は画面での確認で再開する。復元できないファイルが残ったままの再開には確認コードを求める。検証の一致でも解除することと、ID で区別することは AI が決めた。別の復元が成功しただけで、終わっていない復元の停止が解除されるのを防ぐため"
+      - id: INV-0311-SWAP
+        statement: "復元中と復元できないファイルありの置き換えは、どちらの向きも 1 回の保存で行う。やり直しの復元を始めるときと、交換用の HDD をもう一度替えるときは、復元中に置き換えてから始める。同じ ID の停止が残っていなければ、始めない。途中で電源が切れても、どちらかの停止が必ず残る"
+        rationale: "AI が決めた：置き換えの間に sync が動くか、やり直しの途中で受け入れの確認が通ると、復元をやり直せなくなるため"
+    commands:
+      - { name: raise }
+      - { name: release }
+      - { name: replaceWithUnrecoverable }
+      - { name: replaceWithRecovering }
+  - name: ChangeLimit
+    root: ChangeLimit
+    invariants:
+      - id: INV-0312-RAISE
+        statement: "上限を大きくするときは、確認コードで確認した値だけを保存する。小さくするときは確認を求めない。0 以上の整数だけを受け付ける"
+        rationale: "人から聞いた（STORY-0001 の問い）：件数を大きくするときは確認コードを求め、小さくするときは求めない"
+    commands:
+      - { name: raiseLimit }
+      - { name: lowerLimit }
+  - name: AcknowledgedSign
+    root: AcknowledgedSign
+    invariants:
+      - id: INV-0316-PER-DISK
+        statement: "確認済みの兆候と起点は、割り当て名ではなく、構成にあるファイルシステムの UUID ごとに保存する。起点とは、登録したときに SMART を読めたかどうかと、どのログの位置から後の記録を数えるかの 2 つとする。登録したときに既にあった兆候は、確認済みにしない。起点は、構築では動作の試験を始めるとき、交換では recovery が登録の完了を渡したときに保存する。交換した HDD は、前の HDD の確認済みの兆候を使わない。起点は UUID ごとに 1 回だけ保存し、試験をやり直しても変えない。起点を保存するときの調査で見つかった兆候は、再起動の前の分も含めて、未確認の兆候として故障の兆候の停止に保存し、画面に示す"
+        rationale: "AI が決めた：古い HDD で確認した値が残ると、新しい HDD の兆候を見逃すため。UUID を使うのは、差し込み口を変えても同じ HDD と分かり、初期化のたびに変わるため"
+      - id: INV-0317-SEEN-ONLY
+        statement: "確認済みにするのは、画面に示した調査と、停止に保存した兆候に含まれるものだけとする。次からは、その調査より後の記録を数える。前後は、日時だけでなく、起動の ID とログの位置で決める"
+        rationale: "AI が決めた：画面に出してから確認を押すまでに起きた切断を、人が見ないまま確認済みにしないため"
+    commands:
+      - { name: setBaseline }
+      - { name: acknowledge }
+policies:
+  - id: POL-0301-SCHEDULE
+    name: NightlySchedule
+    statement: "sync は毎日 3:00、scrub は毎週日曜 12:00 に、Pi の時刻で始める。電源が切れていて過ぎた分は、起動した後に 1 回だけ実行する。scrub は 1 回に全体の 8% を、前の点検から 10 日以上のものを対象に点検する"
+    rationale: "STORY-0001 に残した手順書の要点から：sync は毎日 3:00、scrub は毎週日曜 12:00 に 8% ずつ、10 日以上のもの"
+  - id: POL-0302-HEALTH-GATE
+    name: HealthGate
+    statement: "sync と scrub の直前に、確認済みの兆候の起点を渡して inventory に調べ直しを依頼する。未確認の兆候、悪化した兆候、登録したときに読めていた HDD が読めなくなったことがあれば、故障の兆候の停止を始める。確認済みの同じ兆候と、登録したときから SMART を読めない HDD では、ほかの未確認の兆候が無ければ停止せず、注意を画面に出し続ける。読めなくなったことも兆候の 1 つとし、人が確認した後は続ける"
+    rationale: "人から聞いた（STORY-0001 の問い）：故障の兆候があれば停止し、同じ兆候なら続ける。scrub でも調べるのは AI が決めた。scrub も HDD に負荷をかけるため"
+  - id: POL-0303-WORSE
+    name: SignWorsening
+    statement: "確認済みの兆候と比較して、種類が増えた、値が大きくなった、新しい記録がある、のどれかなら、悪化とする"
+    rationale: "人から聞いた（STORY-0001 の問い）：値が悪化したときと、新しい兆候が出たときは、もう一度停止する。同じ種類の切断・電圧不足・エラーが新しく起きたときも停止する"
