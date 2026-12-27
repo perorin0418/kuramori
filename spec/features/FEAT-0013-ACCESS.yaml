@@ -1,0 +1,154 @@
+format: sdh/feature@1
+id: FEAT-0013-ACCESS
+title: "LAN 内の画面からの利用"
+purpose: "NAS を管理する人のため。ログイン無しで、家の PC やスマートフォンからすぐに状態を見たい。一方で、LAN の外や、別の Web サイトから操作されるのは防ぎたい。"
+stories: [STORY-0001]
+requirements:
+  - id: REQ-0013-01-OPEN
+    ears: "LAN 内の機器が画面を開いたとき、システムはログインを求めずに、直近に sync が成功した日時と、日数の超過を示さなければならない。問題が無いと示すのは、journal・provisioning・protection・recovery のどれも問題を返さないときだけで、次にすることは、復元と交換の続き、欠けている HDD、復元できないファイル、兆候の確認、sync と scrub の見送りと失敗、日数の超過、構築の続き、動作の試験の順に並べる"
+    rationale: "人から聞いた（STORY-0001 の問い）：ログイン機能はいらない。「いま安全か」と「次にすること」がすぐ分かる"
+    touches:
+      context: journal
+      elements: [History, POL-0601-OVERDUE]
+      flows: [FLOW-0011-SYNC-RECORD]
+  - id: REQ-0013-02-LANONLY
+    ears: "要求が来たとき、システムは接続元がループバック、IPv4 のプライベートアドレス、リンクローカル、fc00::/7、Pi のネットワークと同じサブネットのどれかであるときだけ受け付けなければならない"
+    rationale: "人から聞いた（STORY-0001 の問い）：LAN 内のどの機器からでも開ける。LAN の外からの接続は、今回やらない。確認コードを求めない操作は、この検査だけで守る。すべての要求に同じ検査をするので、実装は foundation の presentation 層に置く"
+    touches:
+      context: confirmation
+      elements: [POL-0501-SCOPE]
+  - id: REQ-0013-03-CROSS
+    ears: "別の Web サイトから操作の要求が送られたとき、システムは拒否しなければならない"
+    rationale: "AI が決めた：ログインが無いので、LAN 内の人が別のサイトを開いただけで操作されるのを防ぐ。確認コードを求めない操作は、この検査だけで守る。すべての要求に同じ検査をするので、実装は foundation の presentation 層に置く"
+    touches:
+      context: confirmation
+      elements: [POL-0501-SCOPE]
+  - id: REQ-0013-04-STATPROV
+    ears: "画面が開かれたとき、システムは構築の段階と、欠けている HDD と、プールが読み取り専用である理由から、いま安全かと、次にすることを示さなければならない"
+    rationale: "人から聞いた（STORY-0001 の問い）：開いた画面で「いま安全か」と「次にすること」がすぐ分かる"
+    touches:
+      context: provisioning
+      elements: [StorageBuild, StoragePool, INV-0215-READ-ONLY-ON-FAILURE]
+      flows: [FLOW-0005-LAYOUT]
+  - id: REQ-0013-05-STATPROT
+    ears: "画面が開かれたとき、システムは停止の理由と、直近の sync と scrub の終わり方と、動作の試験が済んだかから、いま安全かと、次にすることを示さなければならない"
+    rationale: "人から聞いた（STORY-0001 の問い）：開いた画面で「いま安全か」と「次にすること」がすぐ分かる"
+    touches:
+      context: protection
+      elements: [SyncHold, ProtectionSetup, SyncRun, ScrubRun]
+      flows: [FLOW-0006-RECOVERY-HOLD]
+  - id: REQ-0013-06-STATREC
+    ears: "画面が開かれたとき、システムは終わっていない復元と交換の段階から、いま安全かと、次にすることを示さなければならない"
+    rationale: "人から聞いた（STORY-0001 の問い）：開いた画面で「いま安全か」と「次にすること」がすぐ分かる"
+    touches:
+      context: recovery
+      elements: [DiskReplacement, RecoveryRun]
+      flows: [FLOW-0006-RECOVERY-HOLD]
+  - id: REQ-0013-07-PORT
+    ears: "RPM が入れられてサービスが有効になったとき、システムは firewalld に 8470/tcp だけを許可しなければならない"
+    rationale: "人から聞いた（STORY-0001 の問い）：LAN 内のどの機器からでも開ける"
+    touches:
+      context: provisioning
+      elements: [SoftwareSetup]
+      contracts: [firewalld, systemd]
+acceptance:
+  - id: AC-0013-01-SAFE
+    requirement: REQ-0013-01-OPEN
+    given: "5 台が正常で、前の夜の sync が成功し、停止も、読み取り専用の理由も、終わっていない復元と交換も無い"
+    when: "http://<Pi>:8470/ を開く"
+    then: "ログイン無しで、問題が無いことと、最後に sync が成功した日時が示される"
+  - id: AC-0013-02-UNSAFE
+    requirement: REQ-0013-04-STATPROV
+    given: "d2 が欠けている"
+    when: "画面を開く"
+    then: "d2 が欠けていること、プールが読み取り専用であること、次にすることが交換であることが示される"
+  - id: AC-0013-03-FRESH
+    requirement: REQ-0013-04-STATPROV
+    given: "構築がまだである"
+    when: "画面を開く"
+    then: "次にすることとして、構築の最初の段階が示される"
+  - id: AC-0013-04-FORMAT
+    requirement: REQ-0013-01-OPEN
+    given: "直近に成功した sync が 2026-12-27 03:00:00 である"
+    when: "画面を開く"
+    then: "2026-12-27 03:00 の形で示される"
+  - id: AC-0013-05-LANIP
+    requirement: REQ-0013-02-LANONLY
+    given: "接続元が 192.168.1.20、10.0.0.5、fe80::1 である"
+    when: "画面を要求する"
+    then: "受け付けられる"
+  - id: AC-0013-06-WANIP
+    requirement: REQ-0013-02-LANONLY
+    given: "接続元が 203.0.113.5 である"
+    when: "画面を要求する"
+    then: "拒否される"
+  - id: AC-0013-07-PORT
+    requirement: REQ-0013-07-PORT
+    given: "RPM を入れてサービスを有効にした"
+    when: "firewalld の設定を調べる"
+    then: "8470/tcp が許可され、ほかのポートの設定は変わらない"
+  - id: AC-0013-08-CROSS
+    requirement: REQ-0013-03-CROSS
+    given: "Origin が http://evil.example である"
+    when: "件数の上限の引き下げを要求する"
+    then: "拒否され、値は変わらない"
+  - id: AC-0013-09-REBIND
+    requirement: REQ-0013-03-CROSS
+    given: "Host が evil.example:8470 である"
+    when: "画面を要求する"
+    then: "拒否される"
+  - id: AC-0013-10-HOSTOK
+    requirement: REQ-0013-03-CROSS
+    given: "Host が Pi の IP アドレス、Pi のホスト名、ホスト名に .local を付けたもの、localhost のどれかである"
+    when: "画面を要求する"
+    then: "受け付けられる"
+  - id: AC-0013-11-HELDTOP
+    requirement: REQ-0013-05-STATPROT
+    given: "故障の兆候で停止している"
+    when: "画面を開く"
+    then: "安全でないことと、次にすることが兆候の確認であることが示される"
+  - id: AC-0013-12-TRIALTOP
+    requirement: REQ-0013-05-STATPROT
+    given: "構築が済み、動作の試験がまだである"
+    when: "画面を開く"
+    then: "まだ守られていないことと、次にすることが動作の試験であることが示される"
+  - id: AC-0013-13-ORDERTOP
+    requirement: REQ-0013-06-STATREC
+    given: "d2 の交換が復元の手前まで進み、故障の兆候の停止と、72 時間の超過もある"
+    when: "画面を開く"
+    then: "次にすることの先頭は交換の続きで、欠けている HDD、兆候の確認、日数の超過の順に続く"
+  - id: AC-0013-14-LAN6
+    requirement: REQ-0013-02-LANONLY
+    given: "Pi が 2001:db8:1::10/64 を持ち、接続元が 2001:db8:1::20、172.16.0.5、fd00::5、127.0.0.1 である"
+    when: "画面を要求する"
+    then: "受け付けられる"
+  - id: AC-0013-15-WAN6
+    requirement: REQ-0013-02-LANONLY
+    given: "Pi が 2001:db8:1::10/64 を持ち、接続元が 2001:db8:2::20 である"
+    when: "画面を要求する"
+    then: "拒否される"
+  - id: AC-0013-16-ORIGIN
+    requirement: REQ-0013-03-CROSS
+    given: "Origin が http://evil.example、null、無しの 3 通りある"
+    when: "確認コードを求めない操作（AC-0003-06 の 7 つ）と、確認の依頼・取り消しを、それぞれ要求する"
+    then: "すべて拒否され、状態は変わらない"
+  - id: AC-0013-17-ORIGINOK
+    requirement: REQ-0013-03-CROSS
+    given: "Origin が、開いている画面と同じ http://<Pi>:8470 である"
+    when: "確認コードを求めない操作を要求する"
+    then: "受け付けられる"
+  - id: AC-0013-18-MAPPED
+    requirement: REQ-0013-02-LANONLY
+    given: "接続元が ::ffff:192.168.1.20 と ::ffff:203.0.113.5 である"
+    when: "画面を要求する"
+    then: "前者は受け付けられ、後者は拒否される"
+  - id: AC-0013-19-SKIPTOP
+    requirement: REQ-0013-05-STATPROT
+    given: "5 台が正常で停止の理由も無く、前の夜の sync が削除 101 件で見送りになった"
+    when: "画面を開く"
+    then: "安全でないことと、次にすることとして、削除の一覧を見て、復元するか 1 回だけ通すかを選ぶことが示される"
+  - id: AC-0013-20-FAILTOP
+    requirement: REQ-0013-05-STATPROT
+    given: "直近の sync が失敗したか、直近の scrub で破損が見つかった"
+    when: "画面を開く"
+    then: "安全でないことと、理由と、端末で行う手順が示される"

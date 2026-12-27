@@ -1,0 +1,134 @@
+format: sdh/feature@1
+id: FEAT-0003-CONFIRM
+title: "確認コードでの確認"
+purpose: "NAS を管理する人のため。ログインが無いので、LAN 内の誰かや、自分の操作の間違いで、データを失う操作が動くのが怖い。Pi の端末に入れる人だけが、見た対象にだけ実行できるようにする。"
+stories: [STORY-0001]
+requirements:
+  - id: REQ-0003-01-ISSUE
+    ears: "人がデータを失う操作を依頼したとき、システムは確認コードを新しく作り、Pi の端末で root が実行した kuramori code にだけ、操作と対象と一緒に表示しなければならない"
+    rationale: "人から聞いた（STORY-0001 の問い）：Pi の端末に出る 1 回限りの確認コードを画面に入力する"
+    touches:
+      context: confirmation
+      elements: [ConfirmationRequest, INV-0502-TERMINAL-ONLY]
+      flows: [FLOW-0002-CONFIRMED-TARGET, FLOW-0003-CONFIRMED-RECOVERY, FLOW-0004-CONFIRMED-SYNC]
+  - id: REQ-0003-02-SCOPE
+    ears: "操作を受け付けるとき、システムは HDD の初期化、復元、パリティの再作成、件数の上限を超えた sync、件数の上限の引き上げ、復元できないファイルが残ったままの sync の再開の 6 つに確認コードを求め、ほかの操作には求めてはならない"
+    rationale: "人から聞いた（STORY-0001 の問い）：消す操作と、復元できなくなる操作に求める"
+    touches:
+      context: confirmation
+      elements: [POL-0501-SCOPE]
+      flows: [FLOW-0002-CONFIRMED-TARGET, FLOW-0003-CONFIRMED-RECOVERY, FLOW-0004-CONFIRMED-SYNC]
+  - id: REQ-0003-03-EXPIRE
+    ears: "確認コードを作ってから 10 分が過ぎたとき、システムはそのコードを拒否し、依頼からやり直すよう示さなければならない"
+    rationale: "人から聞いた（STORY-0001 の問い）：10 分"
+    touches:
+      context: confirmation
+      elements: [ConfirmationRequest, INV-0501-ONE-TIME]
+      flows: [FLOW-0002-CONFIRMED-TARGET, FLOW-0003-CONFIRMED-RECOVERY, FLOW-0004-CONFIRMED-SYNC]
+  - id: REQ-0003-04-WRONG
+    ears: "確認コードか、一緒に求めたシリアルを 5 回間違えたとき、システムは依頼を取り消さなければならない"
+    rationale: "人から聞いた（STORY-0001 の問い）：5 回"
+    touches:
+      context: confirmation
+      elements: [ConfirmationRequest, INV-0503-WRONG-CODE]
+      flows: [FLOW-0002-CONFIRMED-TARGET, FLOW-0003-CONFIRMED-RECOVERY, FLOW-0004-CONFIRMED-SYNC]
+  - id: REQ-0003-05-ONCE
+    ears: "確認コードを使うとき、システムは操作の種類と対象が確認したものと一致する 1 回だけを受け付けなければならない"
+    rationale: "人から聞いた（STORY-0001 の問い）：1 回限りの確認コード"
+    touches:
+      context: confirmation
+      elements: [ConfirmationRequest, INV-0501-ONE-TIME, INV-0504-MATCH]
+      flows: [FLOW-0002-CONFIRMED-TARGET, FLOW-0003-CONFIRMED-RECOVERY, FLOW-0004-CONFIRMED-SYNC]
+  - id: REQ-0003-06-SINGLE
+    ears: "待っている依頼があるとき、システムは別の依頼を受け付けず、待っている操作と対象、取り消し方を示さなければならない"
+    rationale: "AI が決めた：端末の表示と、画面の対象を取り違えないため"
+    touches:
+      context: confirmation
+      elements: [ConfirmationRequest, INV-0503-WRONG-CODE, INV-0505-WITHDRAWN]
+      flows: [FLOW-0002-CONFIRMED-TARGET, FLOW-0003-CONFIRMED-RECOVERY, FLOW-0004-CONFIRMED-SYNC]
+acceptance:
+  - id: AC-0003-01-ISSUE
+    requirement: REQ-0003-01-ISSUE
+    given: "d1 の初期化を依頼した"
+    when: "root で kuramori code を実行する"
+    then: "確認コードと、初期化という操作と、対象の型番・シリアル・容量・割り当て名が表示される"
+  - id: AC-0003-02-NOTROOT
+    requirement: REQ-0003-01-ISSUE
+    given: "待っている依頼がある"
+    when: "root 以外で kuramori code を実行する"
+    then: "確認コードは表示されず、終了コードは 0 以外になる"
+  - id: AC-0003-03-HIDDEN
+    requirement: REQ-0003-01-ISSUE
+    given: "待っている依頼がある"
+    when: "画面のすべての応答・ログ・履歴・Discord への通知を調べる"
+    then: "確認コードはどれにも含まれない"
+  - id: AC-0003-04-NOTFORCODE
+    requirement: REQ-0003-01-ISSUE
+    given: "待っている依頼が無い"
+    when: "root で kuramori code を実行する"
+    then: "待っている依頼が無いことが表示される"
+  - id: AC-0003-05-SCOPE
+    requirement: REQ-0003-02-SCOPE
+    given: "6 つの操作それぞれを、確認コード無しで要求する"
+    when: "要求を送る"
+    then: "6 つとも実行されず、確認が必要という応答になる"
+  - id: AC-0003-06-NOSCOPE
+    requirement: REQ-0003-02-SCOPE
+    given: "故障の兆候の確認、欠けた HDD が戻ったことの確認、件数の上限の引き下げ、ソフトの導入の了承、交換の取りやめ、再起動の了承、通知の設定がある"
+    when: "確認コード無しで、それぞれを要求する"
+    then: "確認コードは求められず、受け付けられる"
+  - id: AC-0003-07-IN10
+    requirement: REQ-0003-03-EXPIRE
+    given: "確認コードを作ってから 9 分 59 秒が過ぎた"
+    when: "正しいコードを入力する"
+    then: "受け付けられる"
+  - id: AC-0003-08-OVER10
+    requirement: REQ-0003-03-EXPIRE
+    given: "確認コードを作ってから 10 分 0 秒が過ぎた"
+    when: "正しいコードを入力する"
+    then: "拒否され、依頼からやり直すことが示される"
+  - id: AC-0003-09-RESTART
+    requirement: REQ-0003-03-EXPIRE
+    given: "確認コードを作った後に、サービスを再起動した"
+    when: "10 分以内に正しいコードを入力する"
+    then: "受け付けられ、期限は最初に作った時刻から数える"
+  - id: AC-0003-10-WRONG4
+    requirement: REQ-0003-04-WRONG
+    given: "コードを 4 回間違えた"
+    when: "正しいコードを入力する"
+    then: "受け付けられる"
+  - id: AC-0003-11-WRONG5
+    requirement: REQ-0003-04-WRONG
+    given: "コードを 3 回、シリアルを 2 回間違えた"
+    when: "正しいコードとシリアルを入力する"
+    then: "依頼は取り消されていて、拒否される"
+  - id: AC-0003-12-ONCE
+    requirement: REQ-0003-05-ONCE
+    given: "確認コードを 1 回使った"
+    when: "同じコードでもう一度要求する"
+    then: "拒否される"
+  - id: AC-0003-13-MATCH
+    requirement: REQ-0003-05-ONCE
+    given: "d1 の初期化のために確認した"
+    when: "その確認で d2 の初期化を要求する"
+    then: "拒否され、どの HDD にも書き込まれない"
+  - id: AC-0003-14-SINGLE
+    requirement: REQ-0003-06-SINGLE
+    given: "別の機器から出した依頼が待っている"
+    when: "新しい依頼を出す"
+    then: "拒否され、待っている操作と対象が示される"
+  - id: AC-0003-15-CANCEL
+    requirement: REQ-0003-06-SINGLE
+    given: "待っている依頼がある"
+    when: "その依頼を取り消して、新しい依頼を出す"
+    then: "前のコードは使えなくなり、新しい依頼が受け付けられる"
+  - id: AC-0003-16-MATCHFILE
+    requirement: REQ-0003-05-ONCE
+    given: "ファイル A の復元を確認した"
+    when: "その確認で、ファイル B の復元と、パリティの再作成を要求する"
+    then: "どちらも拒否され、何も書き込まれない"
+  - id: AC-0003-17-WITHDRAWN
+    requirement: REQ-0003-06-SINGLE
+    given: "交換用の HDD の初期化が、確認コードを待っている"
+    when: "交換を取りやめ、そのコードを入力する"
+    then: "拒否され、HDD に書き込まれない"

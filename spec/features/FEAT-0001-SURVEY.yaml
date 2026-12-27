@@ -1,0 +1,175 @@
+format: sdh/feature@1
+id: FEAT-0001-SURVEY
+title: "HDD の調査と割り当て案"
+purpose: "NAS を管理する人のため。どの HDD に何が入っていて、どれをどの役割にするかを取り違えると、大事なデータを消去してしまう。HDD に書き込まずに調べ、割り当て案と一緒に示す。"
+stories: [STORY-0001]
+requirements:
+  - id: REQ-0001-01-LIST
+    ears: "人が HDD の調査を始めたとき、システムは OS のディスク以外の HDD ごとに、型番・シリアル・容量・接続位置・接続速度・見つかったデータ・健康状態を示し、HDD に何も書き込んではならない"
+    rationale: "STORY-0001 に残した手順書の要点から：初期化する対象を、人が型番とシリアルで見分けられるようにする"
+    touches:
+      context: inventory
+      elements: [DiskSurvey, INV-0101-READ-ONLY, INV-0102-OS-DISK]
+      flows: [FLOW-0001-DISK-IDENTITY]
+      contracts: [ディスクを読み取り専用で調べるコマンド]
+  - id: REQ-0001-02-FOUND
+    ears: "データかファイルシステムのある HDD を見つけたとき、システムは最上位のフォルダの名前と使っている容量を示し、中を読めなければ読めないことを示さなければならない"
+    rationale: "人から聞いた（STORY-0001 の問い）：中のフォルダと容量を画面に示す。中を読めないときは、読めないことを示す"
+    touches:
+      context: inventory
+      elements: [DiskSurvey, INV-0103-FOUND-DATA]
+      flows: [FLOW-0001-DISK-IDENTITY]
+      contracts: [ディスクを読み取り専用で調べるコマンド]
+  - id: REQ-0001-03-OLDNAS
+    ears: "HDD に対応表のコピーが見つかり、この Pi に対応表が無いか、コピーにある UUID がこの Pi の対応表と 1 つも一致しないとき、システムはこの NAS で使っていた HDD と示し、初期化の対象にせず、手作業で元の設定に復元する手順を示さなければならない"
+    rationale: "人から聞いた（STORY-0001 の問い）：microSD を入れ直したときは、初期化の対象から外して手順を案内する"
+    touches:
+      context: inventory
+      elements: [DiskSurvey, DiskRegister, INV-0108-COPY]
+      flows: [FLOW-0001-DISK-IDENTITY]
+      contracts: [ディスクを読み取り専用で調べるコマンド]
+  - id: REQ-0001-04-CLASH
+    ears: "シリアルが空か重複する HDD があるとき、システムは取り違えのおそれがあることと、その HDD を初期化するには OS のディスクのほかに 1 台だけを接続する必要があることを示さなければならない"
+    rationale: "人から聞いた（STORY-0001 の問い）：1 台だけを接続した状態でなければ初期化しない"
+    touches:
+      context: inventory
+      elements: [DiskSurvey, INV-0104-SERIAL-CLASH]
+      flows: [FLOW-0001-DISK-IDENTITY]
+      contracts: [ディスクを読み取り専用で調べるコマンド]
+  - id: REQ-0001-05-PROPOSE
+    ears: "HDD がちょうど 5 台のとき、システムは容量が一番大きい 1 台を parity1、残りを容量の大きい順に d1〜d4 とする割り当て案を示さなければならない"
+    rationale: "STORY-0001 に残した手順書の要点から：一番大きい 1 台をパリティ用、残り 4 台をデータ用にする"
+    touches:
+      context: inventory
+      elements: [DiskSurvey, INV-0105-PROPOSAL]
+      flows: [FLOW-0009-SLOT-CAPACITY]
+  - id: REQ-0001-06-SWAP
+    ears: "人が割り当てを変えたとき、システムは parity1 の容量（バイト）がデータ用のどの HDD の容量以上でもあるときだけ受け付けなければならない"
+    rationale: "STORY-0001 に残した手順書の要点から：パリティ用は、データ用の最大以上の容量が要る"
+    touches:
+      context: provisioning
+      elements: [StorageBuild, INV-0207-PARITY-LARGEST]
+      flows: [FLOW-0009-SLOT-CAPACITY]
+  - id: REQ-0001-07-REGISTER
+    ears: "人が調査の結果を見て登録し直すことを選んだとき、システムは対応表の接続位置だけを更新し、割り当て名と UUID を変えてはならない"
+    rationale: "人から聞いた（STORY-0001 の問い）：接続し直した HDD も、同じ HDD として使う。調査と分けたのは AI が決めた。調査では HDD に書き込まないため。人の操作は provisioning が受け、コピーの保存先を付けて inventory に登録を依頼する"
+    touches:
+      context: inventory
+      elements: [DiskRegister, INV-0104-SERIAL-CLASH, INV-0106-ONE-DISK-ONE-SLOT, INV-0107-SLOT-FIXED, INV-0108-COPY]
+      flows: [FLOW-0001-DISK-IDENTITY]
+acceptance:
+  - id: AC-0001-01-LIST
+    requirement: REQ-0001-01-LIST
+    given: "OS のディスク 1 台と、空の HDD 5 台が接続されている"
+    when: "調査を実行する"
+    then: "HDD 5 台の型番・シリアル・容量・接続位置・健康状態が示され、OS のディスクは一覧に無い"
+  - id: AC-0001-02-NOWRITE
+    requirement: REQ-0001-01-LIST
+    given: "ファイルが入った HDD がある"
+    when: "調査を実行する"
+    then: "調査の前と後で、HDD の全体のハッシュ値が一致し、マウントも残っていない"
+  - id: AC-0001-03-OSUNKNOWN
+    requirement: REQ-0001-01-LIST
+    given: "どのディスクに OS が入っているかを判定できない"
+    when: "調査を実行する"
+    then: "割り当て案も初期化の対象も 0 台で、判定できなかった理由が示される"
+  - id: AC-0001-04-USB2
+    requirement: REQ-0001-01-LIST
+    given: "接続速度が 480M の HDD がある"
+    when: "調査を実行する"
+    then: "その HDD に、USB 2.0 で接続されているという注意が付く"
+  - id: AC-0001-05-FOUND
+    requirement: REQ-0001-02-FOUND
+    given: "最上位に photos と movies のフォルダがある XFS の HDD がある"
+    when: "調査を実行する"
+    then: "photos と movies の名前と、使っている容量が示され、データありと判定される"
+  - id: AC-0001-06-UNREADABLE
+    requirement: REQ-0001-02-FOUND
+    given: "パーティションはあるが、マウントできない HDD がある"
+    when: "調査を実行する"
+    then: "データありと判定され、中を読めないことが示される"
+  - id: AC-0001-07-OLDNAS
+    requirement: REQ-0001-03-OLDNAS
+    given: "対応表が無く、対応表のコピーが入ったデータ用 HDD 4 台と、ファイルシステムの UUID がそのコピーに載っているパリティ用 HDD 1 台を、5 台とも前と違う USB 端子に接続した"
+    when: "調査を実行する"
+    then: "5 台とも「この NAS で使っていた HDD」と示され、割り当て案と初期化の対象は 0 台で、設定を復元する手順が示される"
+  - id: AC-0001-08-CLASH
+    requirement: REQ-0001-04-CLASH
+    given: "同じシリアルの HDD が 2 台ある"
+    when: "調査を実行する"
+    then: "その 2 台に、取り違えのおそれと、1 台だけを接続する手順が示される"
+  - id: AC-0001-09-RELINK
+    requirement: REQ-0001-04-CLASH
+    given: "1 台ずつ接続して初期化した、同じシリアルの HDD 5 台を、別の USB 端子に全部接続した"
+    when: "調査を実行する"
+    then: "ファイルシステムの UUID で割り当て名と対応し、接続位置が変わったことが示され、HDD には書き込まれない"
+  - id: AC-0001-10-PROPOSE
+    requirement: REQ-0001-05-PROPOSE
+    given: "容量が 2 TB・4 TB・1 TB・3 TB・500 GB の HDD がある"
+    when: "割り当て案を作る"
+    then: "4 TB が parity1、3 TB・2 TB・1 TB・500 GB が順に d1・d2・d3・d4 になる"
+  - id: AC-0001-11-TIE
+    requirement: REQ-0001-05-PROPOSE
+    given: "同じ容量の HDD が 5 台ある"
+    when: "割り当て案を 2 回作る"
+    then: "2 回とも、シリアルの順で先の HDD が parity1 になる"
+  - id: AC-0001-12-COUNT
+    requirement: REQ-0001-05-PROPOSE
+    given: "HDD が 4 台ある"
+    when: "割り当て案を作る"
+    then: "案は作られず、5 台が必要なことと、いまの台数が示される"
+  - id: AC-0001-13-SWAPOK
+    requirement: REQ-0001-06-SWAP
+    given: "parity1 と d1 が同じ容量である"
+    when: "2 台の割り当てを入れ替える"
+    then: "受け付けられる"
+  - id: AC-0001-14-SWAPNG
+    requirement: REQ-0001-06-SWAP
+    given: "parity1 の HDD が d1 の HDD より 1 バイトだけ小さくなる割り当てを選ぶ"
+    when: "割り当てを変える"
+    then: "拒否され、パリティ用の容量が足りないことが示される"
+  - id: AC-0001-15-REGISTER
+    requirement: REQ-0001-07-REGISTER
+    given: "5 台の接続位置が変わったことが調査で分かった"
+    when: "登録し直すことを選ぶ"
+    then: "対応表の接続位置が新しい値になり、割り当て名と UUID は変わらず、データ用の 4 台のコピーも同じ内容になる"
+  - id: AC-0001-16-ONESLOT
+    requirement: REQ-0001-07-REGISTER
+    given: "d1 に割り当てた HDD がある"
+    when: "同じ HDD を d2 にも割り当てる"
+    then: "拒否される"
+  - id: AC-0001-17-SLOTFIXED
+    requirement: REQ-0001-07-REGISTER
+    given: "構築が済んでいる"
+    when: "d1 の割り当て名を d2 に変える要求を直接送る"
+    then: "拒否され、対応表は変わらない"
+  - id: AC-0001-18-COPYFAIL
+    requirement: REQ-0001-07-REGISTER
+    given: "d3 に書き込めない"
+    when: "登録し直すことを選ぶ"
+    then: "登録は成立し、d3 にコピーを書けなかったことが示される"
+  - id: AC-0001-19-REMOVED
+    requirement: REQ-0001-03-OLDNAS
+    given: "構築が済んでいて、以前の交換で外した d2（対応表のコピーあり）を接続した"
+    when: "調査を実行する"
+    then: "以前の交換で外した HDD と示され、設定を復元する手順は示されない"
+  - id: AC-0001-20-ALONESLOT
+    requirement: REQ-0001-04-CLASH
+    given: "シリアルが重複する HDD を 1 台だけ接続して調べ直した"
+    when: "人が割り当て名 d2 を選ぶ"
+    then: "5 台そろっていなくても d2 として初期化を依頼でき、容量は登録済みの HDD ともバイトで比較される"
+  - id: AC-0001-21-OLDNASPART
+    requirement: REQ-0001-03-OLDNAS
+    given: "microSD を入れ直し、新しい HDD を 1 台だけ登録した。前の NAS で使っていた HDD が 4 台ある"
+    when: "調査を実行する"
+    then: "4 台とも「この NAS で使っていた HDD」と示され、初期化の対象にならない"
+  - id: AC-0001-22-BADREGISTER
+    requirement: REQ-0001-03-OLDNAS
+    given: "対応表のファイルが壊れているか読めず、使用中の 5 台がアンマウントされている"
+    when: "調査を実行する"
+    then: "割り当て案と初期化の対象は 0 台で、読めなかったファイルと、対応表のコピーから復元する手順が示される"
+  - id: AC-0001-23-CAPFORMAT
+    requirement: REQ-0001-01-LIST
+    given: "容量が 3,600,000,000,000 バイトの HDD がある"
+    when: "調査の結果を画面で見る"
+    then: "3.6 TB の形で示される"

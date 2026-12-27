@@ -1,0 +1,184 @@
+format: sdh/feature@1
+id: FEAT-0010-RESTORE
+title: "削除したファイルの復元"
+purpose: "NAS を管理する人のため。大事な動画や画像を間違えて削除したときに、今あるファイルを失わずに復元したい。"
+stories: [STORY-0001]
+requirements:
+  - id: REQ-0010-01-CHOOSE
+    ears: "人が復元するファイルかフォルダを選んだとき、システムは直近に成功した sync の時点にあって今は無いファイルの一覧と、その sync の日時と、復元できない場合を示さなければならない"
+    rationale: "ストーリー STORY-0001 から：復元できるものと復元できないものを、始める前に分かるようにする"
+    touches:
+      context: recovery
+      elements: [RecoveryRun, INV-0403-TARGET, INV-0406-CANNOT-GUARANTEE]
+      flows: [FLOW-0003-CONFIRMED-RECOVERY]
+      contracts: [SnapRAID]
+  - id: REQ-0010-02-HOLD
+    ears: "復元を依頼されたとき、システムは sync と scrub を停止し、動いているものが終わってから確認コードを作らなければならない"
+    rationale: "STORY-0001 に残した手順書の要点から：復元が終わるまで sync しない。コードを作る時点は AI が決めた。待つ間に 10 分の期限が切れないようにするため"
+    touches:
+      context: recovery
+      elements: [RecoveryRun, INV-0401-HOLD-FIRST, INV-0402-CONFIRMED]
+      flows: [FLOW-0003-CONFIRMED-RECOVERY, FLOW-0006-RECOVERY-HOLD]
+      contracts: [SnapRAID]
+  - id: REQ-0010-03-RUN
+    ears: "人が確認コードを入力したとき、システムは選んだファイルだけを復元し、今あるファイルを上書きしてはならない"
+    rationale: "ストーリー STORY-0001 から：復元の操作を間違えて、今あるファイルを失うのを防ぐ"
+    touches:
+      context: recovery
+      elements: [RecoveryRun, INV-0403-TARGET, INV-0404-VERIFY]
+      flows: [FLOW-0003-CONFIRMED-RECOVERY, FLOW-0008-REPLACED-DISK]
+      contracts: [SnapRAID]
+  - id: REQ-0010-04-MOUNTS
+    ears: "復元を始めるとき、システムは構成の 5 台が正しい UUID でマウントされていて読めるときだけ始めなければならない"
+    rationale: "AI が決めた：外れている HDD のファイルが、削除されたものに見えるため"
+    touches:
+      context: recovery
+      elements: [RecoveryRun, INV-0417-MOUNT-CHECK]
+      flows: [FLOW-0005-LAYOUT, FLOW-0008-REPLACED-DISK]
+      contracts: [findmnt]
+  - id: REQ-0010-05-RESUME
+    ears: "復元が途中で中断したとき、システムは停止を続け、新しい確認コードで同じ対象を続きから復元できるようにしなければならない"
+    rationale: "人から聞いた（STORY-0001 の問い）：確認コードは 1 回限り。中断しても停止を続けるのは、復元が終わるまで sync しないため"
+    touches:
+      context: recovery
+      elements: [RecoveryRun, INV-0403-TARGET, INV-0412-CANCEL]
+      flows: [FLOW-0003-CONFIRMED-RECOVERY, FLOW-0006-RECOVERY-HOLD]
+      contracts: [SnapRAID]
+  - id: REQ-0010-06-LEFTOVER
+    ears: "復元できないファイルが 1 つでも残ったとき、システムは一覧を示して停止を続け、人が確認コードで受け入れるか、やり直しの検証がすべて一致するまで解除してはならない"
+    rationale: "人から聞いた（STORY-0001 の問い）：復元できないファイルが残ったまま sync を再開するときも、確認コードを求める"
+    touches:
+      context: recovery
+      elements: [RecoveryRun, INV-0405-UNRECOVERABLE, SyncHold, INV-0311-SWAP]
+      flows: [FLOW-0003-CONFIRMED-RECOVERY, FLOW-0004-CONFIRMED-SYNC, FLOW-0006-RECOVERY-HOLD]
+      contracts: [SnapRAID]
+  - id: REQ-0010-07-ONEWORK
+    ears: "終わっていない復元か交換があるとき、システムは別の復元も交換も始めてはならない"
+    rationale: "AI が決めた：別の復元が先に終わり、終わっていない復元の停止が解除されるのを防ぐ"
+    touches:
+      context: recovery
+      elements: [RecoveryRun, DiskReplacement, INV-0411-ONE-WORK]
+      flows: [FLOW-0006-RECOVERY-HOLD]
+  - id: REQ-0010-08-RELEASECUT
+    ears: "復元の結果を保存し、停止の解除が済まないうちに電源が切れたとき、システムは起動したときに、済んでいない停止の解除を行わなければならない"
+    rationale: "AI が決めた：停止が残り続けて、sync できなくなるのを防ぐ"
+    touches:
+      context: recovery
+      elements: [RecoveryRun, INV-0416-FINISH-REQUESTS]
+      flows: [FLOW-0006-RECOVERY-HOLD]
+acceptance:
+  - id: AC-0010-01-CHOOSE
+    requirement: REQ-0010-01-CHOOSE
+    given: "sync の後に photos の 3 個を削除し、1 個を新しく作った"
+    when: "photos を選ぶ"
+    then: "削除した 3 個だけが一覧に示され、最後に sync が成功した日時が示される"
+  - id: AC-0010-02-WARN
+    requirement: REQ-0010-01-CHOOSE
+    given: "複数の HDD から削除されたファイルがある"
+    when: "復元の画面を開く"
+    then: "最後の sync より後に作ったか変えたファイル、複数の HDD から削除したファイル、sync の後にほかの HDD のファイルを変えた場合は、復元できないことがあると示される"
+  - id: AC-0010-03-OUTSIDE
+    requirement: REQ-0010-01-CHOOSE
+    given: "../etc や、一覧に無いパスを指定した要求を直接送る"
+    when: "復元を要求する"
+    then: "拒否される"
+  - id: AC-0010-04-HOLDWAIT
+    requirement: REQ-0010-02-HOLD
+    given: "sync が動いている"
+    when: "復元を依頼する"
+    then: "停止が保存され、sync が終わるまで確認コードは作られず、待っていることが示される"
+  - id: AC-0010-05-HOLDEXPIRE
+    requirement: REQ-0010-02-HOLD
+    given: "復元を依頼し、確認コードの期限が切れた"
+    when: "sync を実行する"
+    then: "復元は取り消され、停止は解除されていて、sync が始まる"
+  - id: AC-0010-06-RUN
+    requirement: REQ-0010-03-RUN
+    given: "sync の後に 3 個を削除し、2 個を選んで確認した"
+    when: "復元を実行する"
+    then: "選んだ 2 個のハッシュ値が削除の前と一致し、残りの 1 個は無いままで、停止は解除される"
+  - id: AC-0010-07-NOOVER
+    requirement: REQ-0010-03-RUN
+    given: "削除した後に、同じパスへ別のファイルを作った"
+    when: "そのフォルダを復元する"
+    then: "作ったファイルのハッシュ値は変わらない"
+  - id: AC-0010-08-OWNER
+    requirement: REQ-0010-03-RUN
+    given: "所有者が alice のファイルを削除した"
+    when: "復元を実行する"
+    then: "復元したファイルの所有者は、プールの所有者として指定したユーザーである"
+  - id: AC-0010-09-MOUNTS
+    requirement: REQ-0010-04-MOUNTS
+    given: "d3 が外れている"
+    when: "削除したファイルの復元を依頼する"
+    then: "始まらず、d3 が欠けていることと、交換の画面が示される"
+  - id: AC-0010-10-RESUME
+    requirement: REQ-0010-05-RESUME
+    given: "2 個のうち 1 個を書いている途中で電源が切れ、書きかけのファイルが残った"
+    when: "起動して、新しい確認コードで再開する"
+    then: "2 個ともハッシュ値が削除の前と一致する"
+  - id: AC-0010-11-RESUMEHOLD
+    requirement: REQ-0010-05-RESUME
+    given: "復元の途中で電源が切れた"
+    when: "起動して sync を実行する"
+    then: "停止で終わる"
+  - id: AC-0010-12-NOTOURS
+    requirement: REQ-0010-05-RESUME
+    given: "中断している間に、人が対象の 1 個と同じパスへ別のファイルを作った"
+    when: "再開する"
+    then: "人のファイルは変わらず、その 1 個は復元できないファイルとして示される"
+  - id: AC-0010-13-NOCANCEL
+    requirement: REQ-0010-05-RESUME
+    given: "復元が途中で中断している"
+    when: "取り消しを要求する"
+    then: "拒否され、再開するか、復元できないファイルを受け入れるかが示される"
+  - id: AC-0010-14-LEFTOVER
+    requirement: REQ-0010-06-LEFTOVER
+    given: "3 個のうち 1 個を復元できない"
+    when: "復元を実行する"
+    then: "その 1 個のパスが示され、sync は停止で終わる"
+  - id: AC-0010-15-ACCEPT
+    requirement: REQ-0010-06-LEFTOVER
+    given: "復元できないファイルが 1 個残っている"
+    when: "確認コードで受け入れる"
+    then: "停止が解除され、復元は受け入れ済みと示される"
+  - id: AC-0010-16-RETRY
+    requirement: REQ-0010-06-LEFTOVER
+    given: "復元できないファイルが 1 個残っている"
+    when: "やり直して、すべて一致する"
+    then: "停止が解除される"
+  - id: AC-0010-17-ACCEPTMANY
+    requirement: REQ-0010-06-LEFTOVER
+    given: "復元できないファイルが 101 個あり、確認コードで受け入れた"
+    when: "sync を実行する"
+    then: "見送りで終わり、件数の上限でもう一度確認が要ることが示される"
+  - id: AC-0010-18-SWAPCUT
+    requirement: REQ-0010-06-LEFTOVER
+    given: "停止を復元できないファイルありに置き換える途中で電源が切れた"
+    when: "起動して sync を実行する"
+    then: "停止で終わり、画面で受け入れかやり直しを選べる"
+  - id: AC-0010-19-ONEWORK
+    requirement: REQ-0010-07-ONEWORK
+    given: "復元 A が中断している"
+    when: "別のファイルの復元 B を依頼する"
+    then: "拒否され、A が終わっていないことが示される"
+  - id: AC-0010-20-RELEASECUT
+    requirement: REQ-0010-08-RELEASECUT
+    given: "検証の一致を保存し、停止を解除する前に電源が切れた"
+    when: "起動して sync を実行する"
+    then: "停止は解除されていて、sync が始まる"
+  - id: AC-0010-21-WRITEPLACE
+    requirement: REQ-0010-03-RUN
+    given: "d2 にあったファイルを削除した"
+    when: "復元を実行する"
+    then: "d2 の元のパスにだけ書き込まれ、d1・d3・d4 のファイルのハッシュ値は変わらない"
+  - id: AC-0010-22-LATEFILE
+    requirement: REQ-0010-03-RUN
+    given: "ファイル A と B の復元を依頼し、書き込みが始まらないうちに、人が A と同じパスへ別のファイルを作った"
+    when: "確認コードを入力する"
+    then: "人のファイルのハッシュ値は変わらず、A は復元できないファイルとして示され、B は復元される"
+  - id: AC-0010-23-LATEMOUNT
+    requirement: REQ-0010-04-MOUNTS
+    given: "復元を依頼し、書き込みが始まらないうちに d3 が外れた"
+    when: "確認コードを入力する"
+    then: "復元は始まらず、どの HDD にも書き込まれず、d3 が欠けていることが示される。復元の依頼は取り消され、復元のための停止は解除され、d3 の交換を始められる"

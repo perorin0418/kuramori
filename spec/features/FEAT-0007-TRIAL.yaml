@@ -1,0 +1,102 @@
+format: sdh/feature@1
+id: FEAT-0007-TRIAL
+title: "動作の試験とタイマーの有効化"
+purpose: "NAS を管理する人のため。大事なデータを入れてから、復元できないことに気づくのでは遅い。データを入れる前に、保存・復元と、異常のときに sync しないことを確認する。"
+stories: [STORY-0001]
+requirements:
+  - id: REQ-0007-01-ITEMS
+    ears: "人が動作の試験を始めたとき、システムは分散、sync、1 個の復元、件数の上限、アンマウント、再起動、SELinux の 7 項目を実行し、項目ごとに合格か不合格かと理由を示さなければならない"
+    rationale: "STORY-0001 に残した手順書の要点から：動作の試験に合格してからタイマーを有効にする。HDD のアンマウントとマウントは provisioning に依頼し、試験が元の状態に戻す"
+    touches:
+      context: protection
+      elements: [ProtectionSetup, INV-0301-TEST-BEFORE-TIMER, INV-0314-RESTORE-TEST]
+      flows: [FLOW-0003-CONFIRMED-RECOVERY, FLOW-0005-LAYOUT, FLOW-0006-RECOVERY-HOLD, FLOW-0007-DISK-HEALTH]
+      contracts: [SnapRAID, findmnt]
+  - id: REQ-0007-02-TIMER
+    ears: "7 項目がすべて合格し、後始末の sync が成功したとき、システムは sync と scrub のタイマーを有効にし、1 つでも不合格なら有効にしてはならない"
+    rationale: "STORY-0001 に残した手順書の要点から：タイマーは、試験に合格してから有効にする"
+    touches:
+      context: protection
+      elements: [ProtectionSetup, INV-0301-TEST-BEFORE-TIMER, INV-0302-TEST-FILES]
+      contracts: [systemd]
+  - id: REQ-0007-03-CLEAN
+    ears: "動作の試験を行うとき、システムは試験用のフォルダの中だけでファイルを作って削除し、保存した件数の上限を変えてはならない"
+    rationale: "ストーリー STORY-0001 から：利用者のファイルを試験で失わないようにする"
+    touches:
+      context: protection
+      elements: [ProtectionSetup, INV-0302-TEST-FILES]
+      flows: [FLOW-0005-LAYOUT]
+      contracts: [SnapRAID]
+  - id: REQ-0007-04-REBOOT
+    ears: "再起動の試験に進むとき、システムは人が画面で了承したときだけ再起動し、起動したときに続きから試験を再開しなければならない"
+    rationale: "STORY-0001 に残した手順書の要点から：再起動は、利用者に断ってから行う"
+    touches:
+      context: protection
+      elements: [ProtectionSetup, INV-0313-REBOOT]
+      contracts: [systemd, findmnt]
+acceptance:
+  - id: AC-0007-01-SPREAD
+    requirement: REQ-0007-01-ITEMS
+    given: "構築が済んでいる"
+    when: "1 MB 以上のファイル 100 個で分散の試験を実行し、1 個も入らない HDD があれば 100 個ずつ、合計 400 個まで増やす"
+    then: "空きが、残す空きを超えているデータ用の HDD のそれぞれに 1 個以上あり、/srv/pool ではすべてが 1 つのフォルダに見える"
+  - id: AC-0007-02-ALLPASS
+    requirement: REQ-0007-01-ITEMS
+    given: "7 項目がすべて成功する環境である"
+    when: "試験を最後まで実行し、復元の試験では確認コードを入力する"
+    then: "7 項目とも合格と示される"
+  - id: AC-0007-03-SELINUX
+    requirement: REQ-0007-01-ITEMS
+    given: "kuramori か snapraid か mergerfs に関わる SELinux の拒否が 1 件ある"
+    when: "SELinux の試験を実行する"
+    then: "不合格で、拒否の内容が示される"
+  - id: AC-0007-04-TIMERON
+    requirement: REQ-0007-02-TIMER
+    given: "6 項目が合格している"
+    when: "残りの 1 項目が合格し、後始末の sync が成功する"
+    then: "後始末の sync が終わるまではタイマーは無効で、終わると sync と scrub のタイマーが有効になり、次に動く日時が示される"
+  - id: AC-0007-05-TIMEROFF
+    requirement: REQ-0007-02-TIMER
+    given: "1 項目が不合格である"
+    when: "試験を終える"
+    then: "タイマーは無効のままで、試験をやり直せる"
+  - id: AC-0007-06-CLEAN
+    requirement: REQ-0007-03-CLEAN
+    given: "/srv/pool に人のファイルが 1 個ある"
+    when: "試験を最後まで実行する"
+    then: "人のファイルのハッシュ値は変わらず、試験用のフォルダは無く、件数の上限は 100 件と 500 件のままである"
+  - id: AC-0007-07-FIRSTNIGHT
+    requirement: REQ-0007-03-CLEAN
+    given: "試験がすべて合格した"
+    when: "続けて sync を実行する"
+    then: "変更なしで成功する"
+  - id: AC-0007-08-CLEANLIMIT
+    requirement: REQ-0007-03-CLEAN
+    given: "試験の後始末のときに、試験用のフォルダの外で人が 101 個のファイルを削除している"
+    when: "後始末の sync を実行する"
+    then: "sync されず、試験は不合格になり、見送りの理由が示される"
+  - id: AC-0007-09-REBOOTASK
+    requirement: REQ-0007-04-REBOOT
+    given: "5 項目が合格している"
+    when: "了承せずに待つ"
+    then: "再起動は実行されない"
+  - id: AC-0007-10-REBOOTRESUME
+    requirement: REQ-0007-04-REBOOT
+    given: "了承して再起動した"
+    when: "サービスが起動する"
+    then: "5 台とプールのマウントが点検され、合格済みの項目は実行し直されない"
+  - id: AC-0007-11-REBOOTCUT
+    requirement: REQ-0007-04-REBOOT
+    given: "sync の試験の途中で電源が切れた"
+    when: "サービスが起動する"
+    then: "試験は不合格と示され、最初からやり直せる"
+  - id: AC-0007-12-EACHFAIL
+    requirement: REQ-0007-01-ITEMS
+    given: "次のどれか 1 つを起こす。(a) 400 個に増やしても、1 個も入らない HDD がある。(b) 2 回目の sync に変更がある。(c) 復元したファイルのハッシュ値が違う。(d) 上限を超えても sync が動く。(e) 1 台をアンマウントしても sync が動く。(f) 再起動すると 1 台がマウントされない"
+    when: "試験を実行する"
+    then: "その項目が不合格になり、理由が示され（a では、空きの割合が小さい HDD には偶然入らないことがあり、もう一度試験できることも示され）、タイマーは無効のままである"
+  - id: AC-0007-13-UNMOUNTCUT
+    requirement: REQ-0007-04-REBOOT
+    given: "試験が d1 をアンマウントしている間に、サービスが強制終了された"
+    when: "サービスが起動する"
+    then: "d1 がマウントし直され、試験は不合格と示され、5 分ごとの点検が再開する。d1 をマウントできなければ、欠けとして読み取り専用になる"

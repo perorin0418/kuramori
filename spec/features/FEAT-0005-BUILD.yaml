@@ -1,0 +1,183 @@
+format: sdh/feature@1
+id: FEAT-0005-BUILD
+title: "NAS の構築"
+purpose: "NAS を管理する人のため。5 台の HDD を順番どおりに設定するのは手順が多く、間違えると後で復元できない。決まった順で構築し、途中で中断しても続きから進められるようにする。"
+stories: [STORY-0001]
+requirements:
+  - id: REQ-0005-01-ORDER
+    ears: "構築を進めるとき、システムは割り当て、5 台の初期化、プールのマウント、SnapRAID の設定をこの順で行い、途中で中断したら済んだ段階の次から再開しなければならない"
+    rationale: "ストーリー STORY-0001 から：操作を間違えるのが怖い"
+    touches:
+      context: provisioning
+      elements: [StorageBuild, INV-0203-ORDER]
+      flows: [FLOW-0005-LAYOUT]
+      contracts: [ディスクを初期化してマウントするコマンドと設定, mergerfs, SnapRAID]
+  - id: REQ-0005-02-POOL
+    ears: "5 台の初期化が済んだとき、システムはデータ用の 4 台だけを /srv/pool にまとめてマウントし、所有者を人が指定した Linux のユーザーにしなければならない"
+    rationale: "ストーリー STORY-0001 から：1 つのフォルダにまとめて使いたい"
+    touches:
+      context: provisioning
+      elements: [StoragePool, INV-0214-ALL-DISKS, INV-0217-OWNER]
+      flows: [FLOW-0005-LAYOUT]
+      contracts: [mergerfs, ディスクを初期化してマウントするコマンドと設定, findmnt]
+  - id: REQ-0005-03-MINFREE
+    ears: "プールを作るとき、システムは新しいファイルの保存先を、空きの多い HDD ほど選ばれやすい抽選（mergerfs の pfrd）で選び、空きが 50 GB を切った HDD に新しいファイルを入れない設定を既定にし、1 TB 未満のデータ用の HDD があれば注意を示して、値を変えられるようにしなければならない"
+    rationale: "人から聞いた（STORY-0001 の問い）：50 GB。構築のときに変えられるようにする。抽選で選ぶのは AI が決めた。mergerfs の公式の推奨値で、1 台に集中しないため"
+    touches:
+      context: provisioning
+      elements: [StorageBuild, StoragePool]
+      flows: [FLOW-0005-LAYOUT]
+      contracts: [mergerfs]
+  - id: REQ-0005-04-GUARD
+    ears: "マウントの設定を作るとき、システムは HDD が欠けていても OS が起動し、マウントされていないフォルダには書き込めないようにしなければならない"
+    rationale: "STORY-0001 に残した手順書の要点から：microSD への書き込みを防ぐ。HDD が無くても OS を起動させる"
+    touches:
+      context: provisioning
+      elements: [StoragePool, INV-0206-EMPTY-MOUNTPOINT, INV-0214-ALL-DISKS]
+      flows: [FLOW-0005-LAYOUT]
+      contracts: [ディスクを初期化してマウントするコマンドと設定, findmnt]
+  - id: REQ-0005-05-CONFIG
+    ears: "SnapRAID の設定を作るとき、システムは対応表から設定ファイルを作り、content ファイルを OS のディスクと d1 と d2 の 3 か所に置き、対応表のコピーを対象から除かなければならない"
+    rationale: "AI が決めた：content ファイルは復元に必要で、どの 1 台が故障しても残るようにするため。対応表のコピーが変わっても、パリティの計算に影響しないようにする"
+    touches:
+      context: provisioning
+      elements: [StorageBuild, INV-0220-FROM-REGISTER, INV-0223-KEEP-FILE]
+      flows: [FLOW-0005-LAYOUT]
+      contracts: [SnapRAID]
+  - id: REQ-0005-06-BACKUP
+    ears: "既にある /etc/fstab か /etc/snapraid.conf を書き換えるとき、システムは日時の付いた名前でバックアップを取り、書き換えた結果に誤りがあれば元の内容に復元しなければならない"
+    rationale: "STORY-0001 に残した手順書の要点から：既存のファイルは変更前にバックアップを取る"
+    touches:
+      context: provisioning
+      elements: [StorageBuild, INV-0205-BACKUP]
+      contracts: [ディスクを初期化してマウントするコマンドと設定, findmnt]
+  - id: REQ-0005-07-SWAPFAIL
+    ears: "構築の途中で HDD が故障したとき、システムはその割り当て名だけを別の HDD に替え、済んだほかの HDD を初期化し直してはならない"
+    rationale: "AI が決めた：故障していない HDD を、もう一度消去しなくて済むようにするため"
+    touches:
+      context: provisioning
+      elements: [StorageBuild, INV-0219-REASSIGN, INV-0216-RETURN]
+      flows: [FLOW-0005-LAYOUT, FLOW-0009-SLOT-CAPACITY]
+      contracts: [ディスクを初期化してマウントするコマンドと設定]
+  - id: REQ-0005-08-NOREBUILD
+    ears: "構築が済んでいて、構築か、交換のためでない初期化を要求されたとき、システムは拒否し、端末で設定を削除する手順を示さなければならない"
+    rationale: "人から聞いた（STORY-0001 の問い）：作り直しは画面からできないようにし、端末の手順を案内する"
+    touches:
+      context: provisioning
+      elements: [StorageBuild, INV-0204-NO-REBUILD, INV-0212-REPLACE-ONLY]
+acceptance:
+  - id: AC-0005-01-SKIP
+    requirement: REQ-0005-01-ORDER
+    given: "d1〜d4 だけが初期化済みである"
+    when: "プールのマウントを要求する"
+    then: "拒否され、parity1 の初期化が残っていることが示される"
+  - id: AC-0005-02-RESUME
+    requirement: REQ-0005-01-ORDER
+    given: "d1 と d2 の初期化が済んだところで、サービスを再起動した"
+    when: "構築の画面を開く"
+    then: "d1 と d2 は済みと示され、次にすることは d3 の初期化である"
+  - id: AC-0005-03-POOL
+    requirement: REQ-0005-02-POOL
+    given: "5 台の初期化が済み、所有者に alice を指定した"
+    when: "プールをマウントする"
+    then: "/srv/pool に d1〜d4 が含まれ、parity1 は含まれず、alice がファイルを作れる"
+  - id: AC-0005-04-NOUSER
+    requirement: REQ-0005-02-POOL
+    given: "存在しないユーザー名か root を指定する"
+    when: "構築を進める"
+    then: "拒否され、存在する一般のユーザーを指定するよう示される"
+  - id: AC-0005-05-MINFREE
+    requirement: REQ-0005-03-MINFREE
+    given: "値を変えずに構築する"
+    when: "fstab のプールの行を調べる"
+    then: "minfreespace が 50 GB（50,000,000,000 バイト）である"
+  - id: AC-0005-06-MINFREESMALL
+    requirement: REQ-0005-03-MINFREE
+    given: "500 GB のデータ用の HDD がある"
+    when: "構築の画面を開く"
+    then: "その HDD の名前と、残す空きを変えられることが示される"
+  - id: AC-0005-07-MINFREEBAD
+    requirement: REQ-0005-03-MINFREE
+    given: "一番小さいデータ用の HDD が 500 GB である"
+    when: "残す空きに 500 GB か 0 か -1 を入れる"
+    then: "拒否され、1 GB 以上で、一番小さい HDD の容量より小さい整数を入れるよう示される"
+  - id: AC-0005-08-NOFAIL
+    requirement: REQ-0005-04-GUARD
+    given: "構築が済んでいる"
+    when: "fstab を調べる"
+    then: "5 台とプールの行に nofail があり、findmnt --verify が誤りを出さない"
+  - id: AC-0005-09-EMPTY
+    requirement: REQ-0005-04-GUARD
+    given: "d1 がアンマウントされている"
+    when: "root で /mnt/disks/d1 と、マウントされていない /srv/pool にファイルを作る"
+    then: "どちらも失敗し、OS のディスクにファイルが作られない"
+  - id: AC-0005-10-REQUIRES
+    requirement: REQ-0005-04-GUARD
+    given: "構築が済み、d1・d2・d3・d4・parity1 のどれか 1 台が欠けている"
+    when: "OS を起動する"
+    then: "OS の起動が完了し、http://<Pi>:8470/ が応答し、/srv/pool は読み取り専用でマウントされ、残った HDD のファイルを読める"
+  - id: AC-0005-11-CONFIG
+    requirement: REQ-0005-05-CONFIG
+    given: "構築が済んでいる"
+    when: "/etc/snapraid.conf を読む"
+    then: "data は d1〜d4 の各 HDD のパスで、/srv/pool は無く、content が 3 か所、対応表のコピーの exclude がある"
+  - id: AC-0005-12-CONTENTLOST
+    requirement: REQ-0005-05-CONFIG
+    given: "sync の後に、d1 を空の HDD に替え、OS のディスクの content ファイルも削除した"
+    when: "d1 を復元する"
+    then: "d2 の content ファイルを使い、すべてのファイルのハッシュ値が一致する"
+  - id: AC-0005-13-KEEP
+    requirement: REQ-0005-05-CONFIG
+    given: "構築が済んでいる"
+    when: "d1〜d4 を調べる"
+    then: "HDD ごとに名前の違う管理用のファイルが 1 つずつあり、空でない"
+  - id: AC-0005-14-EMPTIED
+    requirement: REQ-0005-05-CONFIG
+    given: "sync の後に、人が d1 の管理用のファイル以外をすべて削除した"
+    when: "件数の上限の範囲で sync する"
+    then: "強制のオプション無しで成功する"
+  - id: AC-0005-15-BACKUP
+    requirement: REQ-0005-06-BACKUP
+    given: "人が書いた行のある /etc/fstab がある"
+    when: "構築を進める"
+    then: "元の内容と同じバックアップがあり、人が書いた行は新しい fstab にも同じ内容で残る"
+  - id: AC-0005-16-ROLLBACK
+    requirement: REQ-0005-06-BACKUP
+    given: "書き換えた fstab の検査が誤りを返す"
+    when: "fstab を書き換える"
+    then: "fstab は元の内容に戻り、誤りの内容が示される"
+  - id: AC-0005-17-SWAPFAIL
+    requirement: REQ-0005-07-SWAPFAIL
+    given: "5 台の初期化とプールのマウントが済み、設定ファイルを作る前に d3 が故障した"
+    when: "d3 に別の HDD を割り当てて初期化する"
+    then: "d1・d2・d4・parity1 の UUID は変わらず、プールは書き込みできる状態でマウントされる"
+  - id: AC-0005-18-SWAPOTHER
+    requirement: REQ-0005-07-SWAPFAIL
+    given: "d1 の初期化が済み、故障していない"
+    when: "d1 の割り当てを変える"
+    then: "拒否される"
+  - id: AC-0005-19-NOREBUILD
+    requirement: REQ-0005-08-NOREBUILD
+    given: "構築が済んでいる"
+    when: "構築の開始と、d1 の初期化を直接要求する"
+    then: "どちらも拒否され、端末で行う手順が示される"
+  - id: AC-0005-20-MINFREESET
+    requirement: REQ-0005-03-MINFREE
+    given: "500 GB のデータ用の HDD がある"
+    when: "残す空きに 20 GB を入れて構築を進める"
+    then: "fstab の minfreespace が 20,000,000,000 バイトになる"
+  - id: AC-0005-21-MINFREE1TB
+    requirement: REQ-0005-03-MINFREE
+    given: "一番小さいデータ用の HDD が、1,000,000,000,000 バイトの場合と、それより 1 バイト小さい場合がある"
+    when: "構築の画面を開く"
+    then: "1,000,000,000,000 バイトでは注意が出ず、1 バイト小さいと出る"
+  - id: AC-0005-22-HANDREBUILD
+    requirement: REQ-0005-08-NOREBUILD
+    given: "構築が済んでいて、示された端末の手順（各 HDD の対応表のコピーを削除する操作を含む）を最後まで行った"
+    when: "調査を実行する"
+    then: "5 台がデータありの HDD として、割り当て案に出る"
+  - id: AC-0005-23-POLICY
+    requirement: REQ-0005-03-MINFREE
+    given: "値を変えずに構築する"
+    when: "fstab のプールの行を調べる"
+    then: "category.create が pfrd である"

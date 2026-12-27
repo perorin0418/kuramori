@@ -1,0 +1,167 @@
+format: sdh/feature@1
+id: FEAT-0004-INITIALIZE
+title: "HDD の初期化"
+purpose: "NAS を管理する人のため。初期化は元の状態にできないので、対象を間違えるのが一番怖い。人が見たとおりの 1 台だけを消去する。"
+stories: [STORY-0001]
+requirements:
+  - id: REQ-0004-01-ACK
+    ears: "データが見つかったか中を読めない HDD の初期化を依頼されたとき、システムは人が「退避済みか不要」と選ぶまで、確認コードを作ってはならない"
+    rationale: "人から聞いた（STORY-0001 の問い）：人が「退避済みか不要」と選んでから、確認コードとシリアルに進む"
+    touches:
+      context: provisioning
+      elements: [DiskInitialization, INV-0208-ACKNOWLEDGE]
+      flows: [FLOW-0001-DISK-IDENTITY, FLOW-0002-CONFIRMED-TARGET]
+  - id: REQ-0004-02-SERIAL
+    ears: "シリアルを読める HDD の初期化を確認するとき、システムは確認コードと、その HDD のシリアルの両方が一致したときだけ実行しなければならない"
+    rationale: "人から聞いた（STORY-0001 の問い）：初期化の前には、その HDD のシリアルの入力も求める"
+    touches:
+      context: provisioning
+      elements: [DiskInitialization, INV-0209-CONFIRMED]
+      flows: [FLOW-0002-CONFIRMED-TARGET]
+  - id: REQ-0004-03-RECHECK
+    ears: "初期化を実行するとき、システムは書き込みの開始の時点で HDD を調べ直し、人が見た内容と 1 つでも違えば書き込んではならない"
+    rationale: "ストーリー STORY-0001 から：操作を間違えるのが怖い"
+    touches:
+      context: provisioning
+      elements: [DiskInitialization, INV-0210-RECHECK]
+      flows: [FLOW-0001-DISK-IDENTITY, FLOW-0002-CONFIRMED-TARGET]
+      contracts: [ディスクを初期化してマウントするコマンドと設定]
+  - id: REQ-0004-04-ALONE
+    ears: "シリアルが空か重複する HDD の初期化を実行するとき、システムは OS のディスクのほかに 1 台だけが接続されているときに限り書き込まなければならない"
+    rationale: "人から聞いた（STORY-0001 の問い）：1 台だけを接続した状態でなければ初期化しない"
+    touches:
+      context: provisioning
+      elements: [DiskInitialization, INV-0210-RECHECK]
+      flows: [FLOW-0001-DISK-IDENTITY]
+  - id: REQ-0004-05-FORMAT
+    ears: "初期化を実行するとき、システムは対象の 1 台に GPT のパーティションを 1 つ作り、割り当て名をラベルにした XFS を作って、対応表に UUID と識別情報を登録しなければならない"
+    rationale: "STORY-0001 に残した手順書の要点から：1 台ずつ XFS で初期化し、設定には UUID を使う"
+    touches:
+      context: provisioning
+      elements: [DiskInitialization, INV-0211-ONE-AT-A-TIME, INV-0222-COMPLETE]
+      flows: [FLOW-0001-DISK-IDENTITY, FLOW-0005-LAYOUT]
+      contracts: [ディスクを初期化してマウントするコマンドと設定, findmnt]
+  - id: REQ-0004-06-FAIL
+    ears: "初期化が途中で失敗したか電源が切れたとき、システムはその初期化を失敗とし、fstab を対応表の内容に復元し、新しい確認が無ければやり直してはならない"
+    rationale: "人から聞いた（STORY-0001 の問い）：確認コードは 1 回限り"
+    touches:
+      context: provisioning
+      elements: [DiskInitialization, INV-0213-NO-AUTO-RETRY, INV-0222-COMPLETE]
+      flows: [FLOW-0002-CONFIRMED-TARGET]
+      contracts: [ディスクを初期化してマウントするコマンドと設定]
+acceptance:
+  - id: AC-0004-01-ACKNEED
+    requirement: REQ-0004-01-ACK
+    given: "データが見つかった HDD がある"
+    when: "「退避済みか不要」を選ばずに確認コードを求める"
+    then: "コードは作られず、選ぶ必要があることが示される"
+  - id: AC-0004-02-ACKEMPTY
+    requirement: REQ-0004-01-ACK
+    given: "中を読めて、データもファイルシステムも無い HDD がある"
+    when: "初期化を依頼する"
+    then: "「退避済みか不要」の選択は求められず、確認コードが作られる"
+  - id: AC-0004-03-SERIAL
+    requirement: REQ-0004-02-SERIAL
+    given: "シリアルが WX11 の HDD の初期化を依頼した"
+    when: "正しいコードと、別の HDD のシリアルを入力する"
+    then: "どの HDD にも書き込まれず、間違いが 1 回と数えられる"
+  - id: AC-0004-04-SERIALTRIM
+    requirement: REQ-0004-02-SERIAL
+    given: "シリアルが WX11 の HDD の初期化を依頼した"
+    when: "正しいコードと、前後に空白の付いた小文字の wx11 を入力する"
+    then: "前後の空白と大文字・小文字の違いは無視され、受け付けられる"
+  - id: AC-0004-05-RENAMED
+    requirement: REQ-0004-03-RECHECK
+    given: "確認の後に、/dev/sda と /dev/sdb の名前が逆になった"
+    when: "初期化を実行する"
+    then: "確認したシリアルの HDD だけが初期化され、もう 1 台のハッシュ値は変わらない"
+  - id: AC-0004-06-CHANGED
+    requirement: REQ-0004-03-RECHECK
+    given: "空だった HDD に、確認の後でファイルが作られた"
+    when: "初期化を実行する"
+    then: "書き込まれず、内容が変わったことが示される"
+  - id: AC-0004-07-OSDISK
+    requirement: REQ-0004-03-RECHECK
+    given: "対象に OS のディスクを指定した要求を直接送る"
+    when: "初期化を要求する"
+    then: "拒否され、OS のディスクに書き込まれない"
+  - id: AC-0004-08-INUSE
+    requirement: REQ-0004-03-RECHECK
+    given: "対応表に d3 として登録された HDD が、アンマウントされている"
+    when: "その HDD を交換用に選んで初期化を要求する"
+    then: "拒否され、d3 で使っている HDD と示される"
+  - id: AC-0004-09-MOUNTED
+    requirement: REQ-0004-03-RECHECK
+    given: "対象の HDD がマウントされている"
+    when: "初期化を要求する"
+    then: "拒否され、マウント先が示される"
+  - id: AC-0004-10-ALONEOK
+    requirement: REQ-0004-04-ALONE
+    given: "シリアルが重複する HDD を、1 台だけ接続して調べ直した"
+    when: "確認コードとシリアルを入力する"
+    then: "その HDD が初期化される"
+  - id: AC-0004-11-ALONENG
+    requirement: REQ-0004-04-ALONE
+    given: "確認の後に、もう 1 台の HDD が接続された"
+    when: "初期化を実行する"
+    then: "書き込まれず、1 台だけにする必要があることが示される"
+  - id: AC-0004-12-SAMEPORT
+    requirement: REQ-0004-04-ALONE
+    given: "登録済みの HDD と、識別情報の全項目が同じ HDD を 1 台だけ接続した"
+    when: "初期化を依頼する"
+    then: "拒否され、別の USB 端子に接続してやり直す手順が示される"
+  - id: AC-0004-13-FORMAT
+    requirement: REQ-0004-05-FORMAT
+    given: "空の HDD を d1 に割り当てて確認した"
+    when: "初期化を実行する"
+    then: "ラベル d1 の XFS が /mnt/disks/d1 にマウントされ、対応表と fstab の UUID が、実際の UUID と一致する"
+  - id: AC-0004-14-ONE
+    requirement: REQ-0004-05-FORMAT
+    given: "d1 の初期化が動いている"
+    when: "d2 の初期化を要求する"
+    then: "拒否され、d1 の初期化が動いていることが示される"
+  - id: AC-0004-15-COPY
+    requirement: REQ-0004-05-FORMAT
+    given: "d1 が登録済みでマウントされている"
+    when: "d2 の初期化が完了する"
+    then: "d1 と d2 の決まったパスに、2 台が載った対応表のコピーがある"
+  - id: AC-0004-16-MKFSFAIL
+    requirement: REQ-0004-06-FAIL
+    given: "mkfs.xfs が失敗を返す"
+    when: "初期化を実行する"
+    then: "失敗と示され、対応表と fstab は初期化の前と同じ内容である"
+  - id: AC-0004-17-POWERBEFORE
+    requirement: REQ-0004-06-FAIL
+    given: "fstab を書き換え、対応表への登録が済む前に電源が切れた"
+    when: "サービスを起動する"
+    then: "失敗と示され、fstab に未登録の UUID が無く、同じ HDD の初期化を新しく依頼できる"
+  - id: AC-0004-18-POWERAFTER
+    requirement: REQ-0004-06-FAIL
+    given: "対応表への登録が済み、完了を保存する前に電源が切れた"
+    when: "サービスを起動する"
+    then: "完了と示され、もう一度初期化されない"
+  - id: AC-0004-19-GONE
+    requirement: REQ-0004-06-FAIL
+    given: "初期化の途中で HDD が外れ、アンマウントもできない"
+    when: "初期化が失敗する"
+    then: "失敗と示され、別の HDD で新しい初期化を依頼できる"
+  - id: AC-0004-20-NOSERIAL
+    requirement: REQ-0004-02-SERIAL
+    given: "シリアルを読めない HDD を 1 台だけ接続した"
+    when: "正しい確認コードだけを入力する"
+    then: "シリアルは求められず、その HDD が初期化される"
+  - id: AC-0004-21-OLDNAS
+    requirement: REQ-0004-03-RECHECK
+    given: "対応表のコピーが入った HDD があり、この Pi に対応表が無い場合と、対応表が壊れていて読めない場合と、コピーの UUID がこの Pi の対応表と 1 つも一致しない場合がある"
+    when: "その HDD の初期化を直接要求する"
+    then: "3 つの場合とも拒否され、HDD に書き込まれない"
+  - id: AC-0004-22-BADREGISTER
+    requirement: REQ-0004-03-RECHECK
+    given: "対応表のファイルが壊れているか読めず、使用中の parity1（対応表のコピーは無い）がアンマウントされている"
+    when: "parity1 の初期化を直接要求する"
+    then: "拒否され、HDD に書き込まれず、読めなかったファイルが示される"
+  - id: AC-0004-23-OLDPARITY
+    requirement: REQ-0004-03-RECHECK
+    given: "この Pi に対応表が無く、ほかの HDD にあるコピーに UUID が載っているパリティ用の HDD がある"
+    when: "その HDD の初期化を直接要求する"
+    then: "拒否され、HDD に書き込まれない"

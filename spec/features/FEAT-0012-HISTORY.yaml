@@ -1,0 +1,180 @@
+format: sdh/feature@1
+id: FEAT-0012-HISTORY
+title: "履歴と通知"
+purpose: "NAS を管理する人のため。sync が停止していることに何日も気づかないと、その間のファイルを守れない。失敗を確実に伝え、何が起きたかを後から調べられるようにする。"
+stories: [STORY-0001]
+requirements:
+  - id: REQ-0012-01-RECORD
+    ears: "sync・scrub・ソフトの導入・構築・初期化・プールの切り替え・復元・パリティの再作成・交換・確認の依頼が終わったとき、システムは終わり方ごとに 1 回につき 1 件を履歴に残し、画面で示さなければならない"
+    rationale: "人から聞いた（STORY-0001 の問い）：画面とログに必ず残す"
+    touches:
+      context: journal
+      elements: [History, INV-0601-APPEND]
+      flows: [FLOW-0011-SYNC-RECORD]
+      contracts: [systemd]
+  - id: REQ-0012-02-NOTIFY
+    ears: "見送り・停止・失敗・HDD の欠けが起きたとき、システムは画面とログに必ず出し、Discord の Webhook が設定されていればそこへも送信しなければならない"
+    rationale: "人から聞いた（STORY-0001 の問い）：画面とログに必ず残し、Discord の Webhook を設定すればそこへも送る。HDD の欠けは、プールの切り替えの記録（理由が増えたときも含む）から通知する"
+    touches:
+      context: journal
+      elements: [Notification, INV-0604-ALWAYS-LOCAL, INV-0605-RETRY]
+      flows: [FLOW-0011-SYNC-RECORD]
+      contracts: [Discord の Webhook, systemd]
+  - id: REQ-0012-03-WEBHOOK
+    ears: "人が Webhook の URL を設定したとき、システムは Discord の Webhook の URL だけを受け付け、root だけが読めるファイルに保存し、画面・ログ・履歴に URL を出してはならない"
+    rationale: "人から聞いた（STORY-0001 の問い）：Webhook の URL は root だけが読めるファイルに置く"
+    touches:
+      context: journal
+      elements: [Notification, INV-0603-NO-SECRET]
+      contracts: [Discord の Webhook]
+  - id: REQ-0012-04-OVERDUE
+    ears: "直近の sync の成功から 72 時間を過ぎたとき、システムは画面のすべてのページの上部に警告を出し、ログと Discord に 1 日 1 回通知しなければならない"
+    rationale: "人から聞いた（STORY-0001 の問い）：3 日"
+    touches:
+      context: journal
+      elements: [POL-0601-OVERDUE]
+      flows: [FLOW-0011-SYNC-RECORD]
+      contracts: [Discord の Webhook, systemd]
+  - id: REQ-0012-05-PRUNE
+    ears: "記録が 365 日を過ぎたとき、システムはそれを自動で削除し、直近に成功した sync と、構築が済んだ記録は残さなければならない"
+    rationale: "人から聞いた（STORY-0001 の問い）：履歴は 1 年を過ぎたら自動で消す"
+    touches:
+      context: journal
+      elements: [History, INV-0602-RETENTION]
+      flows: [FLOW-0011-SYNC-RECORD]
+  - id: REQ-0012-06-RECPROV
+    ears: "ソフトの導入・構築・初期化・プールの切り替えが終わったとき、システムは終わり方と対象と理由を、実行ごとの ID を付けて 1 件だけ記録しなければならない"
+    rationale: "人から聞いた（STORY-0001 の問い）：画面とログに必ず残す"
+    touches:
+      context: provisioning
+      elements: [INV-0221-RECORD]
+  - id: REQ-0012-07-RECPROT
+    ears: "sync か scrub が終わったとき、システムは終わり方と対象と理由を、実行ごとの ID を付けて 1 件だけ記録しなければならない"
+    rationale: "人から聞いた（STORY-0001 の問い）：画面とログに必ず残す"
+    touches:
+      context: protection
+      elements: [INV-0308-RECORD]
+      flows: [FLOW-0011-SYNC-RECORD]
+  - id: REQ-0012-08-RECREC
+    ears: "復元・パリティの再作成・交換が終わったとき、システムは終わり方と対象と理由を、実行ごとの ID を付けて 1 件だけ記録しなければならない"
+    rationale: "人から聞いた（STORY-0001 の問い）：画面とログに必ず残す"
+    touches:
+      context: recovery
+      elements: [INV-0413-RECORD]
+  - id: REQ-0012-09-RECCONF
+    ears: "確認の依頼が、使用・期限切れ・取り消しのどれかで終わったとき、システムは終わり方と対象と理由を、実行ごとの ID を付けて 1 件だけ記録しなければならない"
+    rationale: "人から聞いた（STORY-0001 の問い）：画面とログに必ず残す"
+    touches:
+      context: confirmation
+      elements: [INV-0506-RECORD]
+acceptance:
+  - id: AC-0012-01-RECORD
+    requirement: REQ-0012-01-RECORD
+    given: "sync が、成功・見送り・停止・失敗で 1 回ずつ終わった"
+    when: "履歴を開く"
+    then: "4 件が、日時・終わり方・理由と一緒に示される"
+  - id: AC-0012-02-CUTRECORD
+    requirement: REQ-0012-01-RECORD
+    given: "sync の途中で電源が切れた"
+    when: "起動して履歴を開く"
+    then: "その sync は失敗として 1 件だけ示される"
+  - id: AC-0012-03-TWICE
+    requirement: REQ-0012-01-RECORD
+    given: "失敗を履歴に残した直後に電源が切れた"
+    when: "起動して履歴を開く"
+    then: "その 1 回の記録は 1 件だけである"
+  - id: AC-0012-04-RESUMEREC
+    requirement: REQ-0012-01-RECORD
+    given: "復元が中断し、再開して成功した"
+    when: "履歴を開く"
+    then: "中断と成功の 2 件が、同じ復元の記録として示される"
+  - id: AC-0012-05-NOTIFY
+    requirement: REQ-0012-02-NOTIFY
+    given: "Webhook が設定されていて、sync が見送られた"
+    when: "通知を処理する"
+    then: "画面とログと Webhook の宛先に、日時・終わり方・理由・次にすることが 1 件ずつ出る"
+  - id: AC-0012-06-NOHOOK
+    requirement: REQ-0012-02-NOTIFY
+    given: "Webhook が設定されていない"
+    when: "sync が失敗する"
+    then: "画面とログに出て、外部への送信は行われない"
+  - id: AC-0012-07-HOOKFAIL
+    requirement: REQ-0012-02-NOTIFY
+    given: "Webhook の宛先が、いつも 500 を返す"
+    when: "sync が失敗する"
+    then: "最初の送信と 3 回の送り直しで終わり、送信できなかったことが画面に出て、画面とログの通知は残る"
+  - id: AC-0012-08-SUCCESSQUIET
+    requirement: REQ-0012-02-NOTIFY
+    given: "Webhook が設定されていて、sync が成功した"
+    when: "通知を処理する"
+    then: "Discord には送信されない"
+  - id: AC-0012-09-HOOKSAVE
+    requirement: REQ-0012-03-WEBHOOK
+    given: "正しい形の URL がある"
+    when: "画面から設定する"
+    then: "ファイルの所有者は root、権限は 0600 で、画面には設定済みとだけ示される"
+  - id: AC-0012-10-HOOKHIDE
+    requirement: REQ-0012-03-WEBHOOK
+    given: "Webhook を設定し、送信が失敗した"
+    when: "画面のすべての応答・ログ・履歴を調べる"
+    then: "URL もトークンも含まれない"
+  - id: AC-0012-11-HOOKBAD
+    requirement: REQ-0012-03-WEBHOOK
+    given: "https://example.com/ と http://127.0.0.1/ と空の値がある"
+    when: "それぞれを設定する"
+    then: "どれも拒否され、前の設定が残る"
+  - id: AC-0012-12-HOOKTEST
+    requirement: REQ-0012-03-WEBHOOK
+    given: "Webhook を設定した"
+    when: "試し送信を実行する"
+    then: "試し送信と分かる 1 件が送信され、結果が画面に出る"
+  - id: AC-0012-13-OVER72
+    requirement: REQ-0012-04-OVERDUE
+    given: "最後の成功から 72 時間 1 分が過ぎ、sync のタイマーが動いていない"
+    when: "1 日 1 回の日数の確認を実行する"
+    then: "すべてのページに警告が出て、ログと Discord に 1 件ずつ出る"
+  - id: AC-0012-14-IN72
+    requirement: REQ-0012-04-OVERDUE
+    given: "最後の成功から 72 時間ちょうどである"
+    when: "日数の確認を実行する"
+    then: "警告は出ない"
+  - id: AC-0012-15-NEVER
+    requirement: REQ-0012-04-OVERDUE
+    given: "構築が済んでから 72 時間 1 分が過ぎ、sync が 1 回も成功していない"
+    when: "日数の確認を実行する"
+    then: "警告が出る"
+  - id: AC-0012-16-PRUNE
+    requirement: REQ-0012-05-PRUNE
+    given: "365 日前と 366 日前の失敗の記録、400 日前の最後に成功した sync の記録、500 日前の構築が済んだ記録がある"
+    when: "自動の削除を実行する"
+    then: "366 日前の失敗だけが削除される"
+  - id: AC-0012-17-INITCUT
+    requirement: REQ-0012-06-RECPROV
+    given: "初期化の途中で電源が切れた"
+    when: "起動して履歴を開く"
+    then: "その初期化の失敗が 1 件だけ示される"
+  - id: AC-0012-18-BUILTREC
+    requirement: REQ-0012-06-RECPROV
+    given: "構築が中断し、再開して完了した"
+    when: "履歴を開く"
+    then: "中断と完了が示され、完了の日時は 72 時間を数える起点に使われる"
+  - id: AC-0012-19-SCRUBREC
+    requirement: REQ-0012-07-RECPROT
+    given: "scrub が、成功・見送り・停止・失敗で 1 回ずつ終わった"
+    when: "履歴を開く"
+    then: "4 件が示される"
+  - id: AC-0012-20-REPLACEREC
+    requirement: REQ-0012-08-RECREC
+    given: "d2 の交換が完了した"
+    when: "履歴を開く"
+    then: "復元と交換の記録が、同じ交換のものとして示される"
+  - id: AC-0012-21-CODEREC
+    requirement: REQ-0012-09-RECCONF
+    given: "コードを 5 回間違えて、依頼が取り消された"
+    when: "履歴を開く"
+    then: "取り消しの記録が 1 件あり、確認コードは含まれない"
+  - id: AC-0012-22-HOOKCLEAR
+    requirement: REQ-0012-03-WEBHOOK
+    given: "Webhook が設定されている"
+    when: "画面で設定の削除を選ぶ"
+    then: "URL のファイルが無くなり、次の失敗では外部への送信が行われない"

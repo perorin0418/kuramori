@@ -1,0 +1,80 @@
+format: sdh/feature@1
+id: FEAT-0002-SOFTWARE
+title: "必要なソフトの確認と導入"
+purpose: "NAS を管理する人のため。合わないバージョンのソフトを入れると、マウントや復元が動かない。足りないソフトを示し、了承を得てから入れる。"
+stories: [STORY-0001]
+requirements:
+  - id: REQ-0002-01-CHECK
+    ears: "人が構築を始めたとき、システムは必要なソフトごとに、入っているバージョンと、足りないか古いかを示さなければならない"
+    rationale: "人から聞いた（STORY-0001 の問い）：足りないソフトは画面に示す"
+    touches:
+      context: provisioning
+      elements: [SoftwareSetup, INV-0201-CONSENT]
+      contracts: [dnf と rpm]
+  - id: REQ-0002-02-INSTALL
+    ears: "人が了承したとき、システムは了承されたソフトだけを入れ、了承が無ければ何も入れてはならない"
+    rationale: "人から聞いた（STORY-0001 の問い）：了承を得てからアプリが入れる"
+    touches:
+      context: provisioning
+      elements: [SoftwareSetup, INV-0201-CONSENT]
+      contracts: [dnf と rpm]
+  - id: REQ-0002-03-RPM
+    ears: "mergerfs を入れるとき、システムは公式の GitHub Releases から、2.41.0 以上で、Fedora のバージョンと CPU の種類の両方に合う RPM だけを選び、無ければ何も入れずに中止して伝えなければならない"
+    rationale: "人から聞いた（STORY-0001 の問い）：合う mergerfs の RPM が無ければ、入れずに止まって伝える"
+    touches:
+      context: provisioning
+      elements: [SoftwareSetup, INV-0202-MERGERFS]
+      contracts: [GitHub Releases, dnf と rpm]
+  - id: REQ-0002-04-UPGRADE
+    ears: "RPM でこのアプリを更新したとき、システムは設定・対応表・停止の理由・履歴・タイマーの有効と無効を、更新の前と同じに保たなければならない"
+    rationale: "人から聞いた（STORY-0001 の問い）：dnf install で入れ、更新も新しい RPM で行う。対応表と設定は消さずに残す"
+    touches:
+      context: provisioning
+      elements: [SoftwareSetup]
+      contracts: [dnf と rpm, systemd]
+acceptance:
+  - id: AC-0002-01-CHECK
+    requirement: REQ-0002-01-CHECK
+    given: "snapraid が無く、mergerfs 2.40.2 が入っている"
+    when: "ソフトを確認する"
+    then: "snapraid は足りない、mergerfs は 2.41.0 以上が必要と示される"
+  - id: AC-0002-02-CONSENT
+    requirement: REQ-0002-02-INSTALL
+    given: "足りないソフトが 2 つある"
+    when: "1 つだけを了承して導入を実行する"
+    then: "dnf に渡されるのは、了承した 1 つだけである"
+  - id: AC-0002-03-NOCONSENT
+    requirement: REQ-0002-02-INSTALL
+    given: "足りないソフトがある"
+    when: "了承せずに導入を要求する"
+    then: "dnf は実行されず、拒否される"
+  - id: AC-0002-04-INSTALLFAIL
+    requirement: REQ-0002-02-INSTALL
+    given: "dnf が失敗を返す"
+    when: "導入を実行する"
+    then: "構築は次の段階に進まず、dnf の出力の最後の 20 行が示される"
+  - id: AC-0002-05-RPMPICK
+    requirement: REQ-0002-03-RPM
+    given: "2.41.0 と 2.42.0 のリリースに、fc45 の aarch64 と x86_64、fc44 の aarch64 の RPM がある"
+    when: "Fedora 45 の aarch64 で RPM を選ぶ"
+    then: "2.42.0 の fc45 の aarch64 の RPM が選ばれる"
+  - id: AC-0002-06-RPMNONE
+    requirement: REQ-0002-03-RPM
+    given: "fc45 用の RPM がどのリリースにも無い"
+    when: "Fedora 45 で RPM を選ぶ"
+    then: "何も取得も導入もされず、合う RPM が無いことと、公式の手順でのビルドという別の方法が示される"
+  - id: AC-0002-07-RPMPRE
+    requirement: REQ-0002-03-RPM
+    given: "正式版でない（prerelease）リリースだけに、合う RPM がある"
+    when: "RPM を選ぶ"
+    then: "選ばれず、合う RPM が無いことが示される"
+  - id: AC-0002-08-UPGRADE
+    requirement: REQ-0002-04-UPGRADE
+    given: "削除の上限を 50 件に変え、復元中の停止があり、Webhook が設定され、タイマーが有効である"
+    when: "新しい RPM に更新する"
+    then: "上限の 50 件・対応表・停止・履歴・Webhook の設定・タイマーの有効が変わらず、sync は停止で終わる"
+  - id: AC-0002-09-FRESHTIMER
+    requirement: REQ-0002-04-UPGRADE
+    given: "動作の試験がまだである"
+    when: "RPM を入れるか更新する"
+    then: "sync と scrub のタイマーは無効のままである"

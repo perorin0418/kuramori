@@ -1,0 +1,155 @@
+format: sdh/feature@1
+id: FEAT-0009-HEALTH
+title: "HDD の故障の兆候の監視"
+purpose: "NAS を管理する人のため。故障しかけた HDD に気づかないまま使い続けると、2 台目の故障で復元できなくなる。兆候があれば sync を停止して伝え、同じ兆候で毎晩停止しないようにする。"
+stories: [STORY-0001]
+requirements:
+  - id: REQ-0009-01-SIGN
+    ears: "sync か scrub の直前の調査で、人がまだ確認していない故障の兆候が見つかったとき、システムは sync と scrub を停止し、HDD と兆候の内容を通知しなければならない"
+    rationale: "人から聞いた（STORY-0001 の問い）：止めて知らせる。人が画面で確認するまで sync しない"
+    touches:
+      context: protection
+      elements: [POL-0302-HEALTH-GATE, SyncHold, INV-0309-REASONS]
+      flows: [FLOW-0007-DISK-HEALTH]
+  - id: REQ-0009-02-ACKSIGN
+    ears: "人が画面で兆候を確認したとき、システムは示した兆候だけを確認済みにして停止を解除し、同じ兆候なら注意を出し続けて sync しなければならない"
+    rationale: "人から聞いた（STORY-0001 の問い）：同じ兆候なら、画面に注意を出し続けて sync する"
+    touches:
+      context: protection
+      elements: [AcknowledgedSign, INV-0310-RELEASE, INV-0317-SEEN-ONLY]
+      flows: [FLOW-0007-DISK-HEALTH]
+  - id: REQ-0009-03-WORSE
+    ears: "確認済みの兆候の値が大きくなるか、新しい記録か新しい種類の兆候が出たとき、システムはもう一度停止しなければならない"
+    rationale: "人から聞いた（STORY-0001 の問い）：値が悪化したときと、新しい兆候が出たときは、もう一度止める。新しく起きたら悪化とみなす"
+    touches:
+      context: protection
+      elements: [POL-0303-WORSE, POL-0302-HEALTH-GATE]
+      flows: [FLOW-0007-DISK-HEALTH]
+  - id: REQ-0009-04-NOSMART
+    ears: "smartctl は動いたが、SMART を読めない HDD があるとき、システムは登録したときから読めないものは注意を出し続けて sync し、読めていたものが読めなくなったら停止しなければならない"
+    rationale: "人から聞いた（STORY-0001 の問い）：構築のときから読めない HDD は注意を出し続けて sync する。読めなくなったら止めて知らせる"
+    touches:
+      context: protection
+      elements: [AcknowledgedSign, INV-0316-PER-DISK, POL-0302-HEALTH-GATE]
+      flows: [FLOW-0007-DISK-HEALTH]
+  - id: REQ-0009-05-PERDISK
+    ears: "HDD を交換したとき、システムは前の HDD で確認した兆候を、新しい HDD に使ってはならない"
+    rationale: "AI が決めた：新しい HDD の兆候を見逃さないため"
+    touches:
+      context: protection
+      elements: [AcknowledgedSign, INV-0316-PER-DISK]
+      flows: [FLOW-0007-DISK-HEALTH, FLOW-0008-REPLACED-DISK]
+  - id: REQ-0009-06-JUDGE
+    ears: "HDD の健康状態を調べたとき、システムは SMART の総合判定、代替処理済み・代替処理待ち・回復不能のセクター、USB の切断・電圧不足・I/O エラーの記録を、種類・値・日時・起動の ID・ログの位置の組で返し、SMART を読めたかどうかも返さなければならない"
+    rationale: "人から聞いた（STORY-0001 の問い）：故障の兆候と、USB の切断や電圧不足の記録で止める。見る値は AI が決めた。HDD の故障の前に増えることが多い値のため"
+    touches:
+      context: inventory
+      elements: [POL-0101-HEALTH]
+      flows: [FLOW-0007-DISK-HEALTH]
+      contracts: [ディスクを読み取り専用で調べるコマンド]
+acceptance:
+  - id: AC-0009-01-SMARTFAIL
+    requirement: REQ-0009-01-SIGN
+    given: "d2 の SMART の総合判定が不合格である"
+    when: "sync を実行する"
+    then: "停止で終わり、d2 と判定の内容が通知される"
+  - id: AC-0009-02-SECTORS
+    requirement: REQ-0009-01-SIGN
+    given: "d2 の代替処理済みセクターが 1 である"
+    when: "sync を実行する"
+    then: "停止で終わる"
+  - id: AC-0009-03-USBCUT
+    requirement: REQ-0009-01-SIGN
+    given: "登録した後のカーネルのログに、d2 の USB の切断が 1 件ある"
+    when: "sync を実行する"
+    then: "停止で終わる"
+  - id: AC-0009-04-POWER
+    requirement: REQ-0009-01-SIGN
+    given: "登録した後のカーネルのログに、電圧不足が 1 件ある"
+    when: "sync を実行する"
+    then: "停止で終わり、電圧不足と示される"
+  - id: AC-0009-05-BUILT
+    requirement: REQ-0009-01-SIGN
+    given: "動作の試験を始めたときに、d2 の代替処理済みセクターが 5 で、人が確認していない"
+    when: "最初の sync を実行する"
+    then: "停止で終わり、5 という値が示される"
+  - id: AC-0009-06-ACKSAME
+    requirement: REQ-0009-02-ACKSIGN
+    given: "d2 の代替処理済みセクター 5 を確認した"
+    when: "値が 5 のままで sync を実行する"
+    then: "sync が成功し、画面に d2 の注意が出続ける"
+  - id: AC-0009-07-ACKUNSEEN
+    requirement: REQ-0009-02-ACKSIGN
+    given: "兆候を画面に示した後、人が確認を押す前に、新しい USB の切断が起きた"
+    when: "人が確認を押し、sync を実行する"
+    then: "新しい切断で、もう一度停止する"
+  - id: AC-0009-08-ACKOTHER
+    requirement: REQ-0009-02-ACKSIGN
+    given: "故障の兆候と、復元中の、2 つの停止の理由がある"
+    when: "人が兆候を確認する"
+    then: "復元中の停止は残り、sync は停止で終わる"
+  - id: AC-0009-09-WORSEVALUE
+    requirement: REQ-0009-03-WORSE
+    given: "代替処理済みセクター 5 を確認済みで、値が 6 になった"
+    when: "sync を実行する"
+    then: "停止で終わる"
+  - id: AC-0009-10-WORSEEVENT
+    requirement: REQ-0009-03-WORSE
+    given: "USB の切断 1 件を確認済みで、同じ HDD でもう 1 件起きた"
+    when: "sync を実行する"
+    then: "停止で終わる"
+  - id: AC-0009-11-CLOCKBACK
+    requirement: REQ-0009-03-WORSE
+    given: "確認の後に再起動し、時刻が合う前の古い日時で、USB の切断が記録された"
+    when: "sync を実行する"
+    then: "確認より新しい記録として扱われ、停止で終わる"
+  - id: AC-0009-12-NEVERREAD
+    requirement: REQ-0009-04-NOSMART
+    given: "登録したときから d4 の SMART を読めない"
+    when: "sync を実行する"
+    then: "sync が成功し、画面に d4 の注意が出る"
+  - id: AC-0009-13-LOSTREAD
+    requirement: REQ-0009-04-NOSMART
+    given: "登録したときは読めていた d4 の SMART を、読めなくなった"
+    when: "sync を実行する"
+    then: "停止で終わる"
+  - id: AC-0009-14-NEVERREADCUT
+    requirement: REQ-0009-04-NOSMART
+    given: "登録したときから SMART を読めない d4 で、USB の切断が起きた"
+    when: "sync を実行する"
+    then: "停止で終わる"
+  - id: AC-0009-15-PERDISK
+    requirement: REQ-0009-05-PERDISK
+    given: "前の d2 で代替処理済みセクター 50 を確認済みで、交換した新しい d2 の値が 10 である"
+    when: "復元が終わり、sync を実行する"
+    then: "停止で終わり、10 という値が示される"
+  - id: AC-0009-16-MOVEPORT
+    requirement: REQ-0009-05-PERDISK
+    given: "d2 の代替処理済みセクター 5 を確認済みである"
+    when: "d2 を別の USB 端子に接続し、値が 5 のままで sync を実行する"
+    then: "前に確認した HDD として扱われ、値の兆候では停止しない"
+  - id: AC-0009-17-OTHERSIGNS
+    requirement: REQ-0009-01-SIGN
+    given: "d2 に、代替処理待ちのセクター 1、回復不能のセクター 1、I/O エラーの記録 1 件のどれか 1 つがある"
+    when: "sync と scrub を実行する"
+    then: "どちらも停止で終わり、d2 と兆候の種類が示される"
+  - id: AC-0009-18-RECHECK
+    requirement: REQ-0009-01-SIGN
+    given: "1 時間前の調査では正常で、いまは d2 の代替処理済みセクターが 1 である"
+    when: "sync を実行する"
+    then: "調べ直した結果で、停止で終わる"
+  - id: AC-0009-19-JUDGE
+    requirement: REQ-0009-06-JUDGE
+    given: "代替処理済みセクターが 5、代替処理待ちのセクターが 2 の HDD の smartctl の出力がある"
+    when: "健康状態を調べる"
+    then: "2 つの兆候が、それぞれの種類と値で返る"
+  - id: AC-0009-20-SATUSB
+    requirement: REQ-0009-06-JUDGE
+    given: "smartctl が、-d sat を付けたときだけ SMART を読める USB ケースがある"
+    when: "健康状態を調べる"
+    then: "SMART を読めたと判定される"
+  - id: AC-0009-21-NOSMARTCUT
+    requirement: REQ-0009-06-JUDGE
+    given: "SMART を読めず、USB の切断の記録が 1 件ある HDD がある"
+    when: "健康状態を調べる"
+    then: "USB の切断の兆候と、SMART を読めないことの両方が返る"

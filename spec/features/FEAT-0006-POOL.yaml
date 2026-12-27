@@ -1,0 +1,119 @@
+format: sdh/feature@1
+id: FEAT-0006-POOL
+title: "故障したときの読み取り専用への切り替え"
+purpose: "NAS を管理する人のため。HDD が 1 台故障した後に書き込みや削除を続けると、復元できないファイルが増える。故障を見つけたら読み取り専用に切り替え、残ったファイルは読めるようにする。"
+stories: [STORY-0001]
+requirements:
+  - id: REQ-0006-01-RESTRICT
+    ears: "データ用かパリティ用の HDD が欠けているのを見つけたとき、システムは /srv/pool を読み取り専用に切り替え、どの HDD が欠けているかを画面・ログ・Discord に通知しなければならない。既に読み取り専用のときに理由が増えた場合も、プールの切り替えとして 1 件記録する"
+    rationale: "人から聞いた（STORY-0001 の問い）：故障を見つけたら自動で切り替える。すぐに通知することは AI が決めた。急に書き込めなくなった理由が分かるようにするため"
+    touches:
+      context: provisioning
+      elements: [StoragePool, POL-0201-WATCH, INV-0215-READ-ONLY-ON-FAILURE, INV-0221-RECORD]
+      flows: [FLOW-0005-LAYOUT]
+      contracts: [mergerfs, ディスクを初期化してマウントするコマンドと設定, findmnt]
+  - id: REQ-0006-02-INTERVAL
+    ears: "プールを作り終えていて、動作の試験が HDD をアンマウントしていないとき、システムは画面を提供するサービスが起動したときと 5 分ごとに、5 台が正しい UUID でマウントされていて読めることを点検しなければならない"
+    rationale: "AI が決めた：夜の sync まで待つと、復元できないファイルが増えるため"
+    touches:
+      context: provisioning
+      elements: [POL-0201-WATCH]
+      flows: [FLOW-0005-LAYOUT]
+      contracts: [systemd, findmnt]
+  - id: REQ-0006-03-PERSIST
+    ears: "プールが読み取り専用のとき、システムは再起動しても読み取り専用のままにしなければならない"
+    rationale: "人から聞いた（STORY-0001 の問い）：復元が終わったら戻す"
+    touches:
+      context: provisioning
+      elements: [StoragePool, INV-0218-SAVE-FIRST]
+      flows: [FLOW-0005-LAYOUT]
+      contracts: [systemd, mergerfs]
+  - id: REQ-0006-04-RETURN
+    ears: "欠けていた HDD が同じ UUID で戻り、人が画面で確認したとき、システムはほかに理由が無ければ /srv/pool を書き込みできる状態に戻さなければならない"
+    rationale: "AI が決めた：接触不良ならまた外れることがあるので、人が確認する"
+    touches:
+      context: provisioning
+      elements: [StoragePool, INV-0216-RETURN]
+      flows: [FLOW-0005-LAYOUT]
+      contracts: [mergerfs]
+acceptance:
+  - id: AC-0006-01-RESTRICT
+    requirement: REQ-0006-01-RESTRICT
+    given: "プールが書き込みできる状態で、d2 が外れた"
+    when: "点検を 1 回実行する"
+    then: "/srv/pool への書き込みが失敗し、d1・d3・d4 のファイルは読め、d2 が欠けたという通知が画面とログと Discord に 1 件ずつ出る"
+  - id: AC-0006-02-PARITYGONE
+    requirement: REQ-0006-01-RESTRICT
+    given: "parity1 が外れた"
+    when: "点検を 1 回実行する"
+    then: "/srv/pool は読み取り専用になる"
+  - id: AC-0006-03-STALE
+    requirement: REQ-0006-01-RESTRICT
+    given: "d2 はマウントの一覧に残っているが、読むと I/O エラーになる"
+    when: "点検を 1 回実行する"
+    then: "d2 は欠けていると判定され、読み取り専用になる"
+  - id: AC-0006-04-OPENFILE
+    requirement: REQ-0006-01-RESTRICT
+    given: "/srv/pool のファイルを、書き込みのために開いたままにしている"
+    when: "d2 が外れ、点検を 1 回実行する"
+    then: "それより後の書き込みは失敗し、/srv/pool は読み取り専用になる"
+  - id: AC-0006-05-NOTIFYONCE
+    requirement: REQ-0006-01-RESTRICT
+    given: "d2 が欠けたままである"
+    when: "点検を 3 回実行する"
+    then: "d2 の欠けの通知は 1 件だけである"
+  - id: AC-0006-06-INTERVAL
+    requirement: REQ-0006-02-INTERVAL
+    given: "プールを作り終えていて、サービスを起動した"
+    when: "時計を 15 分進める"
+    then: "点検は、起動したときと 5 分・10 分・15 分の 4 回行われる"
+  - id: AC-0006-07-PERSIST
+    requirement: REQ-0006-03-PERSIST
+    given: "d2 が欠けて読み取り専用になり、その後 d2 が同じ UUID で戻った"
+    when: "Pi を再起動する"
+    then: "/srv/pool は読み取り専用でマウントされる"
+  - id: AC-0006-08-CUT
+    requirement: REQ-0006-03-PERSIST
+    given: "理由を保存し、切り替えが済む前に電源が切れた"
+    when: "Pi を起動する"
+    then: "/srv/pool は読み取り専用でマウントされる"
+  - id: AC-0006-09-RETURN
+    requirement: REQ-0006-04-RETURN
+    given: "d2 が同じ UUID で戻った"
+    when: "人が画面で確認する"
+    then: "/srv/pool に書き込める"
+  - id: AC-0006-10-AUTO
+    requirement: REQ-0006-04-RETURN
+    given: "d2 が同じ UUID で戻った"
+    when: "人が確認せずに、点検を 1 回実行する"
+    then: "読み取り専用のままで、確認すれば戻せることが示される"
+  - id: AC-0006-11-OTHER
+    requirement: REQ-0006-04-RETURN
+    given: "d2 と d3 が欠け、d2 だけが戻った"
+    when: "人が d2 を確認する"
+    then: "d2 の理由だけが無くなり、読み取り専用のままである"
+  - id: AC-0006-12-SECOND
+    requirement: REQ-0006-01-RESTRICT
+    given: "d2 が欠けて、プールは既に読み取り専用である"
+    when: "d3 も外れ、点検を 1 回実行する"
+    then: "d3 が欠けたという通知が、新しく 1 件出る"
+  - id: AC-0006-13-NOTBUILT
+    requirement: REQ-0006-02-INTERVAL
+    given: "構築がまだで、HDD が 1 台だけ登録されている"
+    when: "時計を 15 分進める"
+    then: "欠けの通知は 0 件である"
+  - id: AC-0006-14-INTRIAL
+    requirement: REQ-0006-02-INTERVAL
+    given: "動作の試験が d1 をアンマウントしている"
+    when: "時計を 5 分進める"
+    then: "試験の sync が見送りで終わっても、読み取り専用にならず、d1 の欠けの通知は出ない。試験の sync の見送りは、履歴と画面とログに残る。試験が d1 をマウントし直すと、点検が再開する"
+  - id: AC-0006-15-BADSTATE
+    requirement: REQ-0006-03-PERSIST
+    given: "読み取り専用の理由を保存したファイルが壊れている"
+    when: "サービスを起動する"
+    then: "/srv/pool は書き込みできる状態にならず、読めなかったファイルが示され、端末で直す手順が示される"
+  - id: AC-0006-16-FIXEDSTATE
+    requirement: REQ-0006-03-PERSIST
+    given: "読み取り専用の理由のファイルが壊れていて、示された端末の手順を最後まで行った。5 台は正常で、終わっていない復元も交換も無い"
+    when: "サービスを起動する"
+    then: "/srv/pool に書き込める"

@@ -1,0 +1,252 @@
+format: sdh/feature@1
+id: FEAT-0011-REPLACE
+title: "故障した HDD の交換と復元"
+purpose: "NAS を管理する人のため。HDD が 1 台故障したときに、順番や対象を間違えて残りのデータまで失うのが怖い。新しい HDD への交換と復元を、順番どおりに案内して行う。"
+stories: [STORY-0001]
+requirements:
+  - id: REQ-0011-01-TARGET
+    ears: "人が交換を始めようとしたとき、システムは欠けている HDD か故障の兆候がある HDD だけを受け付け、交換の対象とほかに欠けている HDD を合わせて 2 台以上なら始めてはならない"
+    rationale: "人から聞いた（STORY-0001 の問い）：交換できるのは、欠けている HDD か、故障の兆候がある HDD だけ"
+    touches:
+      context: recovery
+      elements: [DiskReplacement, INV-0407-ONE-FAILURE]
+      flows: [FLOW-0007-DISK-HEALTH, FLOW-0008-REPLACED-DISK]
+      contracts: [findmnt]
+  - id: REQ-0011-02-CAPACITY
+    ears: "交換用の HDD を選ぶとき、システムは容量をバイトで比較し、データ用は、直近に成功した sync の時点のその HDD のファイルの合計に、2% と 1 GB を足した容量以上か、対応表にある元の HDD の容量以上で、かつパリティ用以下、パリティ用はデータ用の最大以上のものだけを受け付けなければならない"
+    rationale: "STORY-0001 に残した手順書の要点から：交換用のデータ用 HDD は、復元するデータが収まり、パリティ用以下の容量のもの。2% と 1 GB は AI が決めた。XFS の管理領域の分で、復元の途中に空きが無くなるのを防ぐため"
+    touches:
+      context: recovery
+      elements: [DiskReplacement, INV-0408-CAPACITY]
+      flows: [FLOW-0010-REPLACEMENT-CAPACITY]
+  - id: REQ-0011-03-RESTORE
+    ears: "交換用の HDD の初期化が済んだとき、システムは確認コードを得て、交換した HDD だけにデータを復元し、検証がすべて一致したか、残ったファイルを人が確認コードで受け入れたときに、復元のための停止を解除し、ほかに理由が無ければプールを書き込みできる状態に戻さなければならない"
+    rationale: "ストーリー STORY-0001 から：1 台壊れても復元できるようにしたい"
+    touches:
+      context: recovery
+      elements: [DiskReplacement, RecoveryRun, INV-0409-ORDER, INV-0404-VERIFY, INV-0405-UNRECOVERABLE, INV-0216-RETURN]
+      flows: [FLOW-0003-CONFIRMED-RECOVERY, FLOW-0004-CONFIRMED-SYNC, FLOW-0006-RECOVERY-HOLD, FLOW-0008-REPLACED-DISK, FLOW-0010-REPLACEMENT-CAPACITY]
+      contracts: [SnapRAID]
+  - id: REQ-0011-04-INTERRUPT
+    ears: "交換の途中で電源が切れたとき、システムは停止と読み取り専用を続け、済んだ段階の次から再開しなければならない"
+    rationale: "ストーリー STORY-0001 から：順番を違えると、復元をやり直せなくなる"
+    touches:
+      context: recovery
+      elements: [DiskReplacement, INV-0409-ORDER, INV-0416-FINISH-REQUESTS]
+      flows: [FLOW-0006-RECOVERY-HOLD, FLOW-0008-REPLACED-DISK]
+      contracts: [systemd]
+  - id: REQ-0011-05-CANCELIN
+    ears: "交換の中の復元を取り消したとき、システムは停止と読み取り専用を続けなければならない"
+    rationale: "AI が決めた：空の HDD のまま sync が動くと、もとのデータを復元できなくなるため"
+    touches:
+      context: recovery
+      elements: [DiskReplacement, INV-0412-CANCEL]
+      flows: [FLOW-0006-RECOVERY-HOLD]
+  - id: REQ-0011-06-WITHDRAW
+    ears: "人が交換を取りやめるとき、システムは交換用の HDD が未登録なら、交換のために始めた停止とプールの交換中の理由だけを取り除き、初期化の実行中か登録済みなら拒否しなければならない。交換用の HDD の初期化が確認コードを待っていれば、その依頼も取り消す"
+    rationale: "AI が決めた：接触不良を故障と間違えたときに、もとの HDD のまま使い続けられるようにする"
+    touches:
+      context: recovery
+      elements: [DiskReplacement, INV-0410-WITHDRAW]
+      flows: [FLOW-0006-RECOVERY-HOLD]
+  - id: REQ-0011-07-AGAIN
+    ears: "交換用の HDD も故障したとき、システムは停止を続けたまま、さらに別の HDD に替えられるようにしなければならない"
+    rationale: "AI が決めた：先へ進めなくなるのを防ぐため"
+    touches:
+      context: recovery
+      elements: [DiskReplacement, INV-0414-REPLACE-AGAIN, INV-0415-OLD-DISK]
+      flows: [FLOW-0006-RECOVERY-HOLD, FLOW-0008-REPLACED-DISK]
+  - id: REQ-0011-08-GIVEUP
+    ears: "交換用の HDD の登録が済み、別の HDD が欠けたとき、システムは人が復元をあきらめて受け入れ、欠けている HDD の交換に進めるようにしなければならない"
+    rationale: "AI が決めた：2 台目の故障で、画面から何もできなくなるのを防ぐ"
+    touches:
+      context: recovery
+      elements: [DiskReplacement, INV-0407-ONE-FAILURE, INV-0405-UNRECOVERABLE, INV-0223-KEEP-FILE]
+      flows: [FLOW-0004-CONFIRMED-SYNC, FLOW-0006-RECOVERY-HOLD]
+      contracts: [SnapRAID]
+  - id: REQ-0011-09-NOSYNC
+    ears: "sync が 1 回も成功していないときに HDD が故障したとき、システムは復元できるファイルが無いことを示し、対象が 0 件の復元として確認コードを得て、交換を完了しなければならない"
+    rationale: "AI が決めた：最初の sync より前の故障でも、画面から先へ進めるようにする"
+    touches:
+      context: recovery
+      elements: [DiskReplacement, INV-0406-CANNOT-GUARANTEE, RecoveryRun, INV-0409-ORDER]
+      flows: [FLOW-0003-CONFIRMED-RECOVERY, FLOW-0006-RECOVERY-HOLD, FLOW-0008-REPLACED-DISK]
+      contracts: [SnapRAID]
+  - id: REQ-0011-10-CLASHSWAP
+    ears: "シリアルが重複するか読めない HDD に交換するとき、システムは 1 台だけを接続した初期化と、全部を接続し直した後の確認を順に示さなければならない"
+    rationale: "人から聞いた（STORY-0001 の問い）：1 台だけを接続した状態でなければ初期化しない"
+    touches:
+      context: recovery
+      elements: [DiskReplacement, INV-0407-ONE-FAILURE]
+      flows: [FLOW-0001-DISK-IDENTITY, FLOW-0008-REPLACED-DISK]
+acceptance:
+  - id: AC-0011-01-TGTMISSING
+    requirement: REQ-0011-01-TARGET
+    given: "d2 が欠けている"
+    when: "d2 の交換を始める"
+    then: "受け付けられ、sync は停止になり、プールは読み取り専用になる"
+  - id: AC-0011-02-TGTSIGN
+    requirement: REQ-0011-01-TARGET
+    given: "d2 はマウントされていて、故障の兆候がある"
+    when: "d2 の交換を始める"
+    then: "受け付けられ、最後の sync より後のファイルは、外した d2 からコピーできることが示される"
+  - id: AC-0011-03-TGTOK
+    requirement: REQ-0011-01-TARGET
+    given: "d2 は正常である"
+    when: "d2 の交換を始める"
+    then: "拒否される"
+  - id: AC-0011-04-TGTTWO
+    requirement: REQ-0011-01-TARGET
+    given: "d2 と d3 が欠けている"
+    when: "d2 の交換を始める"
+    then: "始まらず、復元できないことがあることと、残った HDD のファイルを読み取り専用でコピーする手順が示される"
+  - id: AC-0011-05-CAPBIG
+    requirement: REQ-0011-02-CAPACITY
+    given: "パリティ用より 1 バイト大きい HDD がある"
+    when: "d2 の交換用に選ぶ"
+    then: "拒否され、どの HDD にも書き込まれない"
+  - id: AC-0011-06-CAPSMALL
+    requirement: REQ-0011-02-CAPACITY
+    given: "d2 が欠けていて、直近に成功した sync の時点の d2 のファイルの合計が 400,000,000,000 バイト、元の d2 の容量が 1,000,000,000,000 バイトである"
+    when: "容量が 408,999,999,999 バイトの HDD と、409,000,000,000 バイトの HDD を選ぶ"
+    then: "前者は拒否されて必要な容量が示され、後者は受け付けられる"
+  - id: AC-0011-07-CAPPARITY
+    requirement: REQ-0011-02-CAPACITY
+    given: "データ用の最大と同じ容量の HDD がある"
+    when: "parity1 の交換用に選ぶ"
+    then: "受け付けられる"
+  - id: AC-0011-08-CAPNONE
+    requirement: REQ-0011-02-CAPACITY
+    given: "条件を満たす HDD が 1 台も無い"
+    when: "交換の画面を開く"
+    then: "停止と読み取り専用を続けたまま、必要な容量が示され、別の HDD を接続して調べ直せる"
+  - id: AC-0011-09-REPLACE
+    requirement: REQ-0011-03-RESTORE
+    given: "sync の後に d2 が故障し、空の HDD に交換して初期化した。ほかに停止の理由は無い"
+    when: "確認コードを入力して復元する"
+    then: "sync した時点の d2 のすべてのファイルのハッシュ値が一致し、sync が実行でき、/srv/pool に書き込める"
+  - id: AC-0011-10-OTHERSAFE
+    requirement: REQ-0011-03-RESTORE
+    given: "d2 を交換して復元する"
+    when: "復元の前後で d1・d3・d4 のファイルを比較する"
+    then: "ハッシュ値はすべて一致する"
+  - id: AC-0011-11-PARITY
+    requirement: REQ-0011-03-RESTORE
+    given: "parity1 が故障し、空の HDD に交換して初期化した"
+    when: "確認コードを入力して再作成する"
+    then: "SnapRAID の検証がすべて一致し、その後に d1 が故障しても復元できる"
+  - id: AC-0011-12-PARITYDIRTY
+    requirement: REQ-0011-03-RESTORE
+    given: "最後の sync の後に 1 個のファイルを変え、parity1 が故障し、snapraid が、そのファイルの部分のパリティを計算できないと報告する"
+    when: "parity1 を交換して再作成する"
+    then: "変えたファイルは失われていないことと、受け入れて sync すると守れるようになることが示される"
+  - id: AC-0011-13-WAITRUN
+    requirement: REQ-0011-03-RESTORE
+    given: "sync が動いているときに、兆候のある d2 の交換を始めた"
+    when: "交換の画面を見る"
+    then: "sync が終わるまで、HDD の取り外しは案内されない"
+  - id: AC-0011-14-CUTINIT
+    requirement: REQ-0011-04-INTERRUPT
+    given: "交換用の HDD の登録が済み、復元を始める前に電源が切れた"
+    when: "起動する"
+    then: "次にすることは復元で、sync は停止で終わり、プールは読み取り専用である"
+  - id: AC-0011-15-CUTEND
+    requirement: REQ-0011-04-INTERRUPT
+    given: "復元の検証が一致し、停止を解除する前に電源が切れた"
+    when: "起動する"
+    then: "停止が解除され、プールに書き込めて、交換は完了と示される"
+  - id: AC-0011-16-CANCELIN
+    requirement: REQ-0011-05-CANCELIN
+    given: "交換用の HDD の登録が済み、復元の確認コードを待っている"
+    when: "その依頼を取り消し、sync を実行する"
+    then: "sync は停止で終わり、復元をもう一度依頼できる"
+  - id: AC-0011-17-EXPIREIN
+    requirement: REQ-0011-05-CANCELIN
+    given: "交換用の HDD の登録が済み、復元の確認コードの期限が切れた"
+    when: "sync を実行する"
+    then: "停止で終わる"
+  - id: AC-0011-18-WITHDRAW
+    requirement: REQ-0011-06-WITHDRAW
+    given: "兆候のある d2 の交換を始め、まだ初期化していない"
+    when: "交換を取りやめる"
+    then: "復元中の停止は無くなり、故障の兆候の停止は残り、プールに書き込める"
+  - id: AC-0011-19-WITHDRAWGONE
+    requirement: REQ-0011-06-WITHDRAW
+    given: "欠けた d2 の交換を始め、まだ初期化していない"
+    when: "交換を取りやめる"
+    then: "d2 が欠けているので、プールは読み取り専用のままである"
+  - id: AC-0011-20-WITHDRAWNG
+    requirement: REQ-0011-06-WITHDRAW
+    given: "交換用の HDD の登録が済んでいる"
+    when: "取りやめを要求する"
+    then: "拒否される"
+  - id: AC-0011-21-AGAIN
+    requirement: REQ-0011-07-AGAIN
+    given: "復元の途中で、交換用の HDD が故障した"
+    when: "別の HDD を選んで初期化し、復元する"
+    then: "sync した時点の d2 のファイルのハッシュ値がすべて一致し、途中で sync は 1 回も動かない"
+  - id: AC-0011-22-AGAINHOLD
+    requirement: REQ-0011-07-AGAIN
+    given: "復元できないファイルが残った状態で、交換用の HDD をさらに替えることを選んだ"
+    when: "前の復元の受け入れを要求する"
+    then: "拒否され、停止は残る"
+  - id: AC-0011-23-OLDDISK
+    requirement: REQ-0011-07-AGAIN
+    given: "交換で外した古い d2 を、もう一度接続した"
+    when: "交換用の HDD に選ぶ"
+    then: "拒否され、この交換で外した HDD と示される"
+  - id: AC-0011-24-GIVEUP
+    requirement: REQ-0011-08-GIVEUP
+    given: "d2 の交換用の HDD を登録した後に、d3 が欠けて戻らない"
+    when: "d2 の復元をあきらめ、確認コードで受け入れる"
+    then: "d2 と d3 のどちらのファイルも復元できなくなることが受け入れの前に示され、d2 の交換は完了になり、プールは読み取り専用のままで、d3 の交換を始められる"
+  - id: AC-0011-25-GIVEUPSYNC
+    requirement: REQ-0011-08-GIVEUP
+    given: "d2 のすべてのファイルを復元できないものとして受け入れ、5 台がそろっている"
+    when: "1 回だけ通す確認をして sync を実行する"
+    then: "停止が解除される前に、d2 の管理用のファイルが決まった名前・内容・更新日時で再作成されていて、sync は強制のオプション無しで成功する"
+  - id: AC-0011-26-NOSYNC
+    requirement: REQ-0011-09-NOSYNC
+    given: "構築が済み、sync が 1 回も成功していないときに、d2 が故障した"
+    when: "d2 を交換し、確認コードを入力する"
+    then: "復元できるファイルが無いと示され、交換は完了し、動作の試験を始められる"
+  - id: AC-0011-27-CLASHSWAP
+    requirement: REQ-0011-10-CLASHSWAP
+    given: "d2 の交換を始め、シリアルを読めない HDD を 1 台だけ接続した"
+    when: "初期化し、5 台を接続し直して復元する"
+    then: "外したことによる欠けの理由と USB の切断は、1 つの画面でまとめて確認でき、復元が終わるとプールに書き込める"
+  - id: AC-0011-28-SIGNSTAYS
+    requirement: REQ-0011-03-RESTORE
+    given: "未確認の兆候がある d2 を交換し、復元の検証がすべて一致した"
+    when: "兆候を確認する前と、確認した後に sync を実行する"
+    then: "確認する前は故障の兆候で停止し、外した d2 の兆候と示される。確認した後は sync が始まる"
+  - id: AC-0011-29-PARTACCEPT
+    requirement: REQ-0011-03-RESTORE
+    given: "d2 を交換して復元し、3 個のうち 1 個を復元できない"
+    when: "確認コードで受け入れる"
+    then: "受け入れるまでは停止と読み取り専用が続き、受け入れると交換が完了して、/srv/pool に書き込める"
+  - id: AC-0011-30-UNREG
+    requirement: REQ-0011-03-RESTORE
+    given: "交換用の HDD が、対応表に未登録か、マウントされた UUID が対応表と違う"
+    when: "復元を要求する"
+    then: "始まらず、どの HDD にも書き込まれない"
+  - id: AC-0011-31-OLDLATER
+    requirement: REQ-0011-07-AGAIN
+    given: "以前の交換で外した d2 を接続していて、いま d3 を交換している"
+    when: "「退避済みか不要」を選んで、交換用の HDD に選ぶ"
+    then: "受け付けられる"
+  - id: AC-0011-32-NOSYNCPARITY
+    requirement: REQ-0011-09-NOSYNC
+    given: "構築が済み、sync が 1 回も成功していないときに、parity1 が故障した"
+    when: "parity1 を交換し、確認コードを入力する"
+    then: "計算し直すパリティが無いと示され、交換は完了し、動作の試験を始められる"
+  - id: AC-0011-33-WITHDRAWRUN
+    requirement: REQ-0011-06-WITHDRAW
+    given: "交換用の HDD の初期化が動いている"
+    when: "取りやめを要求する"
+    then: "拒否され、停止と読み取り専用が続く"
+  - id: AC-0011-34-CAPSAME
+    requirement: REQ-0011-02-CAPACITY
+    given: "parity1 と d2 がどちらも 4,000,000,000,000 バイトで、直近に成功した sync の時点の d2 のファイルの合計が 3,950,000,000,000 バイトである"
+    when: "4,000,000,000,000 バイトの HDD と、それより 1 バイト小さい HDD を、d2 の交換用に選ぶ"
+    then: "前者は受け付けられ、後者は拒否される"
