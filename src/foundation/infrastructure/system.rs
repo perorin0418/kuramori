@@ -1,0 +1,65 @@
+//! 実際の OS で動かすときの、コマンドの実行と時計。
+
+use crate::foundation::domain::port::{Clock, Cmd, Exec, Output};
+use crate::foundation::domain::timestamp::Timestamp;
+use std::io::{Read, Write};
+use std::process::{Command, Stdio};
+use std::time::{Duration, Instant};
+
+pub struct SystemExec;
+
+impl Exec for SystemExec {
+    fn run(&self, cmd: &Cmd) -> Result<Output, String> {
+        let mut child = Command::new(&cmd.program)
+            .args(&cmd.args)
+            .env("LC_ALL", "C.UTF-8")
+            .stdin(if cmd.stdin.is_some() { Stdio::piped() } else { Stdio::null() })
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .map_err(|e| format!("{} を起動できません: {e}", cmd.program))?;
+        if let (Some(text), Some(mut pipe)) = (&cmd.stdin, child.stdin.take()) {
+            let _ = pipe.write_all(text.as_bytes());
+        }
+        let mut out = child.stdout.take().expect("標準出力をつないでいる");
+        let mut err = child.stderr.take().expect("標準エラーをつないでいる");
+        let read_out = std::thread::spawn(move || {
+            let mut b = Vec::new();
+            let _ = out.read_to_end(&mut b);
+            b
+        });
+        let read_err = std::thread::spawn(move || {
+            let mut b = Vec::new();
+            let _ = err.read_to_end(&mut b);
+            b
+        });
+        let started = Instant::now();
+        let status = loop {
+            match child.try_wait().map_err(|e| e.to_string())? {
+                Some(status) => break status,
+                None if cmd.timeout_seconds > 0 && started.elapsed() > Duration::from_secs(cmd.timeout_seconds) => {
+                    // 応答しない HDD を読むコマンドは、kill しても終わらないことがある。待たずに戻る。
+                    let _ = child.kill();
+                    return Err(format!("{} が {} 秒で終わりません", cmd.program, cmd.timeout_seconds));
+                }
+                None => std::thread::sleep(Duration::from_millis(20)),
+            }
+        };
+        Ok(Output {
+            code: status.code().unwrap_or(-1),
+            stdout: String::from_utf8_lossy(&read_out.join().unwrap_or_default()).into_owned(),
+            stderr: String::from_utf8_lossy(&read_err.join().unwrap_or_default()).into_owned(),
+        })
+    }
+}
+
+pub struct SystemClock;
+
+impl Clock for SystemClock {
+    fn now(&self) -> Timestamp {
+        Timestamp::new(chrono::Local::now().fixed_offset())
+    }
+    fn sleep(&self, seconds: u64) {
+        std::thread::sleep(Duration::from_secs(seconds));
+    }
+}

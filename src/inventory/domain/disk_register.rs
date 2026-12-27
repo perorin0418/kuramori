@@ -1,0 +1,90 @@
+//! HDD の対応表。割り当て名・識別情報・UUID の正しい値は、ここだけに置く。
+
+use super::disk_identity::{DiskIdentity, DiskSlot};
+use crate::foundation::domain::problem::{Outcome, Problem};
+use crate::foundation::domain::timestamp::Timestamp;
+use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RegisteredDisk {
+    pub identity: DiskIdentity,
+    pub uuid: String,
+    pub registered_at: Timestamp,
+    /// 登録したときの、カーネルのログの位置。これより後の記録だけを、この HDD の兆候として数える。
+    pub log_position: String,
+    pub smart_readable: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RemovedDisk {
+    pub slot: DiskSlot,
+    pub disk: RegisteredDisk,
+    /// この HDD を外した交換の ID。構築の途中で替えたときは空。
+    pub replacement_id: String,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DiskRegister {
+    pub disks: BTreeMap<DiskSlot, RegisteredDisk>,
+    #[serde(default)]
+    pub removed: Vec<RemovedDisk>,
+}
+
+impl DiskRegister {
+    /// 空いている割り当て名に登録する。同じ HDD を 2 つの割り当て名には登録しない（INV-0106）。
+    pub fn register(&mut self, slot: DiskSlot, disk: RegisteredDisk) -> Outcome<()> {
+        if self.disks.contains_key(&slot) {
+            return Err(Problem::new(format!("{slot} には、既に HDD が登録されています。"), "ほかの割り当て名を選んでください。"));
+        }
+        self.reject_duplicate(slot, &disk)?;
+        self.disks.insert(slot, disk);
+        Ok(())
+    }
+
+    /// 交換した HDD に置き換える。割り当て名は変えない（INV-0107）。
+    pub fn replace(&mut self, slot: DiskSlot, disk: RegisteredDisk, replacement_id: &str) -> Outcome<()> {
+        self.reject_duplicate(slot, &disk)?;
+        if let Some(old) = self.disks.insert(slot, disk) {
+            self.removed.push(RemovedDisk { slot, disk: old, replacement_id: replacement_id.to_string() });
+        }
+        Ok(())
+    }
+
+    /// 構築が済む前に故障した HDD の登録を取り消す。
+    pub fn unregister(&mut self, slot: DiskSlot) {
+        if let Some(old) = self.disks.remove(&slot) {
+            self.removed.push(RemovedDisk { slot, disk: old, replacement_id: String::new() });
+        }
+    }
+
+    fn reject_duplicate(&self, slot: DiskSlot, disk: &RegisteredDisk) -> Outcome<()> {
+        match self.disks.iter().find(|(s, d)| **s != slot && (d.uuid == disk.uuid || d.identity == disk.identity)) {
+            Some((other, _)) => Err(Problem::new(
+                format!("この HDD は、既に {other} に登録されています。"),
+                "1 台の HDD は、1 つの割り当て名にだけ使えます。",
+            )),
+            None => Ok(()),
+        }
+    }
+
+    pub fn slot_of_uuid(&self, uuid: &str) -> Option<DiskSlot> {
+        self.disks.iter().find(|(_, d)| d.uuid == uuid).map(|(s, _)| *s)
+    }
+
+    pub fn slot_of_identity(&self, identity: &DiskIdentity) -> Option<DiskSlot> {
+        self.disks.iter().find(|(_, d)| d.identity == *identity).map(|(s, _)| *s)
+    }
+
+    pub fn removed_with_uuid(&self, uuid: &str) -> Option<&RemovedDisk> {
+        self.removed.iter().rev().find(|r| r.disk.uuid == uuid)
+    }
+
+    pub fn shares_uuid(&self, other: &DiskRegister) -> bool {
+        other.disks.values().any(|d| self.slot_of_uuid(&d.uuid).is_some())
+    }
+
+    pub fn is_complete(&self) -> bool {
+        DiskSlot::ALL.iter().all(|s| self.disks.contains_key(s))
+    }
+}

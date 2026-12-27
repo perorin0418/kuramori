@@ -1,0 +1,344 @@
+//! プールの点検と、読み取り専用への切り替え。
+
+use super::service::{OWNER, disks_root};
+use crate::foundation::domain::problem::{Outcome, Problem};
+use crate::foundation::infrastructure::env::{Env, text};
+use crate::foundation::infrastructure::store::{self, Lock};
+use crate::foundation::infrastructure::mounts;
+use crate::inventory::application::inventory::Inventory;
+use crate::journal::application::journal::{Ending, Journal};
+use crate::journal::domain::operation_record::{OperationKind, OperationOutcome};
+use crate::provisioning::domain::shared::DiskSlot;
+use crate::provisioning::domain::storage_build::StorageBuild;
+use crate::provisioning::domain::storage_layout::{DiskState, StorageLayout};
+use crate::provisioning::domain::storage_pool::{PoolReason, PoolState, StoragePool};
+use crate::provisioning::infrastructure::{disks, fstab};
+use serde::{Deserialize, Serialize};
+use std::path::PathBuf;
+
+#[derive(Clone)]
+pub struct Pool {
+    env: Env,
+    journal: Journal,
+    inventory: Inventory,
+}
+
+/// アプリがまとめた HDD。mergerfs の表示からは分からないので、起動の間だけ残す。
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+struct Mounted {
+    branches: Vec<String>,
+}
+
+impl Pool {
+    pub fn new(env: Env) -> Self {
+        Self { journal: Journal::new(env.clone()), inventory: Inventory::new(env.clone()), env }
+    }
+
+    fn path(&self) -> PathBuf {
+        self.env.paths.var("pool.json")
+    }
+
+    fn lock(&self) -> Outcome<Lock> {
+        Lock::wait(&self.env.paths.run("pool.lock"))
+    }
+
+    pub fn reasons(&self) -> Outcome<StoragePool> {
+        Ok(store::load(&self.path())?.unwrap_or_default())
+    }
+
+    pub fn layout(&self) -> Outcome<StorageLayout> {
+        let register = self.inventory.register()?.unwrap_or_default();
+        Ok(StorageLayout::from_register(&register, &disks_root(&self.env)))
+    }
+
+    pub fn states(&self) -> Outcome<Vec<(DiskSlot, DiskState)>> {
+        disks::states(&self.env, &self.layout()?)
+    }
+
+    pub fn state(&self) -> Outcome<PoolState> {
+        Ok(match mounts::at(&mounts::list(&self.env)?, &text(&self.env.paths.pool())) {
+            None => PoolState::Unmounted,
+            Some(m) if m.is_read_only() => PoolState::ReadOnly,
+            Some(_) => PoolState::ReadWrite,
+        })
+    }
+
+    fn build(&self) -> Outcome<Option<StorageBuild>> {
+        store::load(&self.env.paths.var("build.json"))
+    }
+
+    fn suspended_path(&self) -> PathBuf {
+        self.env.paths.var("watch-suspended.json")
+    }
+
+    /// 動作の試験が HDD をアンマウントしている間、点検を止める。
+    pub fn suspend_watch(&self) -> Outcome<()> {
+        store::save(&self.suspended_path(), &true)
+    }
+
+    pub fn resume_watch(&self) -> Outcome<()> {
+        store::remove(&self.suspended_path())
+    }
+
+    pub fn is_watch_suspended(&self) -> bool {
+        self.suspended_path().exists()
+    }
+
+    /// 5 台を点検し、欠けがあれば読み取り専用にする（POL-0201-WATCH）。欠けている割り当て名を返す。
+    pub fn inspect(&self) -> Outcome<Vec<DiskSlot>> {
+        let _lock = self.lock()?;
+        let Some(build) = self.build()?.filter(StorageBuild::has_pool) else { return Ok(vec![]) };
+        if self.is_watch_suspended() {
+            return Ok(vec![]);
+        }
+        let mut pool = match self.reasons() {
+            Ok(pool) => pool,
+            Err(p) => {
+                // 理由を読めない間は、書き込みできる状態にしない。
+                self.switch(&build, None)?;
+                return Err(p);
+            }
+        };
+        let states = self.states()?;
+        let found: Vec<(DiskSlot, DiskState)> =
+            states.into_iter().filter(|(s, st)| !st.is_ready() && !pool.is_detached(*s)).collect();
+        let new: Vec<&(DiskSlot, DiskState)> = found.iter().filter(|(s, _)| !pool.is_missing(*s)).collect();
+        if !new.is_empty() {
+            let target = new.iter().map(|(s, _)| s.name()).collect::<Vec<_>>().join("、");
+            let reason =
+                new.iter().map(|(s, st)| format!("{s} が欠けています（{}）", st.describe())).collect::<Vec<_>>().join("。");
+            let run = self.journal.begin(OWNER, OperationKind::Pool, &target, &build.id)?;
+            for (slot, _) in &new {
+                pool.add_missing(*slot);
+            }
+            store::save(&self.path(), &pool)?;
+            let switched = self.switch(&build, Some(&pool));
+            self.journal.finish(OWNER, &run, OperationOutcome::Restricted, missing_ending(&reason))?;
+            switched?;
+        }
+        self.try_remount(&found)?;
+        self.switch(&build, Some(&pool))?;
+        Ok(found.into_iter().map(|(s, _)| s).collect())
+    }
+
+    /// 接続し直された HDD を、もう一度マウントしてみる。理由は、人が確認するまで残す。
+    fn try_remount(&self, found: &[(DiskSlot, DiskState)]) -> Outcome<()> {
+        let layout = self.layout()?;
+        for (slot, state) in found {
+            let entry = &layout.entries[slot];
+            if !self.env.paths.at("/dev/disk/by-uuid").join(&entry.uuid).exists() {
+                continue;
+            }
+            if *state != DiskState::NotMounted {
+                disks::unmount_pool(&self.env, true)?;
+                disks::unmount(&self.env, &entry.mount)?;
+            }
+            let _ = disks::mount_disk(&self.env, entry);
+        }
+        Ok(())
+    }
+
+    /// 理由と HDD の状態に合わせて、プールをマウントし直す。理由を読めなければ（None）、読み取り専用にする。
+    fn switch(&self, build: &StorageBuild, pool: Option<&StoragePool>) -> Outcome<()> {
+        let layout = self.layout()?;
+        let states = disks::states(&self.env, &layout)?;
+        let usable = |slot: &DiskSlot| {
+            states.iter().any(|(s, st)| s == slot && st.is_ready()) && !pool.is_some_and(|p| p.is_detached(*slot))
+        };
+        let complete = DiskSlot::ALL.iter().all(usable);
+        let writable = complete && pool.is_some_and(|p| p.reasons.is_empty());
+        // 先に fstab を変える。切り替えの途中で電源が切れても、書き込みできる状態で起動しない（INV-0218）。
+        let keep_read_only = pool.is_none_or(|p| !p.reasons.is_empty());
+        fstab::write(&self.env, &layout, Some(fstab::PoolRow { minfree: build.minfree, read_only: keep_read_only }))?;
+
+        let branches: Vec<String> = DiskSlot::DATA
+            .iter()
+            .filter(|s| usable(s))
+            .filter_map(|s| layout.entries.get(s))
+            .map(|e| e.mount.clone())
+            .collect();
+        let wanted = match (writable, branches.is_empty()) {
+            (true, _) => PoolState::ReadWrite,
+            (false, true) => PoolState::Unmounted,
+            (false, false) => PoolState::ReadOnly,
+        };
+        let now = self.state()?;
+        let record = self.env.paths.run("pool-mounted.json");
+        let same_branches = match store::load::<Mounted>(&record).ok().flatten() {
+            Some(m) => m.branches == branches,
+            // OS が fstab からマウントしたときは、データ用の 4 台がすべてある。
+            None => branches.len() == DiskSlot::DATA.len(),
+        };
+        if now == wanted && (now == PoolState::Unmounted || same_branches) {
+            return Ok(());
+        }
+        disks::unmount_pool(&self.env, wanted != PoolState::ReadWrite)?;
+        store::remove(&record)?;
+        match wanted {
+            PoolState::Unmounted => return Ok(()),
+            PoolState::ReadWrite => {
+                disks::mount_pool(&self.env)?;
+                disks::set_owner(&self.env, &layout, &build.owner)?;
+            }
+            PoolState::ReadOnly => disks::mount_pool_degraded(&self.env, &branches, build.minfree)?,
+        }
+        store::save(&record, &Mounted { branches })
+    }
+
+    /// 理由を変えて、プールを合わせる。書き込みできる状態に戻ったら記録する。
+    fn change(&self, target: &str, how: impl FnOnce(&mut StoragePool)) -> Outcome<()> {
+        let mut pool = self.reasons()?;
+        let before = pool.clone();
+        how(&mut pool);
+        let Some(build) = self.build()?.filter(StorageBuild::has_pool) else {
+            return if pool == before { Ok(()) } else { store::save(&self.path(), &pool) };
+        };
+        if pool == before {
+            return self.switch(&build, Some(&pool));
+        }
+        let was = before.reasons.is_empty();
+        let is = pool.reasons.is_empty();
+        let run = match (was, is) {
+            (true, false) | (false, true) => Some(self.journal.begin(OWNER, OperationKind::Pool, target, &build.id)?),
+            _ => None,
+        };
+        store::save(&self.path(), &pool)?;
+        let switched = self.switch(&build, Some(&pool));
+        if let Some(run) = run {
+            let (outcome, ending) = if is {
+                (OperationOutcome::Released, Ending::because("読み取り専用にする理由が無くなりました。"))
+            } else {
+                (OperationOutcome::Restricted, Ending::because(pool.describe()).next("画面の「交換」で続けてください。"))
+            };
+            self.journal.finish(OWNER, &run, outcome, ending)?;
+        }
+        switched
+    }
+
+    /// 戻った HDD を人が確認した。その割り当て名の理由だけを取り除く（INV-0216）。
+    pub fn confirm_return(&self, slots: &[DiskSlot]) -> Outcome<()> {
+        let _lock = self.lock()?;
+        let pool = self.reasons()?;
+        let states = self.states()?;
+        let found: Vec<(DiskSlot, DiskState)> =
+            states.into_iter().filter(|(s, st)| slots.contains(s) && !st.is_ready()).collect();
+        self.try_remount(&found)?;
+        let states = self.states()?;
+        for slot in slots {
+            if !pool.is_missing(*slot) {
+                return Err(Problem::new(format!("{slot} は欠けていません。"), "画面を開き直して、いまの状態を確認してください。"));
+            }
+            if let Some((_, st)) = states.iter().find(|(s, st)| s == slot && !st.is_ready()) {
+                return Err(Problem::new(
+                    format!("{slot} は、まだ戻っていません（{}）。", st.describe()),
+                    "HDD の接続と電源を確認してください。戻らなければ、画面の「交換」で別の HDD に替えてください。",
+                ));
+            }
+        }
+        let target = slots.iter().map(DiskSlot::name).collect::<Vec<_>>().join("、");
+        self.change(&target, |p| slots.iter().for_each(|s| p.remove_missing(*s)))
+    }
+
+    pub fn begin_replacing(&self, slot: DiskSlot, work_id: &str) -> Outcome<()> {
+        let _lock = self.lock()?;
+        self.change(slot.name(), |p| {
+            if !p.reasons.iter().any(|r| matches!(r, PoolReason::Replacing { work_id: w, .. } if w == work_id)) {
+                p.begin_replacing(slot, work_id);
+            }
+        })
+    }
+
+    /// 取り外せるように、その HDD をプールとマウントから除く。
+    pub fn detach(&self, slot: DiskSlot) -> Outcome<()> {
+        let _lock = self.lock()?;
+        self.change(slot.name(), |p| p.set_detached(slot, true))?;
+        match self.layout()?.entries.get(&slot) {
+            Some(e) => disks::unmount(&self.env, &e.mount),
+            None => Ok(()),
+        }
+    }
+
+    /// 交換を取りやめた。外していた HDD をマウントし直し、交換中の理由だけを取り除く。
+    pub fn withdraw_replacing(&self, slot: DiskSlot, work_id: &str) -> Outcome<()> {
+        let _lock = self.lock()?;
+        let layout = self.layout()?;
+        let mounted = mounts::list(&self.env)?;
+        let back = match layout.entries.get(&slot) {
+            Some(e) => mounts::at(&mounted, &e.mount).is_some() || disks::mount_disk(&self.env, e).is_ok(),
+            None => false,
+        };
+        self.change(slot.name(), |p| {
+            if !back {
+                p.add_missing(slot);
+            }
+            p.end_replacing(work_id);
+        })
+    }
+
+    /// 交換用の HDD の登録が済んだ。復元のために、その HDD をマウントに戻す。
+    pub fn attach(&self, slot: DiskSlot) -> Outcome<()> {
+        let _lock = self.lock()?;
+        self.change(slot.name(), |p| p.set_detached(slot, false))
+    }
+
+    /// 交換の中の復元が終わった。管理用のファイルを確かめてから、2 つの理由を取り除く。
+    pub fn finish_replacing(&self, slot: DiskSlot, work_id: &str) -> Outcome<()> {
+        let _lock = self.lock()?;
+        self.change(slot.name(), |p| {
+            p.remove_missing(slot);
+            p.end_replacing(work_id);
+        })
+    }
+
+    pub fn ensure_keep_file(&self, slot: DiskSlot) -> Outcome<()> {
+        disks::write_keep_file(&self.env, slot)
+    }
+
+    /// 構築が済む前に、別の HDD の初期化が完了した。
+    pub fn replaced_before_built(&self, slot: DiskSlot) -> Outcome<()> {
+        let _lock = self.lock()?;
+        self.change(slot.name(), |p| p.remove_missing(slot))
+    }
+
+    /// プールをいまの理由に合わせる。
+    pub fn apply(&self) -> Outcome<()> {
+        let _lock = self.lock()?;
+        let Some(build) = self.build()?.filter(StorageBuild::has_pool) else { return Ok(()) };
+        let pool = self.reasons();
+        self.switch(&build, pool.as_ref().ok())?;
+        pool.map(|_| ())
+    }
+
+    /// 1 台をアンマウントする（動作の試験）。プールも切り離す。
+    pub fn unmount_for_trial(&self, slot: DiskSlot) -> Outcome<()> {
+        let _lock = self.lock()?;
+        self.suspend_watch()?;
+        disks::unmount_pool(&self.env, true)?;
+        disks::unmount(&self.env, &self.layout()?.entries[&slot].mount)
+    }
+
+    /// 試験でアンマウントした HDD を戻す。戻らなければ、点検が欠けとして扱う。
+    pub fn remount_after_trial(&self) -> Outcome<()> {
+        {
+            let _lock = self.lock()?;
+            let layout = self.layout()?;
+            let mounted = mounts::list(&self.env)?;
+            for e in layout.entries.values() {
+                if mounts::at(&mounted, &e.mount).is_none() {
+                    let _ = disks::mount_disk(&self.env, e);
+                }
+            }
+            self.resume_watch()?;
+        }
+        self.inspect().map(|_| ())
+    }
+
+    pub fn owner(&self) -> Outcome<String> {
+        Ok(self.build()?.map(|b| b.owner).unwrap_or_default())
+    }
+}
+
+fn missing_ending(reason: &str) -> Ending {
+    Ending::because(format!("{reason}。/srv/pool を読み取り専用にしました。"))
+        .next("HDD の接続を確認し、画面の「交換」で、戻ったことの確認か交換を選んでください。")
+}

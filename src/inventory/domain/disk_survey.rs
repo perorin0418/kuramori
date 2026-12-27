@@ -1,0 +1,131 @@
+//! HDD の調査の結果と、割り当て案。
+
+use super::disk_health::DiskHealth;
+use super::disk_identity::{DiskCapacity, DiskIdentity, DiskSlot};
+use crate::foundation::domain::timestamp::Timestamp;
+use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
+
+/// HDD の中に見つかったもの。
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Found {
+    /// パーティション・ファイルシステム・データのどれかがある。
+    pub any: bool,
+    /// 中を読めた。何も無い HDD は true。
+    pub readable: bool,
+    pub folders: Vec<String>,
+    pub used_bytes: u64,
+    pub filesystems: Vec<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Mark {
+    /// いまの対応表に登録されている。
+    InUse(DiskSlot),
+    /// UUID は違うが、登録された HDD と識別情報の全項目が同じ（シリアルが重複する HDD を、同じ端子に接続した）。
+    LooksLike(DiskSlot),
+    /// 対応表の無い Pi に接続された、前の NAS の HDD。
+    OldNas,
+    /// 以前の交換で外した HDD。
+    Removed { slot: DiskSlot, replacement_id: String },
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SurveyedDisk {
+    pub identity: DiskIdentity,
+    /// /dev/sdb など。再起動で変わるので、この調査の直後にだけ使う。
+    pub device: String,
+    pub speed_mbps: Option<u32>,
+    pub found: Found,
+    pub mounted_at: Vec<String>,
+    pub uuids: Vec<String>,
+    pub health: DiskHealth,
+    /// シリアルが空か、ほかの HDD と同じ。
+    pub serial_clash: bool,
+    pub mark: Option<Mark>,
+}
+
+impl SurveyedDisk {
+    pub fn is_slow(&self) -> bool {
+        self.speed_mbps.is_some_and(|s| s < 5000)
+    }
+
+    /// 中を読めて、何も見つからなかった HDD か（INV-0208）。
+    pub fn is_blank(&self) -> bool {
+        !self.found.any && self.found.readable
+    }
+
+    pub fn has_serial(&self) -> bool {
+        !self.identity.serial.is_empty()
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DiskSurvey {
+    pub id: String,
+    pub at: Timestamp,
+    pub disks: Vec<SurveyedDisk>,
+    /// 初期化の対象を 1 台も選べない理由（OS のディスクを判定できない、対応表を読めない）。
+    pub blocked: Option<String>,
+}
+
+impl DiskSurvey {
+    /// 初期化の対象にできない理由。できるなら None。
+    pub fn refusal(&self, disk: &SurveyedDisk) -> Option<String> {
+        if let Some(reason) = &self.blocked {
+            return Some(reason.clone());
+        }
+        match &disk.mark {
+            Some(Mark::InUse(slot)) => return Some(format!("{slot} で使っている HDD です。")),
+            Some(Mark::LooksLike(slot)) => {
+                return Some(format!(
+                    "{slot} の HDD と、型番・シリアル・容量・接続位置がすべて同じで、見分けられません。別の USB 端子に接続して調べ直してください。"
+                ));
+            }
+            Some(Mark::OldNas) => return Some("この NAS で使っていた HDD です。設定を戻す手順に従ってください。".into()),
+            _ => {}
+        }
+        if let Some(at) = disk.mounted_at.first() {
+            return Some(format!("{at} にマウントされています。"));
+        }
+        if disk.serial_clash && self.disks.len() != 1 {
+            return Some(
+                "シリアルが空か、ほかの HDD と同じなので、取り違えるおそれがあります。OS のディスクのほかに、この 1 台だけを接続して調べ直してください。"
+                    .into(),
+            );
+        }
+        None
+    }
+
+    pub fn find(&self, identity: &DiskIdentity) -> Option<&SurveyedDisk> {
+        self.disks.iter().find(|d| d.identity == *identity)
+    }
+
+    /// 割り当て案（INV-0105）。HDD がちょうど 5 台のときだけ作る。
+    pub fn propose(&self) -> Result<SlotProposal, String> {
+        if let Some(reason) = &self.blocked {
+            return Err(reason.clone());
+        }
+        let mut usable: Vec<&DiskIdentity> =
+            self.disks.iter().filter(|d| d.mark != Some(Mark::OldNas)).map(|d| &d.identity).collect();
+        if usable.len() != DiskSlot::ALL.len() {
+            return Err(format!("割り当て案を作るには、HDD がちょうど 5 台必要です。いまは {} 台です。", usable.len()));
+        }
+        usable.sort_by(|a, b| b.capacity.cmp(&a.capacity).then_with(|| (&a.serial, &a.port).cmp(&(&b.serial, &b.port))));
+        let slots = [DiskSlot::Parity1, DiskSlot::D1, DiskSlot::D2, DiskSlot::D3, DiskSlot::D4];
+        Ok(SlotProposal(slots.into_iter().zip(usable.into_iter().cloned()).collect()))
+    }
+}
+
+/// どの HDD をどの割り当て名にするかの案。
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SlotProposal(pub BTreeMap<DiskSlot, DiskIdentity>);
+
+/// parity1 の容量が、データ用のどの HDD の容量以上でもあるか（バイトで比べる）。
+pub fn parity_is_largest(capacities: &BTreeMap<DiskSlot, DiskCapacity>) -> bool {
+    match capacities.get(&DiskSlot::Parity1) {
+        None => true,
+        Some(parity) => capacities.values().all(|c| c <= parity),
+    }
+}
