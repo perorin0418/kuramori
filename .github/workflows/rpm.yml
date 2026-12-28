@@ -56,9 +56,46 @@ jobs:
           path: target/rpm/kuramori-*.rpm
           if-no-files-found: error
 
+  # 公式のリリースに Fedora 45（aarch64）用の RPM が無いので、公式のソースから作って一緒に配る。
+  mergerfs:
+    runs-on: ubuntu-24.04-arm
+    container:
+      image: fedora:45
+      # できた mergerfs で、本当にマウントできるかを確かめるために要る。
+      options: --privileged
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - run: dnf install -y git rpm-build gcc-c++ make which libatomic util-linux
+      - uses: actions/checkout@v7
+      - name: Build the RPM from the official source
+        run: |
+          useradd --create-home tester
+          chown -R tester: .
+          runuser -u tester -- packaging/build-mergerfs.sh target/mergerfs
+      - name: Install it and mount two folders as one
+        run: |
+          dnf install -y target/mergerfs/mergerfs-*."$(uname -m)".rpm
+          mergerfs --version
+          mkdir -p /tmp/m/{a,b,pool}
+          echo a > /tmp/m/a/1; echo b > /tmp/m/b/2
+          test -e /dev/fuse || mknod /dev/fuse c 10 229
+          mount -t mergerfs -o cache.files=off,category.create=pfrd,func.getattr=newest,dropcacheonclose=false,minfreespace=1M,fsname=pool /tmp/m/a:/tmp/m/b /tmp/m/pool
+          findmnt /tmp/m/pool
+          test "$(cat /tmp/m/pool/1 /tmp/m/pool/2)" = "$(printf 'a\nb')"
+          echo c > /tmp/m/pool/3
+          test "$(cat /tmp/m/a/3 /tmp/m/b/3 2>/dev/null)" = c
+          umount /tmp/m/pool
+      - uses: actions/upload-artifact@v7
+        with:
+          name: mergerfs-aarch64
+          path: target/mergerfs/*.rpm
+          if-no-files-found: error
+
   release:
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: test
+    needs: [test, mergerfs]
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -70,6 +107,7 @@ jobs:
     steps:
       # 配るのは、動作の対象の aarch64 だけ。
       - run: gh run download "$GITHUB_RUN_ID" --name rpm-aarch64 --dir out
+      - run: gh run download "$GITHUB_RUN_ID" --name mergerfs-aarch64 --dir out
       - name: Publish
         run: |
           test -f "out/kuramori-${TAG#v}-1.aarch64.rpm" # タグと Cargo.toml のバージョンが違えば、公開しない。
