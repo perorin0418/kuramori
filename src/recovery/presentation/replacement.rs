@@ -67,9 +67,7 @@ fn open(desk: &Desk) -> Outcome<Option<DiskReplacement>> {
 
 /// 交換の対象のほかに欠けている HDD。
 fn others_missing(desk: &Desk, slot: DiskSlot) -> Outcome<Vec<DiskSlot>> {
-    let pool = Pool::new(desk.env.clone());
-    let reasons = pool.reasons()?;
-    Ok(pool.states()?.into_iter().filter(|(s, st)| *s != slot && (!st.is_ready() || reasons.is_missing(*s))).map(|(s, _)| s).collect())
+    Ok(Pool::new(desk.env.clone()).missing()?.into_iter().filter(|s| *s != slot).collect())
 }
 
 pub fn advice(desk: &Desk) -> Outcome<Vec<Advice>> {
@@ -147,7 +145,7 @@ fn html_start(desk: &Desk) -> Outcome<Html> {
         html!(r#"<p class="empty">交換が必要な HDD はありません。欠けているか、故障の兆候がある HDD だけを交換できます。</p>"#)
     } else {
         let cable = if missing {
-            let hope = match last_sync(desk) {
+            let hope = match last_sync(desk)? {
                 Some(at) => format!("交換すると、中身は最後の sync（{at}）の時点に復元できる見込みです。"),
                 None => "sync がまだ成功していないので、交換しても中身は復元できません。".into(),
             };
@@ -230,8 +228,9 @@ fn choose_disk(desk: &Desk, r: &DiskReplacement) -> Outcome<Html> {
     };
     let found = Inventory::new(desk.env.clone()).last_survey();
     let look = if found.is_some() { survey::survey_button("/survey/replace", Press::Plain, true) } else { survey::survey_button("/survey/replace", Press::Main, false) };
+    let replacing = replacement(desk);
     let refusal = |found: &DiskSurvey, d: &SurveyedDisk| {
-        if d.uuids.iter().any(|u| r.removed.contains(u)) {
+        if replacing.has_removed(r, found, d).unwrap_or(true) {
             Some("この交換で外す HDD です。".to_string())
         } else {
             found.refusal(d).or_else(|| range.check(d.identity.capacity).err().map(|p| p.cause))

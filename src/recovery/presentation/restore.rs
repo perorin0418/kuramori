@@ -203,7 +203,7 @@ pub fn panel(desk: &Desk, run: &RecoveryRun, base: &str) -> Outcome<Html> {
 
 /// 削除したファイルを、もう調べたか。
 pub fn is_searched(desk: &Desk) -> bool {
-    restore(desk).candidates().is_some()
+    restore(desk).candidates().is_ok_and(|c| c.is_some())
 }
 
 /// 復元のページ。
@@ -218,7 +218,7 @@ pub fn page(desk: &Desk, query: &Form) -> Outcome<Html> {
         None => Html::none(),
     };
     let look = |label, press| button("/restore/search", press, label, &[]);
-    let body = match restore.candidates() {
+    let body = match restore.candidates()? {
         // 見送った変更の欄に、同じボタンがある。
         None if Runner::new(desk.env.clone()).skipped_changes().is_some() => return Ok(html!("{}{}", ended, limits())),
         None => html!("<p>最後の sync の時点にあって、いまは無いファイルを探します。調べるだけで、何も書き込みません。</p>{}", look("削除したファイルを調べる", Press::Main)),

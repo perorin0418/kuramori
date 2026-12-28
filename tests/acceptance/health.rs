@@ -33,7 +33,7 @@ fn ac_0009_01_smart_failed() {
     let w = synced(4);
     w.edit(&w.name_of("d2"), |d| d.smart.passed = false);
     held(&w.sync(), "総合判定が不合格");
-    let n = w.journal().notifications();
+    let n = w.journal().notifications().unwrap();
     println!("実際: 通知={}", n[0].record.reason);
     assert!(n[0].record.reason.contains("d2"));
 }

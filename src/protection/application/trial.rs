@@ -311,6 +311,7 @@ impl Trial {
             target: String::new(),
             work_id: String::new(),
             started_at: self.env.now(),
+            ended: None,
         };
         self.journal.finish(OWNER, &run, outcome, ending)
     }
@@ -318,7 +319,7 @@ impl Trial {
     fn fail(&self, mut setup: ProtectionSetup, item: Option<TrialItem>, why: Problem) -> Outcome<()> {
         // 消し切れなかったフォルダは名前を残し、次の試験の後始末で消す。
         if let Err(p) = self.remove_folders(&mut setup) {
-            eprintln!("試験の後始末が済んでいません：{p}");
+            self.env.warn(format!("試験の後始末が済んでいません：{p}"));
         }
         setup.fail(item, why.cause.clone(), why.next.clone());
         self.save(&setup)?;

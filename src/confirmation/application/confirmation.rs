@@ -27,6 +27,17 @@ pub struct WaitingView {
     pub remaining_tries: u32,
 }
 
+impl WaitingView {
+    fn of(r: &ConfirmationRequest) -> Self {
+        Self {
+            id: r.id.clone(),
+            operation: r.operation.clone(),
+            expires_at: r.expires_at(),
+            remaining_tries: MAX_MISTAKES.saturating_sub(r.mistakes),
+        }
+    }
+}
+
 impl Confirmation {
     pub fn new(env: Env) -> Self {
         let journal = Journal::new(env.clone());
@@ -41,14 +52,20 @@ impl Confirmation {
         Lock::wait(&self.env.paths.run("confirmation.lock"))
     }
 
-    fn end(&self, request: &ConfirmationRequest, outcome: OperationOutcome, reason: &str) -> Outcome<()> {
+    /// 終わった依頼を片付ける。使えなくなったことを先に保存し、途中で失敗しても、もう一度使われないようにする（INV-0501）。
+    fn end(&self, request: &ConfirmationRequest) -> Outcome<()> {
+        store::save(&self.path(), request)?;
         self.journal.append(OperationRecord {
             id: request.run_id.clone(),
             kind: OperationKind::Confirmation,
-            outcome,
+            outcome: match request.state {
+                ConfirmationState::Used => OperationOutcome::Used,
+                ConfirmationState::Expired => OperationOutcome::Expired,
+                _ => OperationOutcome::Cancelled,
+            },
             at: self.env.now(),
             target: format!("{}：{}", request.operation.operation.label(), request.operation.display),
-            reason: reason.to_string(),
+            reason: request.reason.clone(),
             next: String::new(),
             work_id: request.id.clone(),
             files: vec![],
@@ -57,14 +74,15 @@ impl Confirmation {
         store::remove(&self.path())
     }
 
-    /// いまの依頼。期限が切れていれば、ここで終わらせる。
+    /// いまの依頼。期限が切れたか、片付けの途中で終わっていたら、ここで片付ける。
     fn current(&self) -> Outcome<Option<ConfirmationRequest>> {
-        let Some(request) = store::load::<ConfirmationRequest>(&self.path())? else { return Ok(None) };
-        if request.is_expired(&self.env.now()) {
-            self.end(&request, OperationOutcome::Expired, "10 分の期限が切れました。")?;
-            return Ok(None);
+        let Some(mut request) = store::load::<ConfirmationRequest>(&self.path())? else { return Ok(None) };
+        if !request.state.is_over() && !request.is_expired(&self.env.now()) {
+            return Ok(Some(request));
         }
-        Ok(Some(request))
+        request.expire();
+        self.end(&request)?;
+        Ok(None)
     }
 
     /// 新しい依頼を作る。待っている依頼があれば受け付けない（INV-0503）。
@@ -84,12 +102,7 @@ impl Confirmation {
 
     pub fn waiting(&self) -> Outcome<Option<WaitingView>> {
         let _lock = self.lock()?;
-        Ok(self.current()?.map(|r| WaitingView {
-            id: r.id.clone(),
-            expires_at: r.expires_at(),
-            remaining_tries: MAX_MISTAKES.saturating_sub(r.mistakes),
-            operation: r.operation,
-        }))
+        Ok(self.current()?.map(|r| WaitingView::of(&r)))
     }
 
     pub fn is_waiting(&self, id: &str) -> Outcome<bool> {
@@ -98,9 +111,8 @@ impl Confirmation {
 
     /// 端末に出す内容。root だけが呼べることは、コマンドの側で確かめる。
     pub fn for_terminal(&self) -> Outcome<Option<(WaitingView, String)>> {
-        let view = self.waiting()?;
-        let code = store::load::<ConfirmationRequest>(&self.path())?.map(|r| r.code_for_terminal().to_string());
-        Ok(view.zip(code))
+        let _lock = self.lock()?;
+        Ok(self.current()?.map(|r| (WaitingView::of(&r), r.code_for_terminal().to_string())))
     }
 
     /// 入力されたコードを照合する。`also` は、依頼した側の照合（シリアル）の結果。間違いは合わせて 5 回まで。
@@ -120,7 +132,7 @@ impl Confirmation {
             return store::save(&self.path(), &request);
         }
         if request.state == ConfirmationState::Cancelled {
-            self.end(&request, OperationOutcome::Cancelled, "5 回間違えたので取り消しました。")?;
+            self.end(&request)?;
             return Err(Problem::new("5 回間違えたので、依頼を取り消しました。", "操作の依頼からやり直してください。"));
         }
         store::save(&self.path(), &request)?;
@@ -132,9 +144,12 @@ impl Confirmation {
     /// 確認済みの操作を、1 回だけ使う。種類と照合用の値が違えば拒否する（INV-0504）。
     pub fn consume(&self, id: &str, operation: GuardedOperation, key: &str) -> Outcome<()> {
         let _lock = self.lock()?;
-        let request = self.current()?.filter(|r| r.id == id && r.state == ConfirmationState::Confirmed);
+        let request = self.current()?.filter(|r| r.id == id && r.is_confirmed());
         match request {
-            Some(r) if r.operation.matches(operation, key) => self.end(&r, OperationOutcome::Used, ""),
+            Some(mut r) if r.operation.matches(operation, key) => {
+                r.spend();
+                self.end(&r)
+            }
             Some(_) => Err(Problem::new("確認した操作と、実行しようとした操作が違います。", "操作の依頼からやり直してください。")),
             None => Err(Problem::new("確認コードでの確認が済んでいません。", "画面の案内に従って、確認コードを入力してください。")),
         }
@@ -144,7 +159,10 @@ impl Confirmation {
     pub fn cancel(&self, id: &str, reason: &str) -> Outcome<()> {
         let _lock = self.lock()?;
         match self.current()?.filter(|r| r.id == id) {
-            Some(r) => self.end(&r, OperationOutcome::Cancelled, reason),
+            Some(mut r) => {
+                r.cancel(reason);
+                self.end(&r)
+            }
             None => Ok(()),
         }
     }

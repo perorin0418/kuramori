@@ -88,6 +88,8 @@ pub struct State {
     links: BTreeMap<String, PathBuf>,
     dirs: BTreeSet<String>,
     turn: usize,
+    /// 標準出力と標準エラーに出した行（ログ）。
+    pub said: Vec<String>,
     hooks: Vec<(String, u32, Hook)>,
     /// HDD の空き（割り当て名ごと）。無ければ 500 GB。
     pub free: BTreeMap<String, u64>,
@@ -168,6 +170,7 @@ impl World {
             links: BTreeMap::new(),
             dirs: BTreeSet::new(),
             turn: 0,
+            said: vec![],
             hooks: vec![],
             free: BTreeMap::new(),
             used: BTreeMap::new(),
@@ -918,6 +921,11 @@ impl World {
 }
 
 impl Exec for World {
+    fn say(&self, line: &str, _warning: bool) {
+        println!("{line}");
+        self.with(|s| s.said.push(line.to_string()));
+    }
+
     fn run(&self, cmd: &Cmd) -> Result<Output, String> {
         self.sync_pool();
         let line = cmd.line();

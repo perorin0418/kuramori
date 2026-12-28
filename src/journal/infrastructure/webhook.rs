@@ -4,17 +4,16 @@ use crate::foundation::domain::port::Cmd;
 use crate::foundation::domain::problem::{Outcome, Problem};
 use crate::foundation::infrastructure::env::Env;
 use crate::foundation::infrastructure::store;
+use crate::journal::domain::notification::MESSAGE_CHARS;
 use std::path::PathBuf;
-
-/// Discord の本文の上限（2000 文字）より短くする。
-const MAX_CHARS: usize = 1800;
 
 fn path(env: &Env) -> PathBuf {
     env.paths.etc("discord-webhook")
 }
 
-pub fn url(env: &Env) -> Option<String> {
-    store::read_text(&path(env)).ok().flatten().map(|t| t.trim().to_string()).filter(|t| !t.is_empty())
+/// 設定された URL。無ければ None、読めなければ Err。
+pub fn url(env: &Env) -> Outcome<Option<String>> {
+    Ok(store::read_text(&path(env))?.map(|t| t.trim().to_string()).filter(|t| !t.is_empty()))
 }
 
 /// https://discord.com/api/webhooks/<数字の ID>/<トークン> の形だけを受け付ける。
@@ -49,7 +48,7 @@ pub fn clear(env: &Env) -> Outcome<()> {
 
 /// 送信する。URL は、ほかの人が見られるコマンドの引数に出さず、curl の標準入力で渡す。
 pub fn send(env: &Env, url: &str, message: &str) -> Result<(), String> {
-    let content: String = message.chars().take(MAX_CHARS).collect();
+    let content: String = message.chars().take(MESSAGE_CHARS).collect();
     let body = serde_json::json!({ "content": content, "allowed_mentions": { "parse": [] } }).to_string();
     let config = format!(
         "url = \"{url}\"\nrequest = \"POST\"\nheader = \"Content-Type: application/json\"\ndata-raw = \"{}\"\n",

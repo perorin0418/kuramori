@@ -55,6 +55,13 @@ impl Pool {
         disks::states(&self.env, &self.layout()?)
     }
 
+    /// 欠けている HDD。読み取り専用の理由に残っているものも数える。
+    pub fn missing(&self) -> Outcome<Vec<DiskSlot>> {
+        let (reasons, states) = (self.reasons()?, self.states()?);
+        let ready = |slot: &DiskSlot| states.iter().any(|(s, st)| s == slot && st.is_ready());
+        Ok(DiskSlot::ALL.into_iter().filter(|s| reasons.is_missing(*s) || !ready(s)).collect())
+    }
+
     pub fn state(&self) -> Outcome<PoolState> {
         Ok(match mounts::at(&mounts::list(&self.env)?, &text(&self.env.paths.pool())) {
             None => PoolState::Unmounted,

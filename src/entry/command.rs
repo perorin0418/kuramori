@@ -56,11 +56,10 @@ fn show(text: Outcome<String>) -> i32 {
     }
 }
 
-/// 終わり方の内容は、履歴に残すときに出力している。
 fn ended(name: &str, state: &RunState) -> i32 {
     if state.is_success() {
         return 0;
     }
-    eprintln!("{name} は{}で終わりました。", state.outcome().label());
+    eprintln!("{name} は{}で終わりました。\n理由：{}\n次にすること：{}", state.outcome().label(), state.reason(), state.next());
     1
 }

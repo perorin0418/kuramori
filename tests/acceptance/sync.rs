@@ -358,7 +358,7 @@ fn ac_0008_25_late_missing() {
 #[test]
 fn ac_0008_26_missing_while_syncing() {
     let w = synced(4);
-    let last = w.journal().history().protected_since().unwrap().clone();
+    let last = w.journal().history().unwrap().protected_since().unwrap().clone();
     w.advance(3600);
     delete(&w, 0..1);
     w.clear_log();
@@ -368,9 +368,9 @@ fn ac_0008_26_missing_while_syncing() {
         Some(fail(1, "Error reading file"))
     });
     let s = w.sync();
-    println!("実際: 最後の成功={}、snapraid sync={} 回", w.journal().history().protected_since().unwrap().at.display(), w.snapraid("sync"));
+    println!("実際: 最後の成功={}、snapraid sync={} 回", w.journal().history().unwrap().protected_since().unwrap().at.display(), w.snapraid("sync"));
     assert_eq!((s.outcome(), w.snapraid("sync")), (OperationOutcome::Failed, 1));
-    assert_eq!(&last, w.journal().history().protected_since().unwrap());
+    assert_eq!(&last, w.journal().history().unwrap().protected_since().unwrap());
 }
 
 #[test]

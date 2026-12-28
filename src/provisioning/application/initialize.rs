@@ -81,6 +81,7 @@ impl Initialize {
                 Purpose::Replacement(id) => id.clone(),
             },
             started_at: self.env.now(),
+            ended: None,
         };
         self.journal.finish(OWNER, &run, outcome, Ending::from(why))
     }
@@ -291,7 +292,7 @@ impl Initialize {
             disks::unmount(&self.env, &mount)
         };
         if let Err(p) = restore() {
-            eprintln!("初期化の後始末が済んでいません：{p}");
+            self.env.warn(format!("初期化の後始末が済んでいません：{p}"));
         }
     }
 

@@ -27,10 +27,20 @@ pub struct OpenRun {
     pub target: String,
     pub work_id: String,
     pub started_at: Timestamp,
+    /// 終わったが、まだ履歴に残せていないときの終わり方。後で残すときも、これを使う（INV-0308）。
+    #[serde(default)]
+    pub ended: Option<Ended>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Ended {
+    pub outcome: OperationOutcome,
+    pub at: Timestamp,
+    pub ending: Ending,
 }
 
 /// 実行の終わり方。
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Ending {
     pub reason: String,
     pub next: String,
@@ -74,31 +84,43 @@ impl Journal {
         Lock::wait(&self.env.paths.run("journal.lock"))
     }
 
-    /// 履歴。読めない行は飛ばす（電源断で最後の行が欠けても、ほかの記録を失わない）。
-    pub fn history(&self) -> History {
-        let text = store::read_text(&self.history_path()).ok().flatten().unwrap_or_default();
-        History { records: text.lines().filter_map(|l| serde_json::from_str(l).ok()).collect() }
+    /// 履歴。ファイルを読めなければ Err にし、空とはみなさない。壊れた行は、そのまま残す。
+    pub fn history(&self) -> Outcome<History> {
+        let text = store::read_text(&self.history_path())?.unwrap_or_default();
+        let mut history = History::default();
+        for line in text.lines().filter(|l| !l.trim().is_empty()) {
+            match serde_json::from_str(line) {
+                Ok(record) => history.records.push(record),
+                Err(_) => history.damaged.push(line.to_string()),
+            }
+        }
+        Ok(history)
     }
 
     fn write_history(&self, history: &History) -> Outcome<()> {
-        let text: String =
-            history.records.iter().map(|r| serde_json::to_string(r).expect("JSON にできる型") + "\n").collect();
+        let records = history.records.iter().map(|r| serde_json::to_string(r).expect("JSON にできる型"));
+        let text: String = history.damaged.iter().cloned().chain(records).map(|line| line + "\n").collect();
         store::write_atomic(&self.history_path(), text.as_bytes(), 0o600)
     }
 
-    pub fn notifications(&self) -> Vec<Notification> {
-        store::load(&self.notices_path()).ok().flatten().unwrap_or_default()
+    pub fn notifications(&self) -> Outcome<Vec<Notification>> {
+        Ok(store::load(&self.notices_path())?.unwrap_or_default())
     }
 
     /// 1 件を履歴に加え、通知するものなら画面・ログ・Discord の通知にする。
     pub fn append(&self, record: OperationRecord) -> Outcome<()> {
         let _lock = self.lock()?;
-        let mut history = self.history();
+        let history = self.history();
+        // 履歴に残せなくても理由が分かるように、先にログへ出す。
+        if !history.as_ref().is_ok_and(|h| h.has(&record.id)) {
+            self.log(&record);
+        }
+        let mut history = history?;
         let notice = record.outcome.needs_notice() || (record.kind == OperationKind::Overdue);
         // 通知を先に保存する。間で電源が切れても、同じ ID の渡し直しで、履歴も通知も 1 件ずつになる。
         if notice {
-            let mut notices = self.notifications();
-            if !notices.iter().any(|n| n.record.id == record.id) && !history.records.iter().any(|r| r.id == record.id) {
+            let mut notices = self.notifications()?;
+            if !notices.iter().any(|n| n.record.id == record.id) && !history.has(&record.id) {
                 notices.push(Notification::new(record.clone(), self.env.now()));
                 let extra = notices.len().saturating_sub(KEEP_NOTICES);
                 let mut dropped = 0;
@@ -110,11 +132,7 @@ impl Journal {
                 store::save(&self.notices_path(), &notices)?;
             }
         }
-        if history.append(record.clone()) {
-            self.write_history(&history)?;
-            log(&record);
-        }
-        Ok(())
+        if history.append(record) { self.write_history(&history) } else { Ok(()) }
     }
 
     fn runs(&self, owner: &str) -> PathBuf {
@@ -124,17 +142,30 @@ impl Journal {
     /// 始める前に、実行ごとの ID を保存する。
     pub fn begin(&self, owner: &str, kind: OperationKind, target: impl Into<String>, work_id: &str) -> Outcome<OpenRun> {
         let run =
-            OpenRun { id: random_hex(8), kind, target: target.into(), work_id: work_id.to_string(), started_at: self.env.now() };
+            OpenRun { id: random_hex(8), kind, target: target.into(), work_id: work_id.to_string(), started_at: self.env.now(), ended: None };
         store::save(&self.runs(owner).join(format!("{}.json", run.id)), &run)?;
         Ok(run)
     }
 
+    /// 終わり方を記録する。前に終わり方だけを保存できていたら、渡された終わり方ではなく、そちらを記録する。
     pub fn finish(&self, owner: &str, run: &OpenRun, outcome: OperationOutcome, ending: Ending) -> Outcome<()> {
+        let path = self.runs(owner).join(format!("{}.json", run.id));
+        let known = store::load::<OpenRun>(&path).ok().flatten().and_then(|r| r.ended);
+        let Ended { outcome, at, ending } = match known {
+            Some(ended) => ended,
+            None => {
+                let ended = Ended { outcome, at: self.env.now(), ending };
+                if let Err(p) = store::save(&path, &OpenRun { ended: Some(ended.clone()), ..run.clone() }) {
+                    self.env.warn(format!("終わり方を保存できませんでした：{p}"));
+                }
+                ended
+            }
+        };
         self.append(OperationRecord {
             id: run.id.clone(),
             kind: run.kind,
             outcome,
-            at: self.env.now(),
+            at,
             target: run.target.clone(),
             reason: ending.reason,
             next: ending.next,
@@ -162,8 +193,8 @@ impl Journal {
         runs
     }
 
-    pub fn has_webhook(&self) -> bool {
-        webhook::url(&self.env).is_some()
+    pub fn has_webhook(&self) -> Outcome<bool> {
+        Ok(webhook::url(&self.env)?.is_some())
     }
 
     pub fn set_webhook(&self, url: &str) -> Outcome<()> {
@@ -175,7 +206,7 @@ impl Journal {
     }
 
     pub fn test_webhook(&self) -> Outcome<()> {
-        let url = webhook::url(&self.env)
+        let url = webhook::url(&self.env)?
             .ok_or_else(|| Problem::new("Webhook が設定されていません。", "先に URL を設定してください。"))?;
         let text = format!("【kuramori】試し送信です。この通知が見えていれば、設定は正しく動いています。\n日時：{}", self.env.now().display());
         webhook::send(&self.env, &url, &text).map_err(|e| Problem::new(format!("試し送信に失敗しました。{e}。"), "URL が正しいかと、Pi がインターネットに接続しているかを確認してください。"))
@@ -186,22 +217,27 @@ impl Journal {
         // 送信中に、ほかの処理の記録を待たせないように、送信のロックは別にする。
         let Some(_sending) = Lock::attempt(&self.env.paths.run("deliver.lock"))? else { return Ok(()) };
         let now = self.env.now();
-        let due: Vec<Notification> = self.notifications().into_iter().filter(|n| n.is_due(&now)).collect();
+        let due: Vec<Notification> = self.notifications()?.into_iter().filter(|n| n.is_due(&now)).collect();
         if due.is_empty() {
             return Ok(());
         }
         let url = webhook::url(&self.env);
         for notice in due {
-            let sent = url.as_ref().map(|u| webhook::send(&self.env, u, &Notification::message(&notice.record)));
+            // URL を読めないときは、設定が無いとみなさず、送れなかったものとする。
+            let sent = match &url {
+                Ok(None) => Ok(()),
+                Ok(Some(u)) => webhook::send(&self.env, u, &Notification::message(&notice.record)),
+                Err(p) => Err(p.to_string()),
+            };
             let _lock = self.lock()?;
-            let mut all = self.notifications();
+            let mut all = self.notifications()?;
             if let Some(n) = all.iter_mut().find(|n| n.record.id == notice.record.id) {
                 match sent {
-                    None | Some(Ok(())) => n.deliver(),
-                    Some(Err(e)) => {
+                    Ok(()) => n.deliver(),
+                    Err(e) => {
                         n.miss(&self.env.now());
                         if n.state == NotificationState::Undelivered {
-                            eprintln!("Discord に送信できませんでした（{} 回）: {e}", n.attempts);
+                            self.env.warn(format!("Discord に送信できませんでした（{} 回）: {e}", n.attempts));
                         }
                     }
                 }
@@ -215,13 +251,13 @@ impl Journal {
     pub fn daily(&self) -> Outcome<()> {
         {
             let _lock = self.lock()?;
-            let mut history = self.history();
+            let mut history = self.history()?;
             if history.prune(&self.env.now()) > 0 {
                 self.write_history(&history)?;
             }
         }
         let now = self.env.now();
-        let history = self.history();
+        let history = self.history()?;
         if let Some(hours) = history.overdue_hours(&now) {
             self.append(OperationRecord {
                 id: format!("overdue-{}", now.date()),
@@ -238,18 +274,22 @@ impl Journal {
         Ok(())
     }
 
-    pub fn overdue_hours(&self) -> Option<i64> {
-        self.history().overdue_hours(&self.env.now())
+    pub fn overdue_hours(&self) -> Outcome<Option<i64>> {
+        Ok(self.history()?.overdue_hours(&self.env.now()))
+    }
+
+    /// systemd の journal に残す。
+    fn log(&self, r: &OperationRecord) {
+        self.env.exec.say(&log_line(r), r.outcome.needs_notice());
     }
 }
 
-/// systemd の journal に残す。
-fn log(r: &OperationRecord) {
+fn log_line(r: &OperationRecord) -> String {
     let mut line = format!("{}：{}", r.kind.label(), r.outcome.label());
     for (name, text) in [("対象", &r.target), ("理由", &r.reason), ("次にすること", &r.next)] {
         if !text.is_empty() {
             line += &format!(" {name}＝{}", text.replace('\n', " / "));
         }
     }
-    if r.outcome.needs_notice() { eprintln!("{line}") } else { println!("{line}") }
+    line
 }

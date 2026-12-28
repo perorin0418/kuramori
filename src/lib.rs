@@ -118,6 +118,7 @@ pub mod protection {
         pub mod health;
         pub mod hold;
         pub mod limits;
+        pub mod parity_state;
         pub mod pass;
         pub mod runner;
         pub mod service;

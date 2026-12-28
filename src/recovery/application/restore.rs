@@ -9,6 +9,7 @@ use crate::foundation::infrastructure::store::{self, Lock};
 use crate::journal::application::journal::Journal;
 use crate::journal::domain::operation_record::{OperationKind, OperationOutcome};
 use crate::protection::application::hold::Hold;
+use crate::protection::application::parity_state;
 use crate::protection::application::trial::Trial;
 use crate::protection::domain::change_set::ChangeKind;
 use crate::protection::domain::sync_hold::{HoldReason, ReleasedBy};
@@ -20,6 +21,8 @@ use crate::recovery::infrastructure::rescue;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
 use std::path::PathBuf;
+
+const UNFINISHED_PARITY: &str = "parity1 のパリティ（再作成が済んでいません）";
 
 /// 復元できる見込みのファイルの一覧。
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -84,12 +87,10 @@ impl Restore {
         Ok(self.load()?.filter(RecoveryRun::is_open))
     }
 
-    fn last_sync(&self) -> (String, Option<Timestamp>) {
-        let history = self.journal.history();
-        history
-            .last(OperationKind::Sync, OperationOutcome::Succeeded)
-            .map(|r| (r.id.clone(), Some(r.at)))
-            .unwrap_or_default()
+    fn last_sync(&self) -> Outcome<(String, Option<Timestamp>)> {
+        let history = self.journal.history()?;
+        let last = history.last(OperationKind::Sync, OperationOutcome::Succeeded);
+        Ok(last.map(|r| (r.id.clone(), Some(r.at))).unwrap_or_default())
     }
 
     /// 5 台が正しい UUID でマウントされていて、読めるか（INV-0417）。
@@ -121,7 +122,7 @@ impl Restore {
         if !snapraid::has_content(&self.env) {
             return Err(Problem::new("sync がまだ 1 回も成功していないので、復元できるファイルがありません。", "先に「動作の試験」を済ませてください。"));
         }
-        let (synced_run, synced_at) = self.last_sync();
+        let (synced_run, synced_at) = self.last_sync()?;
         let files = snapraid::diff(&self.env)?
             .changes
             .into_iter()
@@ -136,9 +137,9 @@ impl Restore {
     }
 
     /// 前に調べた一覧。その後に sync が成功していれば、もう使えない。
-    pub fn candidates(&self) -> Option<Candidates> {
-        let found: Candidates = store::load(&self.candidates_path()).ok().flatten()?;
-        (found.synced_run == self.last_sync().0).then_some(found)
+    pub fn candidates(&self) -> Outcome<Option<Candidates>> {
+        let last = self.last_sync()?.0;
+        Ok(store::load::<Candidates>(&self.candidates_path()).ok().flatten().filter(|found| found.synced_run == last))
     }
 
     /// 選んだファイルかフォルダの復元を依頼する。一覧に無いものは受け付けない。
@@ -147,7 +148,7 @@ impl Restore {
             return Err(Problem::new("動作の試験が動いています。", "試験が終わってから依頼してください。"));
         }
         let found = self
-            .candidates()
+            .candidates()?
             .ok_or_else(|| Problem::new("ファイルの一覧が古くなっています。", "削除したファイルを調べ直してから選んでください。"))?;
         self.request_from(&found, chosen, false)
     }
@@ -208,7 +209,7 @@ impl Restore {
         {
             return Err(Problem::new("終わっていない復元か交換があります。", "画面の「交換」を開き、続きを行ってください。"));
         }
-        let (synced_run, synced_at) = self.last_sync();
+        let (synced_run, synced_at) = self.last_sync()?;
         let run = RecoveryRun {
             id,
             work_id: work_id.into(),
@@ -243,6 +244,10 @@ impl Restore {
 
     fn refresh(&self) -> Outcome<()> {
         let Some(mut run) = self.open()? else { return Ok(()) };
+        // 停止は解除したが、受け入れ済みと保存する前に終わった（INV-0405）。
+        if run.state == RecoveryState::Incomplete && self.hold.released_by(&run.work_id)? == Some(ReleasedBy::Code) {
+            return self.accepted(run);
+        }
         if !run.accept_id.is_empty() && !self.confirmation.is_waiting(&run.accept_id)? {
             run.accept_id.clear();
             self.save(&run)?;
@@ -268,7 +273,7 @@ impl Restore {
             return Ok(());
         }
         // 待っていた sync が成功すると、消したファイルは復元できなくなる。
-        if run.scope == Scope::Files && !run.started && self.last_sync().0 != run.synced_run {
+        if run.scope == Scope::Files && !run.started && self.last_sync()?.0 != run.synced_run {
             return self.close_cancelled(run, "依頼したときに動いていた sync が成功したので、選んだファイルは復元できなくなりました。");
         }
         let operation = if matches!(run.scope, Scope::Parity(_)) { GuardedOperation::RebuildParity } else { GuardedOperation::Restore };
@@ -315,11 +320,7 @@ impl Restore {
         if run.settled {
             return Ok(());
         }
-        let slot = match &run.scope {
-            Scope::Files => None,
-            Scope::Disk { slot, .. } => Some(*slot),
-            Scope::Parity(_) => Some(DiskSlot::Parity1),
-        };
+        let slot = run.scope.slot();
         let mut trial = Ok(());
         match run.state {
             RecoveryState::Verified => {
@@ -388,6 +389,9 @@ impl Restore {
         }
         let result = self.work(&mut run);
         let _lock = self.lock()?;
+        if result.is_ok() && matches!(run.scope, Scope::Parity(_)) {
+            parity_state::mark_finished(&self.env)?;
+        }
         match result {
             Err(p) => {
                 self.interrupt(run, &p)?;
@@ -398,7 +402,10 @@ impl Restore {
                 self.save(&run)?;
                 self.settle(run)
             }
-            Ok(()) => self.leave(run),
+            Ok(()) => {
+                rescue::note_partials(&self.env, &mut run.targets);
+                self.leave(run)
+            }
         }
     }
 
@@ -421,6 +428,9 @@ impl Restore {
         run.lost.clear();
         run.reason.clear();
         run.next.clear();
+        if matches!(run.scope, Scope::Parity(_)) {
+            parity_state::mark_unfinished(&self.env)?;
+        }
         rescue::clear_way(&self.env, &mut run.targets)?;
         run.new_folders.extend(rescue::missing_folders(&self.env, &run.targets));
         run.state = RecoveryState::Running;
@@ -456,7 +466,10 @@ impl Restore {
     }
 
     fn interrupt(&self, mut run: RecoveryRun, why: &Problem) -> Outcome<()> {
-        rescue::note_partials(&self.env, &mut run.targets);
+        // 書き込みを始めていなければ、いまあるファイルは人が置いたもの。
+        if run.state == RecoveryState::Running {
+            rescue::note_partials(&self.env, &mut run.targets);
+        }
         run.state = RecoveryState::Interrupted;
         run.confirmation_id.clear();
         run.reason = why.cause.clone();
@@ -469,6 +482,10 @@ impl Restore {
     fn leave(&self, mut run: RecoveryRun) -> Outcome<()> {
         run.state = RecoveryState::Incomplete;
         (run.reason, run.next) = match run.scope {
+            Scope::Parity(_) if parity_state::is_unfinished(&self.env) => (
+                "パリティの再作成が済んでいません。ファイルは失われていませんが、いまは HDD の故障に備えられません。".into(),
+                "もう一度試すか、確認コードで受け入れるかを選んでください。受け入れると、次の sync でパリティを作り直します。".into(),
+            ),
             Scope::Parity(_) => (
                 format!("最後の sync より後に変わったファイル {} 件の部分は、パリティを計算できませんでした。ファイルは失われていません。", run.unrecovered().len()),
                 "受け入れて sync すると、いまの内容で守れるようになります。".into(),
@@ -478,7 +495,6 @@ impl Restore {
                 "もう一度試すか、確認コードで受け入れるかを選んでください。受け入れて sync すると、もう復元できません。".into(),
             ),
         };
-        rescue::note_partials(&self.env, &mut run.targets);
         self.save(&run)?;
         self.hold.replace_with_unrecoverable(&run.work_id)?;
         self.record(&run, &run.run_id, OperationOutcome::Incomplete, run.unrecovered())?;
@@ -532,19 +548,37 @@ impl Restore {
             RecoveryState::Interrupted | RecoveryState::Reconfirmed => {
                 self.confirmation.cancel(&run.confirmation_id, "復元をあきらめました。")?;
                 run.confirmation_id.clear();
-                if let Scope::Disk { slot, .. } = &run.scope {
-                    run.lost = vec![format!("{slot} の、検証が済んでいないすべてのファイル")];
+                // 一覧が残っていれば、最後まで検証した後は何も書いていない。その一覧をそのまま使う。
+                match &run.scope {
+                    Scope::Disk { slot, .. } if run.lost.is_empty() => {
+                        run.lost = vec![format!("{slot} の、検証が済んでいないすべてのファイル")];
+                    }
+                    Scope::Parity(_) if run.lost.is_empty() => run.lost = vec![UNFINISHED_PARITY.into()],
+                    _ => {}
                 }
                 self.leave(run)?;
                 run = self.open()?.ok_or_else(nothing)?;
             }
             _ => return Err(nothing()),
         }
+        if let Some(slot) = run.scope.slot() {
+            for line in self.lost_with(slot)? {
+                if !run.lost.contains(&line) {
+                    run.lost.push(line);
+                }
+            }
+        }
         let left = run.unrecovered();
         let more = if left.len() > 1 { " ほか" } else { "" };
         let display = format!("{}：復元できないもの {} 件（{}{more}）を受け入れる", run.title(), left.len(), left.first().cloned().unwrap_or_default());
         run.accept_id = self.hold.request_accept(&run.work_id, &run.loss_key(), &display)?;
         self.save(&run)
+    }
+
+    /// `slot` の復元をあきらめると一緒に復元できなくなる、ほかの欠けている HDD のファイル。
+    pub fn lost_with(&self, slot: DiskSlot) -> Outcome<Vec<String>> {
+        let others = self.pool.missing()?.into_iter().filter(|s| *s != slot);
+        Ok(others.map(|s| format!("{s} のすべてのファイル（{slot} が無いと、{s} も復元できないため）")).collect())
     }
 
     pub fn cancel_accept(&self) -> Outcome<()> {
@@ -586,12 +620,22 @@ impl Restore {
         let _lock = self.lock()?;
         self.refresh()?;
         if let Some(open) = self.open()? {
+            // 止まった復元なら、書いたところまでを残して、あきらめる。
+            let stopped = matches!(open.state, RecoveryState::Interrupted | RecoveryState::Reconfirmed | RecoveryState::Incomplete);
+            if open.work_id == work_id && open.started && stopped {
+                for id in [&open.confirmation_id, &open.accept_id] {
+                    self.confirmation.cancel(id, "復元をあきらめました。")?;
+                }
+                let id = open.id.clone();
+                self.leave(RecoveryRun { lost, confirmation_id: String::new(), accept_id: String::new(), ..open })?;
+                return Ok(id);
+            }
             if open.work_id != work_id || open.started {
                 return Err(Problem::new(format!("前の復元が終わっていません：{}。", open.title()), "その復元の画面で、受け入れてください。"));
             }
             self.close_cancelled(open, "復元をあきらめました。")?;
         }
-        let (synced_run, synced_at) = self.last_sync();
+        let (synced_run, synced_at) = self.last_sync()?;
         let id = random_hex(8);
         let run = RecoveryRun {
             id: id.clone(),
@@ -612,6 +656,9 @@ impl Restore {
             reason: String::new(),
             next: String::new(),
         };
+        if matches!(run.scope, Scope::Parity(_)) {
+            parity_state::mark_unfinished(&self.env)?;
+        }
         self.leave(run)?;
         Ok(id)
     }

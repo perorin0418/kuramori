@@ -117,7 +117,7 @@ impl World {
     }
 
     pub fn records(&self, kind: OperationKind) -> Vec<OperationRecord> {
-        self.journal().history().records.into_iter().filter(|r| r.kind == kind).collect()
+        self.journal().history().unwrap().records.into_iter().filter(|r| r.kind == kind).collect()
     }
 
     pub fn outcomes(&self, kind: OperationKind) -> Vec<OperationOutcome> {

@@ -21,6 +21,17 @@ pub enum Scope {
     Parity(ParityRebuild),
 }
 
+impl Scope {
+    /// 交換した HDD。
+    pub fn slot(&self) -> Option<DiskSlot> {
+        match self {
+            Self::Files => None,
+            Self::Disk { slot, .. } => Some(*slot),
+            Self::Parity(_) => Some(DiskSlot::Parity1),
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum RecoveryState {
@@ -73,6 +84,15 @@ pub struct Target {
 impl Target {
     pub fn new(disk: &str, path: &str) -> Self {
         Self { disk: disk.into(), path: path.into(), state: TargetState::Pending, partial: None }
+    }
+
+    /// 復元が、このパスに書いたことがあり得るか。
+    pub fn was_written(&self) -> bool {
+        match &self.state {
+            TargetState::Verified => false,
+            TargetState::Pending => true,
+            TargetState::Lost(why) => why.is_empty(),
+        }
     }
 }
 

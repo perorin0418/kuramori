@@ -53,6 +53,11 @@ impl Env {
         self.clock.now()
     }
 
+    /// うまくいかなかったことを、ログに残す。
+    pub fn warn(&self, line: impl AsRef<str>) {
+        self.exec.say(line.as_ref(), true);
+    }
+
     pub fn run(&self, cmd: Cmd) -> Outcome<Output> {
         self.exec.run(&cmd).map_err(|e| Problem::new(e, "ソフトが入っているかと、HDD の接続を確認してください。"))
     }

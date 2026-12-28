@@ -42,8 +42,9 @@ fn pool_advice(desk: &Desk) -> Outcome<Vec<Advice>> {
     let data = match (absent.as_slice(), last_sync(desk)) {
         ([], _) => "ファイルは読めます。確認が済むまで、/srv/pool には書き込めません。".to_string(),
         ([one], _) if one.is_parity() => "d1〜d4 のファイルは読めます。parity1 が戻るまで、ほかの HDD の故障には備えられません。".into(),
-        ([one], Some(at)) => format!("{one} の中身は、最後の sync（{at}）の時点に復元できる見込みです。もう 1 台故障すると、復元できなくなります。"),
-        ([one], None) => format!("sync がまだ成功していないので、{one} の中身は復元できません。接続と電源を確認してください。"),
+        ([one], Err(_)) => format!("{one} の中身を復元できるかは、履歴を読めないので分かりません。"),
+        ([one], Ok(Some(at))) => format!("{one} の中身は、最後の sync（{at}）の時点に復元できる見込みです。もう 1 台故障すると、復元できなくなります。"),
+        ([one], Ok(None)) => format!("sync がまだ成功していないので、{one} の中身は復元できません。接続と電源を確認してください。"),
         _ => "2 台以上が欠けているので、パリティからは復元できません。まず、接続と電源を確認してください。".into(),
     };
     for (slot, state) in &states {

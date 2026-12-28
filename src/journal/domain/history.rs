@@ -9,12 +9,39 @@ pub const OVERDUE_HOURS: i64 = 72;
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct History {
     pub records: Vec<OperationRecord>,
+    /// 読み取れなかった行。書き直すときも、失わないようにそのまま残す。
+    pub damaged: Vec<String>,
+}
+
+/// 1 日 1 回の確認を、いつ行うか。
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct DailyCheck {
+    done: Option<String>,
+    failed_at: Option<Timestamp>,
+}
+
+impl DailyCheck {
+    /// その日にまだ成功していなければ行う。失敗したら、5 分おきにやり直す。
+    pub fn is_due(&self, now: &Timestamp) -> bool {
+        self.done.as_ref() != Some(&now.date()) && self.failed_at.is_none_or(|at| !(0..300).contains(&now.seconds_since(&at)))
+    }
+
+    pub fn end(&mut self, now: &Timestamp, succeeded: bool) {
+        if succeeded {
+            self.done = Some(now.date());
+        }
+        self.failed_at = (!succeeded).then_some(*now);
+    }
 }
 
 impl History {
+    pub fn has(&self, id: &str) -> bool {
+        self.records.iter().any(|r| r.id == id)
+    }
+
     /// 同じ実行の ID の記録は、1 件しか受け付けない（INV-0601）。加えたら true。
     pub fn append(&mut self, record: OperationRecord) -> bool {
-        if self.records.iter().any(|r| r.id == record.id) {
+        if self.has(&record.id) {
             return false;
         }
         self.records.push(record);

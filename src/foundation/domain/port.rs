@@ -63,6 +63,11 @@ impl Output {
 pub trait Exec: Send + Sync {
     /// コマンドを起動できなければ Err を返す。
     fn run(&self, cmd: &Cmd) -> Result<Output, String>;
+
+    /// 標準出力か標準エラーに 1 行出す。サービスとタイマーでは、systemd の journal に残る。
+    fn say(&self, line: &str, warning: bool) {
+        if warning { eprintln!("{line}") } else { println!("{line}") }
+    }
 }
 
 pub trait Clock: Send + Sync {

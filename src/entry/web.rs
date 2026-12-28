@@ -182,11 +182,13 @@ fn banners(desk: &Desk, path: &str, body: &Html) -> Html {
 /// 調べられなかったものがあれば、安全とは示さない。
 pub fn advice(desk: &Desk) -> (Vec<Advice>, Vec<Problem>) {
     let parts: [Outcome<Vec<Advice>>; 5] =
-        [replacement::advice(desk), restore::advice(desk), provisioning::advice(desk), protection::advice(desk), Ok(history::advice(desk))];
+        [replacement::advice(desk), restore::advice(desk), provisioning::advice(desk), protection::advice(desk), history::advice(desk)];
     let (mut all, mut problems) = (vec![], vec![]);
     for part in parts {
         match part {
             Ok(list) => all.extend(list),
+            // 同じファイルを読めないという誤りを、繰り返さない。
+            Err(p) if problems.contains(&p) => {}
             Err(p) => problems.push(p),
         }
     }

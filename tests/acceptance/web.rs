@@ -638,7 +638,9 @@ fn ac_0012_13_overdue_everywhere() {
     let shown = PAGES.iter().filter(|p| b.see(p).contains("最後に sync が成功してから 72 時間")).count();
     let sent = w.state().log.iter().filter(|c| c.program == "curl").count();
     println!("実際: 警告のあるページ={shown}、履歴={} 件、送信={sent} 件", w.records(OperationKind::Overdue).len());
-    assert_eq!((shown, w.records(OperationKind::Overdue).len(), sent), (6, 1, 1));
+    let logged = w.state().said.iter().filter(|l| l.contains("72 時間が過ぎました")).count();
+    println!("実際: ログ={logged} 件");
+    assert_eq!((shown, w.records(OperationKind::Overdue).len(), sent, logged), (6, 1, 1, 1));
 }
 
 fn all_pages(b: &Browser) -> String {
@@ -659,10 +661,16 @@ fn ac_0003_03_code_is_hidden() {
     shown += &body(&b.post("/restore/confirm", &[("code", wrong)]));
     b.ok("/restore/confirm", &[("code", &code)]);
     shown += &all_pages(&b);
+    // Discord への通知も調べるために、通知するものを 1 件起こす。
+    w.hold().raise_recovering("R").unwrap();
+    w.sync();
+    w.journal().deliver_due().unwrap();
+    assert!(w.ran("curl") > 0);
+    let logged = w.state().said.join("\n");
     let history = fs::read_to_string(w.paths().var("history.jsonl")).unwrap();
     let sent: String = w.state().log.iter().filter_map(|c| c.stdin.clone()).collect();
     let plain: String = code.chars().filter(char::is_ascii_digit).collect();
-    let found = [&shown, &history, &sent].iter().filter(|t| t.contains(&code) || t.contains(&plain)).count();
+    let found = [&shown, &history, &sent, &logged].iter().filter(|t| t.contains(&code) || t.contains(&plain)).count();
     println!("実際: 確認コードを含むもの={found} 件");
     assert_eq!(found, 0);
 }
@@ -674,7 +682,15 @@ fn ac_0012_10_webhook_is_hidden() {
     b.ok("/webhook/set", &[("url", HOOK)]);
     w.with(|s| s.webhook_status = "500".into());
     let failed = b.post("/webhook/test", &[]);
-    let text = all_pages(&b) + &body(&failed) + &fs::read_to_string(w.paths().var("history.jsonl")).unwrap_or_default();
+    let run = w.journal().begin("test", OperationKind::Sync, "", "").unwrap();
+    w.journal().finish("test", &run, OperationOutcome::Failed, Ending::because("失敗")).unwrap();
+    for _ in 0..100 {
+        w.journal().deliver_due().unwrap();
+        w.advance(5);
+    }
+    let logged = w.state().said.join("\n");
+    assert!(logged.contains("Discord に送信できませんでした"));
+    let text = all_pages(&b) + &body(&failed) + &logged + &fs::read_to_string(w.paths().var("history.jsonl")).unwrap_or_default();
     println!("実際: 試し送信の応答={}、URL を含む={}、トークンを含む={}", failed.status, text.contains("webhooks/123456"), text.contains("SECRET-token"));
     assert_eq!(failed.status, 400);
     assert!(!text.contains("webhooks/123456") && !text.contains("SECRET-token"));
@@ -878,4 +894,47 @@ fn answers_over_http() {
     println!("実際: POST={}、上限={}", saved.lines().next().unwrap(), w.limits().current().unwrap().describe());
     assert!(saved.starts_with("HTTP/1.1 303") && saved.contains("Location: /settings?done="));
     assert_eq!(w.limits().current().unwrap().max_removed, 20);
+}
+
+/// 履歴を読めないとき、守れているとは示さない。
+#[test]
+fn unreadable_history_is_not_safe() {
+    let w = safe(4);
+    let b = Browser::new(&w);
+    assert_eq!(b.verdict(), "問題ありません");
+    fs::write(w.paths().var("history.jsonl"), [0xff, 0xfe]).unwrap();
+    let shown = PAGES.iter().filter(|p| b.see(p).contains("history.jsonl")).count();
+    println!("実際: 判定={}、理由を示すページ={shown}", b.verdict());
+    assert_eq!((b.verdict().as_str(), shown), ("安全ではありません", 6));
+}
+
+#[test]
+fn ac_0012_19_four_scrubs() {
+    let w = safe(4);
+    w.runner().scrub(false);
+    w.hold().raise_recovering("R").unwrap();
+    w.runner().scrub(false);
+    w.hold().release("R", false).unwrap();
+    w.fake_snapraid("-p", 1, "");
+    w.runner().scrub(false);
+    w.unplug(&w.name_of("d3"));
+    w.runner().scrub(false);
+    let r = w.outcomes(OperationKind::Scrub);
+    let page = Browser::new(&w).see("/history?kind=scrub");
+    println!("実際: 記録={r:?}");
+    assert_eq!(r, [OperationOutcome::Succeeded, OperationOutcome::Held, OperationOutcome::Failed, OperationOutcome::Skipped]);
+    has(&page, &["成功", "停止", "失敗", "見送り"]);
+}
+
+/// 復元と交換の記録が、同じ交換のものと分かる。
+#[test]
+fn ac_0012_20_replacement_and_restore_share_a_work_id() {
+    let w = registered();
+    crate::replace::restore(&w);
+    let of = |kind| w.records(kind).pop().unwrap().work_id;
+    let (restored, replaced) = (of(OperationKind::Restore), of(OperationKind::Replacement));
+    let page = Browser::new(&w).see("/history?kind=recovery");
+    println!("実際: 復元の作業={restored}、交換の作業={replaced}");
+    assert_eq!(restored, replaced);
+    assert_eq!(page.matches(&format!("作業 {}", &replaced[..6])).count(), 2);
 }

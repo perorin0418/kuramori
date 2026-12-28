@@ -29,6 +29,9 @@ pub struct DiskReplacement {
     pub old: DiskIdentity,
     /// この交換で外した HDD の UUID。交換用には選べない（INV-0415）。
     pub removed: Vec<String>,
+    /// 同じ HDD の識別情報。ファイルシステムを読めなくなった HDD は、これで見分ける。
+    #[serde(default)]
+    pub removed_disks: Vec<DiskIdentity>,
     /// まだ読める HDD を、故障の兆候で交換している。
     pub by_sign: bool,
     /// 動いている sync が無いことを確かめ、取り外せる状態にした。
@@ -46,6 +49,13 @@ pub struct DiskReplacement {
 impl DiskReplacement {
     pub fn is_open(&self) -> bool {
         !matches!(self.state, ReplacementState::Completed | ReplacementState::Withdrawn)
+    }
+
+    /// この交換で外した HDD か。`serial_is_shared` は、同じシリアルの HDD がほかにもあること（シリアルでは見分けられない）。
+    pub fn has_removed(&self, uuids: &[String], identity: &DiskIdentity, serial_is_shared: bool) -> bool {
+        let same = |d: &DiskIdentity| (&d.model, &d.serial, d.capacity) == (&identity.model, &identity.serial, identity.capacity);
+        uuids.iter().any(|u| self.removed.contains(u))
+            || (!serial_is_shared && !identity.serial.is_empty() && self.removed_disks.iter().any(same))
     }
 }
 

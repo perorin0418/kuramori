@@ -5,6 +5,7 @@ use crate::foundation::domain::problem::{Outcome, Problem};
 use crate::foundation::infrastructure::env::{Env, random_hex};
 use crate::foundation::infrastructure::store::{self, Lock};
 use crate::inventory::application::inventory::Inventory;
+use crate::inventory::domain::disk_survey::{DiskSurvey, SurveyedDisk};
 use crate::journal::application::journal::Journal;
 use crate::journal::domain::operation_record::{OperationKind, OperationOutcome};
 use crate::protection::application::health::Health;
@@ -15,9 +16,9 @@ use crate::protection::infrastructure::snapraid;
 use crate::provisioning::application::build::Build;
 use crate::provisioning::application::initialize::Initialize;
 use crate::provisioning::application::pool::Pool;
-use crate::provisioning::domain::disk_initialization::{InitializationState, Purpose};
+use crate::provisioning::domain::disk_initialization::{DiskInitialization, InitializationState, Purpose};
 use crate::recovery::domain::disk_replacement::{CapacityRange, DiskReplacement, ReplacementState};
-use crate::recovery::domain::recovery_run::{ParityRebuild, RecoveryState, Scope};
+use crate::recovery::domain::recovery_run::{ParityRebuild, RecoveryRun, RecoveryState, Scope};
 use crate::recovery::domain::shared::{DiskSlot, OperationRecord};
 use std::path::PathBuf;
 
@@ -69,19 +70,9 @@ impl Replacement {
             .ok_or_else(|| Problem::new("進んでいる交換はありません。", "画面の「交換」から始めてください。"))
     }
 
-    /// 欠けている HDD。読み取り専用の理由に残っているものも数える。
-    fn missing(&self) -> Outcome<Vec<DiskSlot>> {
-        let reasons = self.pool.reasons()?;
-        let states = self.pool.states()?;
-        Ok(DiskSlot::ALL
-            .into_iter()
-            .filter(|s| reasons.is_missing(*s) || !states.iter().any(|(x, st)| x == s && st.is_ready()))
-            .collect())
-    }
-
     /// 交換を始められる HDD（欠けているか、故障の兆候がある）。
     pub fn eligible(&self) -> Outcome<Vec<DiskSlot>> {
-        let missing = self.missing()?;
+        let missing = self.pool.missing()?;
         let mut all = vec![];
         for slot in DiskSlot::ALL {
             if missing.contains(&slot) || self.health.has_sign(slot)? {
@@ -93,7 +84,7 @@ impl Replacement {
 
     /// 交換の対象のほかに欠けていれば、始めない（INV-0407）。
     fn refuse_two(&self, slot: DiskSlot) -> Outcome<()> {
-        let others: Vec<String> = self.missing()?.into_iter().filter(|s| *s != slot).map(|s| s.to_string()).collect();
+        let others: Vec<String> = self.pool.missing()?.into_iter().filter(|s| *s != slot).map(|s| s.to_string()).collect();
         if others.is_empty() {
             return Ok(());
         }
@@ -120,7 +111,7 @@ impl Replacement {
         if Trial::new(self.env.clone()).current()?.state == SetupState::Testing {
             return Err(Problem::new("動作の試験が動いています。", "試験が終わってから始めてください。"));
         }
-        let gone = self.missing()?.contains(&slot);
+        let gone = self.pool.missing()?.contains(&slot);
         if !gone && !self.health.has_sign(slot)? {
             return Err(Problem::new(format!("{slot} は正常なので、交換できません。"), "交換できるのは、欠けている HDD か、故障の兆候がある HDD だけです。"));
         }
@@ -137,6 +128,7 @@ impl Replacement {
             state: ReplacementState::Holding,
             old: old.identity.clone(),
             removed: vec![old.uuid.clone()],
+            removed_disks: vec![old.identity.clone()],
             by_sign: !gone,
             can_unplug: false,
             initialization_id: String::new(),
@@ -161,7 +153,28 @@ impl Replacement {
         }
     }
 
+    /// 初期化か復元の依頼を保存した後、交換を保存する前に終わっていたら、その依頼を続きとして引き継ぐ。
+    fn adopt(&self, r: &mut DiskReplacement) -> Outcome<()> {
+        match r.state {
+            ReplacementState::Holding if r.can_unplug => {
+                let mine = |i: &DiskInitialization| i.is_open() && i.purpose == Purpose::Replacement(r.id.clone());
+                let Some(i) = self.initialize.current()?.filter(mine) else { return Ok(()) };
+                r.initialization_id = i.id;
+                r.state = ReplacementState::Initializing;
+            }
+            ReplacementState::Initialized | ReplacementState::Restoring => {
+                let mine = |x: &RecoveryRun| x.is_open() && x.work_id == r.id && x.id != r.recovery_id;
+                let Some(run) = self.restore.current()?.filter(mine) else { return Ok(()) };
+                r.recovery_id = run.id;
+                r.state = ReplacementState::Restoring;
+            }
+            _ => return Ok(()),
+        }
+        self.save(r)
+    }
+
     fn step(&self, mut r: DiskReplacement) -> Outcome<()> {
+        self.adopt(&mut r)?;
         match r.state {
             ReplacementState::Holding if !r.can_unplug => {
                 // 動いている sync と scrub が無いことを、実行権を取って確かめる。
@@ -179,8 +192,10 @@ impl Replacement {
                 let i = self.initialize.current()?.filter(|i| i.id == r.initialization_id);
                 match i {
                     Some(i) if i.state == InitializationState::Mounted => {
+                        // 先に保存する。この後で失敗しても、取りやめられないようにする（INV-0410）。
                         r.registered = true;
                         r.reason.clear();
+                        self.save(&r)?;
                         // 新しい HDD の兆候を数え始める起点を保存する。
                         self.health.check()?;
                         self.pool.attach(r.slot)?;
@@ -209,6 +224,7 @@ impl Replacement {
                         self.save(&r)?;
                         self.settle(r)
                     }
+                    RecoveryState::Superseded => self.start_over(r),
                     _ => Ok(()),
                 }
             }
@@ -251,6 +267,15 @@ impl Replacement {
         Ok(CapacityRange::of(r.slot, &capacities, r.file_bytes))
     }
 
+    /// この交換で外した HDD か（INV-0415）。
+    pub fn has_removed(&self, r: &DiskReplacement, survey: &DiskSurvey, disk: &SurveyedDisk) -> Outcome<bool> {
+        let serial = &disk.identity.serial;
+        let register = self.inventory.register()?.unwrap_or_default();
+        let shared = survey.disks.iter().filter(|d| d.identity.serial == *serial).count() > 1
+            || register.disks.iter().any(|(s, d)| *s != r.slot && d.identity.serial == *serial);
+        Ok(r.has_removed(&disk.uuids, &disk.identity, shared))
+    }
+
     /// 交換用の HDD を選び、初期化を依頼する。
     pub fn choose(&self, disk_key: &str) -> Outcome<()> {
         let _lock = self.lock()?;
@@ -264,7 +289,7 @@ impl Replacement {
             .iter()
             .find(|d| d.identity.key() == disk_key)
             .ok_or_else(|| Problem::new("選んだ HDD が見つかりません。", "HDD の接続を確認し、調べ直してから選んでください。"))?;
-        if disk.uuids.iter().any(|u| r.removed.contains(u)) {
+        if self.has_removed(&r, &survey, disk)? {
             return Err(Problem::new("この交換で外した HDD なので、選べません。", "別の HDD を接続して、調べ直してください。"));
         }
         self.capacity(&r)?.check(disk.identity.capacity)?;
@@ -322,12 +347,12 @@ impl Replacement {
         if !matches!(r.state, ReplacementState::Initialized | ReplacementState::Restoring) {
             return Err(Problem::new("まだ復元の段階ではありません。", "画面を開き直してください。"));
         }
-        let others: Vec<DiskSlot> = self.missing()?.into_iter().filter(|s| *s != r.slot).collect();
+        let others: Vec<DiskSlot> = self.pool.missing()?.into_iter().filter(|s| *s != r.slot).collect();
         if others.is_empty() {
             return Err(Problem::new("ほかの HDD はそろっているので、復元を始められます。", "「復元を依頼する」を押してください。"));
         }
         let mut lost = vec![format!("{} のすべてのファイル", r.slot)];
-        lost.extend(others.iter().map(|s| format!("{s} のすべてのファイル（{} が無いと、{s} も復元できないため）", r.slot)));
+        lost.extend(self.restore.lost_with(r.slot)?);
         r.recovery_id = self.restore.give_up(self.scope(r.slot)?, &r.id, lost)?;
         r.state = ReplacementState::Restoring;
         self.save(&r)
@@ -336,13 +361,19 @@ impl Replacement {
     /// 交換用の HDD も故障したので、さらに別の HDD に替える。
     pub fn replace_again(&self) -> Outcome<()> {
         let _lock = self.lock()?;
-        let mut r = self.open()?;
+        let r = self.open()?;
         if !matches!(r.state, ReplacementState::Initialized | ReplacementState::Restoring) {
             return Err(Problem::new("交換用の HDD は、まだ登録されていません。", "別の HDD を選んでください。"));
         }
         self.restore.supersede(&r.id)?;
-        if let Some(e) = self.pool.layout()?.entries.get(&r.slot) {
-            r.removed.push(e.uuid.clone());
+        self.start_over(r)
+    }
+
+    /// いま登録されている交換用の HDD を外し、別の HDD を選ぶ段階に戻す。
+    fn start_over(&self, mut r: DiskReplacement) -> Outcome<()> {
+        if let Some(d) = self.inventory.register()?.unwrap_or_default().disks.get(&r.slot) {
+            r.removed.push(d.uuid.clone());
+            r.removed_disks.push(d.identity.clone());
         }
         r.state = ReplacementState::Holding;
         r.can_unplug = false;
@@ -357,7 +388,9 @@ impl Replacement {
     pub fn withdraw(&self) -> Outcome<()> {
         let _lock = self.lock()?;
         let mut r = self.open()?;
-        if r.registered {
+        // 登録した直後に終わって、まだ保存していないこともある。
+        let register = self.inventory.register()?.unwrap_or_default();
+        if r.registered || register.disks.get(&r.slot).is_some_and(|d| !r.removed.contains(&d.uuid)) {
             return Err(Problem::new("交換用の HDD をもう登録したので、取りやめられません。", "復元を最後まで進めてください。"));
         }
         if let Some(i) = self.initialize.current()?.filter(|i| i.id == r.initialization_id && i.is_open()) {

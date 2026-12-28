@@ -20,6 +20,11 @@ impl Report {
         self.output.ok()
     }
 
+    /// 最後まで調べ終えたか。check と fix は、読み取りの誤り（I/O エラー）が出るとそこで止まる。
+    pub fn is_complete(&self) -> bool {
+        self.ok() || (self.summary("exit").is_some() && self.summary("error_io") == Some("0"))
+    }
+
     fn summary(&self, name: &str) -> Option<&str> {
         self.log.iter().rev().find(|l| l.len() >= 3 && l[0] == "summary" && l[1] == name).map(|l| l[2].as_str())
     }

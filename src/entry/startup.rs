@@ -5,6 +5,7 @@ use crate::foundation::domain::problem::Problem;
 use crate::foundation::domain::timestamp::Timestamp;
 use crate::foundation::infrastructure::env::Env;
 use crate::journal::application::journal::Journal;
+use crate::journal::domain::history::DailyCheck;
 use crate::provisioning::application::pool::Pool;
 use crate::provisioning::domain::storage_pool::watch_is_due;
 
@@ -22,7 +23,7 @@ pub fn recover(env: &Env) -> Vec<Problem> {
 #[derive(Default)]
 pub struct Ticker {
     last_watch: Option<Timestamp>,
-    last_daily: Option<String>,
+    daily: DailyCheck,
 }
 
 impl Ticker {
@@ -35,11 +36,11 @@ impl Ticker {
         }
         problems.extend(crate::protection::application::service::tick(env));
         problems.extend(crate::recovery::application::service::tick(env));
-        // 1 日 1 回。サービスを起動した直後にも行う。
-        let today = env.now().display().split(' ').next().unwrap_or_default().to_string();
-        if self.last_daily.as_ref() != Some(&today) {
-            problems.extend(Journal::new(env.clone()).daily().err());
-            self.last_daily = Some(today);
+        // サービスを起動した直後にも行う。
+        if self.daily.is_due(&now) {
+            let result = Journal::new(env.clone()).daily();
+            self.daily.end(&now, result.is_ok());
+            problems.extend(result.err());
         }
         problems.extend(Journal::new(env.clone()).deliver_due().err());
         problems

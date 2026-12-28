@@ -3,6 +3,7 @@
 use super::health::Health;
 use super::hold::Hold;
 use super::limits::Limits;
+use super::parity_state;
 use crate::foundation::domain::problem::{Outcome, Problem};
 use crate::foundation::domain::timestamp::Timestamp;
 use crate::foundation::infrastructure::env::{Env, random_hex};
@@ -102,7 +103,7 @@ impl Runner {
         }
         let ending = Ending::because(reason).next(state.next()).files(state.files());
         if let Err(p) = self.journal.finish(OWNER, &run, state.outcome(), ending) {
-            eprintln!("{} の終わりを記録できませんでした：{p}", kind.label());
+            self.env.warn(format!("{} の終わりを記録できませんでした：{p}", kind.label()));
         }
         state
     }
@@ -160,7 +161,7 @@ impl Runner {
         }
         // 欠けを見つけたことを provisioning に伝え、プールを読み取り専用にする。
         if let Err(p) = self.pool.inspect() {
-            eprintln!("プールの点検に失敗しました：{p}");
+            self.env.warn(format!("プールの点検に失敗しました：{p}"));
         }
         Ok(Some(RunState::Skipped(SyncSkip::Missing(missing))))
     }
@@ -201,9 +202,21 @@ impl Runner {
             }
             return Ok(RunState::Skipped(skip));
         }
+        let unfinished = parity_state::is_unfinished(&self.env);
+        if unfinished {
+            parity_state::rebuild(&self.env)?;
+        }
         let report = snapraid::run(&self.env, &snapraid::args(&["sync"]))?;
         if !report.ok() {
             return Ok(report.failure("sync").into());
+        }
+        if unfinished {
+            let checked = parity_state::check(&self.env)?;
+            if !checked.ok() {
+                let p = checked.failure("check");
+                return Ok(Problem::new(format!("パリティを作り直しましたが、検証が通りませんでした。{}", p.cause), p.next).into());
+            }
+            parity_state::mark_finished(&self.env)?;
         }
         store::remove(&self.skipped_path())?;
         Ok(RunState::Succeeded { unchanged })
@@ -215,6 +228,9 @@ impl Runner {
         }
         if let Some(state) = self.check_again()? {
             return Ok(state);
+        }
+        if parity_state::is_unfinished(&self.env) {
+            return Err(Problem::new("パリティの再作成が済んでいないので、点検できません。", "次の sync で、パリティを作り直します。すぐに始めるなら、Pi の端末で sudo kuramori sync を実行してください。"));
         }
         let (percent, days) = (PERCENT.to_string(), OLDER_THAN_DAYS.to_string());
         let args: &[&str] = if full { &["-p", "full", "scrub"] } else { &["-p", &percent, "-o", &days, "scrub"] };

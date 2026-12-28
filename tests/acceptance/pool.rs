@@ -44,7 +44,7 @@ fn ac_0006_01_restricts_when_disk_is_gone() {
         assert!(w.pool_hash(&format!("photos/{d}.txt")).is_some());
     }
     assert_eq!(missing_notices(&w), ["d2"]);
-    assert_eq!((w.ran("curl"), w.journal().notifications().len()), (1, 1));
+    assert_eq!((w.ran("curl"), w.journal().notifications().unwrap().len()), (1, 1));
 }
 
 #[test]

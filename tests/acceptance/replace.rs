@@ -8,14 +8,14 @@ use kuramori::recovery::domain::disk_replacement::{DiskReplacement, ReplacementS
 use kuramori::recovery::domain::recovery_run::{RecoveryRun, RecoveryState};
 use std::fs;
 
-fn now(w: &World) -> DiskReplacement {
+pub fn now(w: &World) -> DiskReplacement {
     w.replacement().advance().unwrap();
     let r = w.replacement().current().unwrap().unwrap();
     println!("実際: 交換={:?}、取り外せる={}、理由={}", r.state, r.can_unplug, r.reason);
     r
 }
 
-fn run(w: &World) -> RecoveryRun {
+pub fn run(w: &World) -> RecoveryRun {
     let r = w.restore().current().unwrap().unwrap();
     println!("実際: 復元={:?}、復元できないもの={:?}、理由={}", r.state, r.unrecovered(), r.reason);
     r
@@ -36,7 +36,7 @@ pub fn begin_missing(w: &World, s: &str, new: &str, size: u64) {
 }
 
 /// 交換用の HDD を選び、確認コードとシリアルを入れて初期化する。
-fn initialize(w: &World, new: &str) {
+pub fn initialize(w: &World, new: &str) {
     w.replacement().choose(&w.key(new)).unwrap();
     let id = now(w).initialization_id;
     if w.init().current().unwrap().unwrap().needs_acknowledgement() {
@@ -46,20 +46,20 @@ fn initialize(w: &World, new: &str) {
     w.replacement().run_initialization().unwrap();
 }
 
-fn restore(w: &World) {
+pub fn restore(w: &World) {
     w.replacement().request_restore().unwrap();
     w.restore().confirm(&w.code()).unwrap();
     let _ = w.restore().execute();
     w.replacement().advance().unwrap();
 }
 
-fn accept(w: &World) {
+pub fn accept(w: &World) {
     w.restore().request_accept().unwrap();
     w.restore().confirm_accept(&w.code()).unwrap();
     w.replacement().advance().unwrap();
 }
 
-fn held(w: &World) -> bool {
+pub fn held(w: &World) -> bool {
     w.sync().outcome() == OperationOutcome::Held
 }
 
@@ -346,7 +346,7 @@ fn ac_0011_21_replacement_disk_fails() {
 }
 
 /// d2 を交換し、1 番のファイルを復元できないところ。
-fn partly() -> World {
+pub fn partly() -> World {
     let w = synced(12);
     // 1 番と同じ位置の 2 番を変えて、1 番を復元できなくする。
     fs::write(at(&w, 2), "changed").unwrap();

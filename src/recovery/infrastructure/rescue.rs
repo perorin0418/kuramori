@@ -3,7 +3,7 @@
 use crate::foundation::domain::port::Cmd;
 use crate::foundation::domain::problem::{Outcome, Problem};
 use crate::foundation::infrastructure::env::{Env, text};
-use crate::protection::domain::parity::Parity;
+use crate::protection::application::parity_state;
 use crate::protection::infrastructure::snapraid::{self, Report};
 use crate::recovery::domain::recovery_run::{FileMark, Target, TargetState};
 use crate::recovery::domain::shared::DiskSlot;
@@ -24,10 +24,11 @@ fn mark(env: &Env, t: &Target) -> Option<FileMark> {
     Some(FileMark { inode: m.ino(), changed_at: (m.ctime(), m.ctime_nsec()), size: m.size() })
 }
 
-/// 中断した直後に、対象のパスに残っているものを覚える。自分（root）が持ち主のファイルだけを、書きかけとみなす。
+/// 書き込みが終わった直後に、対象のパスに残っているものを覚える。自分（root）が持ち主のファイルだけを、書きかけとみなす。
+/// 始める前から人のファイルがあった対象は、書いていないので覚えない。
 pub fn note_partials(env: &Env, targets: &mut [Target]) {
     let own = fs::metadata(env.paths.var("recovery.json")).map(|m| m.uid()).ok();
-    for t in targets.iter_mut().filter(|t| t.state != TargetState::Verified) {
+    for t in targets.iter_mut().filter(|t| t.was_written()) {
         let owner = fs::symlink_metadata(at(env, &t.disk, &t.path)).map(|m| m.uid()).ok();
         t.partial = if owner == own { mark(env, t) } else { None };
     }
@@ -91,6 +92,7 @@ pub fn restore_files(env: &Env, targets: &mut [Target]) -> Outcome<()> {
     }
     for (disk, chosen) in &work {
         let report = snapraid::run(env, &command(&["-a"], disk, targets, chosen, "check"))?;
+        require_complete(&report)?;
         let bad = report.damaged();
         let known = chosen.iter().any(|i| bad.contains(&(disk.clone(), targets[*i].path.clone())));
         for i in chosen {
@@ -103,11 +105,21 @@ pub fn restore_files(env: &Env, targets: &mut [Target]) -> Outcome<()> {
     Ok(())
 }
 
+/// 途中で止まった検証では、残りのファイルが正しいかを決められない。中断として扱い、すべてを未検証のまま残す（INV-0404）。
+fn require_complete(checked: &Report) -> Outcome<()> {
+    if checked.is_complete() {
+        return Ok(());
+    }
+    let p = checked.failure("check");
+    Err(Problem::new(format!("検証が途中で止まったので、復元できたかを確かめられません。{}", p.cause), p.next))
+}
+
 /// 直した結果と検証の結果から、復元できなかったファイルを返す。
 fn leftover(fixed: &Report, checked: &Report, what: &str, of: impl Fn(&str) -> bool) -> Outcome<Vec<String>> {
     if checked.ok() {
         return Ok(vec![]);
     }
+    require_complete(checked)?;
     let files: BTreeSet<String> =
         fixed.unrecoverable().into_iter().chain(checked.damaged()).filter(|(d, _)| of(d)).map(|(_, p)| p).collect();
     if files.is_empty() { Err(checked.failure(what)) } else { Ok(files.into_iter().collect()) }
@@ -121,8 +133,8 @@ pub fn restore_disk(env: &Env, slot: DiskSlot) -> Outcome<Vec<String>> {
 }
 
 pub fn rebuild_parity(env: &Env) -> Outcome<Vec<String>> {
-    let fixed = snapraid::run(env, &snapraid::args(&["-d", Parity::NAME, "fix"]))?;
-    let checked = snapraid::run(env, &snapraid::args(&["-d", Parity::NAME, "check"]))?;
+    let fixed = parity_state::rebuild(env)?;
+    let checked = parity_state::check(env)?;
     leftover(&fixed, &checked, "check", |_| true)
 }
 

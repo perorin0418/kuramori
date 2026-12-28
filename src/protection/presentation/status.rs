@@ -10,6 +10,7 @@ use crate::journal::domain::operation_record::{OperationKind, OperationOutcome, 
 use crate::journal::presentation::history::{last_sync, tone};
 use crate::protection::application::health::{Caution, Health};
 use crate::protection::application::hold::Hold;
+use crate::protection::application::parity_state;
 use crate::protection::application::runner::{OWNER, Runner};
 use crate::protection::application::trial::Trial;
 use crate::protection::domain::change_set::ChangeKind;
@@ -48,7 +49,7 @@ pub fn advice(desk: &Desk) -> Outcome<Vec<Advice>> {
         return Ok(vec![]);
     }
     let mut all = vec![];
-    let synced = last_sync(desk);
+    let synced = last_sync(desk)?;
     let kept = match &synced {
         Some(at) => format!("パリティは、最後の sync（{at}）の時点のまま残しています。"),
         None => "sync がまだ成功していないので、故障した HDD は復元できません。".to_string(),
@@ -68,7 +69,17 @@ pub fn advice(desk: &Desk) -> Outcome<Vec<Advice>> {
             );
         }
     }
-    let history = Journal::new(desk.env.clone()).history();
+    if parity_state::is_unfinished(&desk.env) {
+        all.push(
+            Advice::new(
+                Topic::Protection,
+                "パリティの再作成が済んでいません",
+                "復元か交換が残っていれば、先に終わらせてください。その後の sync で、パリティを作り直します。",
+            )
+            .data("ファイルは失われていませんが、いま HDD が故障すると復元できません。"),
+        );
+    }
+    let history = Journal::new(desk.env.clone()).history()?;
     let skipped = Runner::new(desk.env.clone()).skipped_changes();
     if let Some(r) = latest(&history.records, OperationKind::Sync) {
         match r.outcome {
@@ -110,7 +121,7 @@ fn run_advice(name: &str, r: &OperationRecord) -> Advice {
 
 /// いま動いている sync か scrub。
 pub fn running(desk: &Desk) -> Option<String> {
-    let run = Journal::new(desk.env.clone()).open_runs(OWNER).into_iter().find(|r| matches!(r.kind, OperationKind::Sync | OperationKind::Scrub))?;
+    let run = Journal::new(desk.env.clone()).open_runs(OWNER).into_iter().find(|r| r.ended.is_none() && matches!(r.kind, OperationKind::Sync | OperationKind::Scrub))?;
     Some(format!("{} を実行しています（{} から）", run.kind.label(), run.started_at.display()))
 }
 
@@ -119,8 +130,8 @@ pub fn summary(desk: &Desk) -> Outcome<Html> {
     if !is_built(desk)? {
         return Ok(Html::none());
     }
-    let history = Journal::new(desk.env.clone()).history();
-    let synced = last_sync(desk);
+    let history = Journal::new(desk.env.clone()).history()?;
+    let synced = last_sync(desk)?;
     let absent = Pool::new(desk.env.clone()).states()?.iter().any(|(_, s)| !s.is_ready());
     let held = Hold::new(desk.env.clone()).load()?.reasons;
     let stopped = if absent {
@@ -134,6 +145,7 @@ pub fn summary(desk: &Desk) -> Outcome<Html> {
     };
     let skipped = Runner::new(desk.env.clone()).skipped_changes().is_some();
     let promise = match &synced {
+        _ if parity_state::is_unfinished(&desk.env) => "パリティの再作成が済むまで、HDD の故障には備えられません。",
         _ if absent => "HDD がそろうまで、ほかの HDD の故障には備えられません。",
         Some(_) if skipped => "消したファイルを戻すか、変更を通すまで、HDD が故障したときに復元できないファイルが出ることがあります。",
         Some(_) if !held.is_empty() => "この日時までに保存し、その後変えていないファイルは、HDD が 1 台故障しても復元できる見込みです。",
@@ -277,7 +289,8 @@ pub fn skipped(desk: &Desk) -> Html {
 
 /// 破損を直すコマンド。
 pub fn repair(desk: &Desk) -> Html {
-    let history = Journal::new(desk.env.clone()).history();
+    // 履歴を読めないことは、ほかの場所で示している。
+    let history = Journal::new(desk.env.clone()).history().unwrap_or_default();
     if damage(&history.records).is_none() {
         return Html::none();
     }

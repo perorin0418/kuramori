@@ -42,11 +42,45 @@ pub struct ConfirmationRequest {
     pub created_at: Timestamp,
     pub mistakes: u32,
     pub state: ConfirmationState,
+    /// 終わった理由。
+    #[serde(default)]
+    pub reason: String,
+}
+
+impl ConfirmationState {
+    /// もう使えないか。この後は、記録して消すだけになる。
+    pub fn is_over(&self) -> bool {
+        matches!(self, Self::Used | Self::Expired | Self::Cancelled)
+    }
 }
 
 impl ConfirmationRequest {
     pub fn new(id: String, run_id: String, operation: ConfirmedOperation, code: ConfirmationCode, now: Timestamp) -> Self {
-        Self { id, run_id, operation, code, created_at: now, mistakes: 0, state: ConfirmationState::Waiting }
+        Self { id, run_id, operation, code, created_at: now, mistakes: 0, state: ConfirmationState::Waiting, reason: String::new() }
+    }
+
+    pub fn is_confirmed(&self) -> bool {
+        self.state == ConfirmationState::Confirmed
+    }
+
+    /// 確認済みの依頼を使う。1 回だけ使える（INV-0501）。
+    pub fn spend(&mut self) {
+        self.close(ConfirmationState::Used, "");
+    }
+
+    pub fn expire(&mut self) {
+        self.close(ConfirmationState::Expired, "10 分の期限が切れました。");
+    }
+
+    pub fn cancel(&mut self, reason: &str) {
+        self.close(ConfirmationState::Cancelled, reason);
+    }
+
+    fn close(&mut self, state: ConfirmationState, reason: &str) {
+        if !self.state.is_over() {
+            self.state = state;
+            self.reason = reason.into();
+        }
     }
 
     /// 端末に出すためだけに使う（INV-0502）。
@@ -72,7 +106,7 @@ impl ConfirmationRequest {
         }
         self.mistakes += 1;
         if self.mistakes >= MAX_MISTAKES {
-            self.state = ConfirmationState::Cancelled;
+            self.cancel("5 回間違えたので取り消しました。");
         }
         false
     }

@@ -7,6 +7,7 @@ mod history;
 mod initialize;
 mod package;
 mod pool;
+mod recovery_faults;
 mod replace;
 mod restore;
 mod samples;

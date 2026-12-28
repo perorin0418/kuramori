@@ -257,5 +257,5 @@ fn ac_0012_18_interrupted_build_is_recorded() {
     assert_eq!(r, [OperationOutcome::Interrupted, OperationOutcome::Succeeded]);
     assert_eq!(w.build().current().unwrap().unwrap().state, BuildState::Configured);
     w.advance(72 * 3600 + 60);
-    assert_eq!(w.journal().overdue_hours(), Some(72));
+    assert_eq!(w.journal().overdue_hours().unwrap(), Some(72));
 }

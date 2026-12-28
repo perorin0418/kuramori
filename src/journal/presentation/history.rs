@@ -1,7 +1,7 @@
 //! 履歴・通知の設定・日数の超過。
 
 use crate::foundation::domain::problem::Outcome;
-use crate::foundation::presentation::html::{Html, Press, Tone, badge, button, date, details, files, form, lines, notice, section, submit};
+use crate::foundation::presentation::html::{Html, Press, Tone, badge, button, date, details, files, form, lines, notice, problem, section, submit};
 use crate::foundation::presentation::screen::{Action, Advice, Desk, Topic};
 use crate::foundation::presentation::web::Form;
 use crate::html;
@@ -45,29 +45,32 @@ pub fn tone(outcome: OperationOutcome) -> Tone {
 }
 
 /// 最後に sync が成功した日時。まだ無ければ None。
-pub fn last_sync(desk: &Desk) -> Option<String> {
-    journal(desk).history().last(OperationKind::Sync, OperationOutcome::Succeeded).map(|r| r.at.display())
+pub fn last_sync(desk: &Desk) -> Outcome<Option<String>> {
+    Ok(journal(desk).history()?.last(OperationKind::Sync, OperationOutcome::Succeeded).map(|r| r.at.display()))
 }
 
 /// 72 時間の超過。問題が無ければ空。
-pub fn advice(desk: &Desk) -> Vec<Advice> {
+pub fn advice(desk: &Desk) -> Outcome<Vec<Advice>> {
     let j = journal(desk);
-    let Some(hours) = j.overdue_hours() else { return vec![] };
-    vec![
+    // 通知を読めないときも、問題が無いとは示さない。
+    j.notifications()?;
+    let Some(hours) = j.overdue_hours()? else { return Ok(vec![]) };
+    Ok(vec![
         Advice::new(
             Topic::Overdue,
             format!("最後に sync が成功してから {hours} 時間が過ぎました"),
             "その後に加えたファイルは守られていません。履歴で、sync が止まった理由を確認してください。",
         )
         .link("/history?kind=sync", "sync の履歴を見る"),
-    ]
+    ])
 }
 
 /// すべてのページの上に出す警告（REQ-0012-04）。
 pub fn overdue_banner(desk: &Desk) -> Html {
     match journal(desk).overdue_hours() {
-        Some(h) => notice(Tone::Bad, &format!("最後に sync が成功してから {h} 時間が過ぎました"), html!("<p>その後に加えたファイルは守られていません。</p>")),
-        None => Html::none(),
+        Err(p) => problem(&p),
+        Ok(Some(h)) => notice(Tone::Bad, &format!("最後に sync が成功してから {h} 時間が過ぎました"), html!("<p>その後に加えたファイルは守られていません。</p>")),
+        Ok(None) => Html::none(),
     }
 }
 
@@ -106,7 +109,10 @@ fn row(r: &OperationRecord) -> Html {
 pub fn page(desk: &Desk, query: &Form) -> Html {
     let (key, _, kinds) = KINDS.iter().find(|(k, ..)| *k == query.get("kind")).unwrap_or(&KINDS[0]);
     let at: usize = query.get("page").parse().unwrap_or(1).clamp(1, 100_000);
-    let history = journal(desk).history();
+    let history = match journal(desk).history() {
+        Ok(h) => h,
+        Err(p) => return problem(&p),
+    };
     let all: Vec<&OperationRecord> = history.records.iter().rev().filter(|r| kinds.is_empty() || kinds.contains(&r.kind)).collect();
     let tabs = Html::join(KINDS.iter().map(|(k, name, _)| {
         let here = if k == key { Html(r#" aria-current="true""#.into()) } else { Html::none() };
@@ -122,14 +128,24 @@ pub fn page(desk: &Desk, query: &Form) -> Html {
     let go = |to: usize, text: &str| html!(r#"<a class="button plain" href="/history?kind={}&amp;page={}">{}</a>"#, key, to, text);
     let newer = if at > 1 { go(at - 1, "新しい記録") } else { Html::none() };
     let older = if at < pages { go(at + 1, "古い記録") } else { Html::none() };
-    html!(r#"<ul class="tabs" aria-label="記録の種類">{}</ul>{}<div class="pager">{}{}</div>"#, tabs, body, newer, older)
+    let damaged = match history.damaged.len() {
+        0 => Html::none(),
+        n => notice(Tone::Warn, &format!("読めない記録が {n} 件あります"), html!("<p>/var/lib/kuramori/history.jsonl の一部が壊れています。読めない行は、消さずに残しています。</p>")),
+    };
+    html!(r#"{}<ul class="tabs" aria-label="記録の種類">{}</ul>{}<div class="pager">{}{}</div>"#, damaged, tabs, body, newer, older)
 }
 
 pub fn settings(desk: &Desk) -> Html {
     let j = journal(desk);
-    let on = j.has_webhook();
-    let state = if on { badge(Tone::Good, "通知する") } else { badge(Tone::Quiet, "通知しない") };
-    let missed = j.notifications().iter().filter(|n| n.state == NotificationState::Undelivered).count();
+    let (on, broken) = match j.has_webhook() {
+        Ok(on) => (on, Html::none()),
+        Err(p) => (true, problem(&p)),
+    };
+    let state = if !broken.is_empty() { badge(Tone::Bad, "設定を読めません") } else if on { badge(Tone::Good, "通知する") } else { badge(Tone::Quiet, "通知しない") };
+    let missed = match j.notifications() {
+        Ok(all) => all.iter().filter(|n| n.state == NotificationState::Undelivered).count(),
+        Err(p) => return problem(&p),
+    };
     let missed = if on && missed > 0 {
         notice(Tone::Warn, &format!("Discord に送れなかった通知が {missed} 件あります"), html!("<p>内容は、履歴で確認できます。試し送信で、URL とインターネットの接続を確かめてください。</p>"))
     } else {
@@ -155,8 +171,9 @@ pub fn settings(desk: &Desk) -> Html {
     section(
         "Discord への通知",
         html!(
-            r#"<p>sync の見送りや失敗、HDD の欠けが起きたときに、Discord へ送ります。設定しなくても、画面と履歴には残ります。</p><p>いまの設定：{}</p>{}{}{}{}"#,
+            r#"<p>sync の見送りや失敗、HDD の欠けが起きたときに、Discord へ送ります。設定しなくても、画面と履歴には残ります。</p><p>いまの設定：{}</p>{}{}{}{}{}"#,
             state,
+            broken,
             missed,
             current,
             entry,

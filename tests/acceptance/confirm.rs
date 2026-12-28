@@ -37,7 +37,41 @@ fn ac_0003_02_only_root() {
     ask(&w, "A");
     let e = text_of(kuramori::confirmation::presentation::terminal::render(&w.confirmation(), 1000));
     println!("実際: 表示={e}");
-    assert!(e.contains("sudo") && !e.contains(&w.code()));
+    let status = kuramori::entry::command::run(&w.env(), &["code".to_string()], 1000);
+    println!("実際: 終了コード={status}");
+    assert!(e.contains("sudo") && !e.contains(&w.code()) && status != 0);
+}
+
+/// 使ったことを履歴に残せなくても、同じ確認コードを 2 回は使えない（INV-0501）。
+#[test]
+fn ac_0003_12_not_reused_when_the_record_fails() {
+    let w = World::new();
+    let (id, code) = (ask(&w, "A"), w.code());
+    w.confirmation().confirm(&id, &code, true).unwrap();
+    let path = w.paths().var("history.jsonl");
+    std::fs::write(&path, [0xff, 0xfe]).unwrap();
+    let first = text_of(w.confirmation().consume(&id, GuardedOperation::Restore, "A"));
+    std::fs::remove_file(&path).unwrap();
+    let second = text_of(w.confirmation().consume(&id, GuardedOperation::Restore, "A"));
+    println!("実際: 1 回目={first}\n実際: 2 回目={second}");
+    assert!(first.contains("読めません") && second.contains("済んでいません"));
+    assert_eq!(w.outcomes(OperationKind::Confirmation), [OperationOutcome::Used]);
+}
+
+#[test]
+fn ac_0003_11_fifth_mistake_counts_when_the_record_fails() {
+    let w = World::new();
+    let (id, code) = (ask(&w, "A"), w.code());
+    for _ in 0..4 {
+        let _ = w.confirmation().confirm(&id, &wrong(&code), true);
+    }
+    let path = w.paths().var("history.jsonl");
+    std::fs::write(&path, [0xff, 0xfe]).unwrap();
+    let _ = w.confirmation().confirm(&id, &wrong(&code), true);
+    std::fs::remove_file(&path).unwrap();
+    let e = text_of(w.confirmation().confirm(&id, &code, true));
+    println!("実際: 6 回目の正しいコード={e}");
+    assert!(e.contains("もう使えません"));
 }
 
 #[test]
