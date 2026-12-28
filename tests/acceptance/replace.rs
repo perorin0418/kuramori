@@ -258,7 +258,7 @@ fn ac_0011_15_cut_before_release() {
         w.on("mount", 1, |_| None);
         w.on("findmnt", 99, move |_| {
             let saved = fs::read_to_string(&path).unwrap();
-            (saved.contains("\"state\": \"verified\"") && !w2.state().timers).then(|| std::panic::panic_any(crate::world::PowerCut))
+            (saved.contains("\"state\": \"verified\"") && w2.state().timers.is_empty()).then(|| std::panic::panic_any(crate::world::PowerCut))
         });
         None
     });

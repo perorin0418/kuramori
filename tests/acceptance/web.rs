@@ -123,7 +123,7 @@ impl Browser {
 /// 動作の試験に合格したことにする。
 fn enabled(w: &World) {
     store::save(&w.paths().var("trial.json"), &ProtectionSetup { state: SetupState::Enabled, ..Default::default() }).unwrap();
-    w.with(|s| s.timers = true);
+    w.enable_timers();
 }
 
 fn safe(n: usize) -> World {

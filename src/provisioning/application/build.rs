@@ -14,7 +14,9 @@ use crate::journal::application::journal::{Ending, Journal};
 use crate::journal::domain::operation_record::{OperationKind, OperationOutcome};
 use crate::provisioning::domain::shared::{DiskIdentity, DiskSlot};
 use crate::provisioning::domain::storage_build::{BuildState, StorageBuild};
+use crate::provisioning::domain::disk_initialization::DiskInitialization;
 use crate::provisioning::domain::storage_layout::StorageLayout;
+use crate::provisioning::domain::storage_pool::PoolState;
 use crate::provisioning::infrastructure::{disks, fstab, snapraid_conf};
 use std::collections::BTreeMap;
 use std::path::PathBuf;
@@ -139,6 +141,10 @@ impl Build {
     /// 割り当てを決める。初期化が済んでいて故障していない割り当て名は、変えられない（INV-0219）。
     pub fn assign(&self, wanted: &BTreeMap<DiskSlot, DiskIdentity>) -> Outcome<()> {
         let mut build = self.open()?;
+        let initializing: Option<DiskInitialization> = store::load(&self.env.paths.var("initialization.json"))?;
+        if let Some(i) = initializing.filter(DiskInitialization::is_open) {
+            return Err(Problem::new(format!("{} の初期化が終わっていないので、割り当てを変えられません。", i.slot), "終わるのを待つか、取り消してから変えてください。"));
+        }
         let setup = Software::new(self.env.clone()).check()?;
         if !setup.is_ready() {
             let names: Vec<String> = setup.needed().iter().map(|i| i.name.clone()).collect();
@@ -179,6 +185,7 @@ impl Build {
 
     /// 構築の途中で故障した HDD の登録だけを取り消す。ほかの HDD は、そのまま使う。
     pub fn drop_failed(&self, slot: DiskSlot) -> Outcome<()> {
+        let _lock = self.pool.lock()?;
         let mut build = self.open()?;
         let register = self.inventory.register()?.unwrap_or_default();
         if !register.disks.contains_key(&slot) {
@@ -242,8 +249,19 @@ impl Build {
         self.save(&build)?;
         self.pool.apply().inspect_err(|_| {
             build.state = BuildState::Initialized;
-            let _ = self.save(&build);
+            if let Err(p) = self.save(&build).and_then(|_| self.drop_pool()) {
+                self.env.warn(format!("プールの後始末が済んでいません：{p}"));
+            }
         })
+    }
+
+    /// 作れなかったプールを切り離し、次の起動で OS がマウントしないように、fstab の行も消す。
+    fn drop_pool(&self) -> Outcome<()> {
+        let _lock = self.pool.lock()?;
+        let removed = fstab::write(&self.env, &self.pool.layout()?, None);
+        disks::unmount_pool(&self.env, true)?;
+        store::remove(&self.env.paths.run("pool-mounted.json"))?;
+        removed
     }
 
     /// SnapRAID の設定ファイルを作り、構築を終える。
@@ -254,6 +272,12 @@ impl Build {
             return Err(Problem::new("プールのマウントが残っています。", "先に、プールをマウントしてください。"));
         }
         self.ensure_run(&build)?;
+        // マウントの途中で電源が切れて、OS がマウントしたときも、残す空きと所有者を必ず設定する。
+        self.pool.apply()?;
+        if self.pool.state()? != PoolState::ReadWrite {
+            return Err(Problem::new("/srv/pool に書き込めません。", "5 台の HDD の接続を確認してから、もう一度進めてください。"));
+        }
+        disks::set_owner(&self.env, &self.pool.layout()?, &build.owner)?;
         for slot in DiskSlot::DATA {
             disks::write_keep_file(&self.env, slot)?;
         }
@@ -272,7 +296,17 @@ impl Build {
 
     /// 起動したとき。中断を記録し、対応表だけがある Pi では、前の NAS の設定を作り直す。
     pub fn recover(&self) -> Outcome<()> {
-        match self.current()? {
+        let current = self.current()?;
+        // 新しい HDD を割り当てた後に、前の NAS の対応表を戻したとき。いまの割り当てではなく、対応表に合わせる。
+        if let (Some(b), Some(r)) = (&current, self.inventory.register()?)
+            && !b.is_configured()
+            && r.is_complete()
+            && !b.is_assigned_as(&r.disks.iter().map(|(s, d)| (*s, d.identity.clone())).collect())
+        {
+            self.finish_run(OperationOutcome::Interrupted, Ending::because("前の NAS の対応表が戻されたので、途中の構築をやめました。"))?;
+            return self.readopt();
+        }
+        match current {
             Some(b) if b.is_configured() => self.finish_run(OperationOutcome::Succeeded, Ending::default()),
             Some(_) => self.finish_run(
                 OperationOutcome::Interrupted,
@@ -284,13 +318,19 @@ impl Build {
 
     fn readopt(&self) -> Outcome<()> {
         let Some(register) = self.inventory.register()?.filter(|r| r.is_complete()) else { return Ok(()) };
+        let _lock = self.pool.lock()?;
         let layout = StorageLayout::from_register(&register, &disks_root(&self.env));
         for e in layout.entries.values() {
             disks::prepare_mountpoint(&self.env, std::path::Path::new(&e.mount))?;
         }
         fstab::write(&self.env, &layout, None)?;
         let mounted = mounts::list(&self.env)?;
-        for e in layout.entries.values().filter(|e| mounts::at(&mounted, &e.mount).is_none()) {
+        for e in layout.entries.values() {
+            match mounts::at(&mounted, &e.mount) {
+                Some(m) if m.uuid == e.uuid => continue,
+                Some(_) => disks::unmount(&self.env, &e.mount)?,
+                None => {}
+            }
             let _ = disks::mount_disk(&self.env, e);
         }
         // 所有者は、前の NAS で設定した、HDD の最上位の所有者から分かる。

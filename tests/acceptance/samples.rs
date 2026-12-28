@@ -51,7 +51,7 @@ fn built() -> World {
 fn enabled() -> World {
     let w = built();
     store::save(&w.paths().var("trial.json"), &ProtectionSetup { state: SetupState::Enabled, ..Default::default() }).unwrap();
-    w.with(|s| s.timers = true);
+    w.enable_timers();
     w.runner().scrub(false);
     w.advance(6 * 3600);
     w

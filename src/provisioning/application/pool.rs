@@ -27,6 +27,16 @@ pub struct Pool {
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 struct Mounted {
     branches: Vec<String>,
+    #[serde(default)]
+    minfree: u64,
+}
+
+/// プールを組み立てるのに使う設定。
+struct Plan {
+    id: String,
+    owner: String,
+    minfree: u64,
+    layout: StorageLayout,
 }
 
 impl Pool {
@@ -38,7 +48,8 @@ impl Pool {
         self.env.paths.var("pool.json")
     }
 
-    fn lock(&self) -> Outcome<Lock> {
+    /// fstab とマウントを変える処理は、これを取ってから行う。
+    pub(super) fn lock(&self) -> Outcome<Lock> {
         Lock::wait(&self.env.paths.run("pool.lock"))
     }
 
@@ -74,6 +85,16 @@ impl Pool {
         store::load(&self.env.paths.var("build.json"))
     }
 
+    /// 構築の記録と対応表から作る。プールがまだ無ければ None。
+    fn plan(&self) -> Outcome<Option<Plan>> {
+        let Some(build) = self.build()?.filter(StorageBuild::has_pool) else { return Ok(None) };
+        let layout = self.layout()?;
+        if layout.entries.len() < DiskSlot::ALL.len() {
+            return Err(Problem::new("対応表に、構築した 5 台がそろっていません。", "データ用の HDD にある対応表のコピーから、/var/lib/kuramori/register.json を戻してください。"));
+        }
+        Ok(Some(Plan { id: build.id, owner: build.owner, minfree: build.minfree, layout }))
+    }
+
     fn suspended_path(&self) -> PathBuf {
         self.env.paths.var("watch-suspended.json")
     }
@@ -100,19 +121,27 @@ impl Pool {
     /// 5 台を点検し、欠けがあれば読み取り専用にする（POL-0201-WATCH）。欠けている割り当て名を返す。
     pub fn inspect(&self) -> Outcome<Vec<DiskSlot>> {
         let _lock = self.lock()?;
-        let Some(build) = self.build()?.filter(StorageBuild::has_pool) else { return Ok(vec![]) };
+        let (plan, unreadable) = match self.plan() {
+            Ok(Some(plan)) => (plan, None),
+            Ok(None) => return Ok(vec![]),
+            // 読めない間も、欠けたら読み取り専用にできるように、fstab に書いた構成で点検する。
+            Err(p) => match fstab::saved(&self.env)? {
+                Some((layout, row)) => (Plan { id: String::new(), owner: String::new(), minfree: row.minfree, layout }, Some(p)),
+                None => return Err(p),
+            },
+        };
         if self.is_watch_suspended() {
-            return Ok(vec![]);
+            return unreadable.map_or(Ok(vec![]), Err);
         }
         let mut pool = match self.reasons() {
             Ok(pool) => pool,
             Err(p) => {
                 // 理由を読めない間は、書き込みできる状態にしない。
-                self.switch(&build, None)?;
+                self.switch(&plan, None)?;
                 return Err(p);
             }
         };
-        let states = self.states()?;
+        let states = disks::states(&self.env, &plan.layout)?;
         let found: Vec<(DiskSlot, DiskState)> =
             states.into_iter().filter(|(s, st)| !st.is_ready() && !pool.is_detached(*s)).collect();
         let new: Vec<&(DiskSlot, DiskState)> = found.iter().filter(|(s, _)| !pool.is_missing(*s)).collect();
@@ -120,23 +149,28 @@ impl Pool {
             let target = new.iter().map(|(s, _)| s.name()).collect::<Vec<_>>().join("、");
             let reason =
                 new.iter().map(|(s, st)| format!("{s} が欠けています（{}）", st.describe())).collect::<Vec<_>>().join("。");
-            let run = self.journal.begin(OWNER, OperationKind::Pool, &target, &build.id)?;
+            let run = self.journal.begin(OWNER, OperationKind::Pool, &target, &plan.id)?;
             for (slot, _) in &new {
                 pool.add_missing(*slot);
             }
             store::save(&self.path(), &pool)?;
-            let switched = self.switch(&build, Some(&pool));
+            let switched = self.switch(&plan, Some(&pool));
             self.journal.finish(OWNER, &run, OperationOutcome::Restricted, missing_ending(&reason))?;
             switched?;
         }
-        self.try_remount(&found)?;
-        self.switch(&build, Some(&pool))?;
+        self.try_remount(&plan.layout, &found)?;
+        // 読めない間は、読み取り専用にすることだけを行い、書き込みできる状態には変えない。
+        if unreadable.is_none() || !pool.reasons.is_empty() {
+            self.switch(&plan, Some(&pool))?;
+        }
+        if let Some(p) = unreadable {
+            return Err(p);
+        }
         Ok(found.into_iter().map(|(s, _)| s).collect())
     }
 
     /// 接続し直された HDD を、もう一度マウントしてみる。理由は、人が確認するまで残す。
-    fn try_remount(&self, found: &[(DiskSlot, DiskState)]) -> Outcome<()> {
-        let layout = self.layout()?;
+    fn try_remount(&self, layout: &StorageLayout, found: &[(DiskSlot, DiskState)]) -> Outcome<()> {
         for (slot, state) in found {
             let entry = &layout.entries[slot];
             if !self.env.paths.at("/dev/disk/by-uuid").join(&entry.uuid).exists() {
@@ -152,9 +186,9 @@ impl Pool {
     }
 
     /// 理由と HDD の状態に合わせて、プールをマウントし直す。理由を読めなければ（None）、読み取り専用にする。
-    fn switch(&self, build: &StorageBuild, pool: Option<&StoragePool>) -> Outcome<()> {
-        let layout = self.layout()?;
-        let states = disks::states(&self.env, &layout)?;
+    fn switch(&self, plan: &Plan, pool: Option<&StoragePool>) -> Outcome<()> {
+        let layout = &plan.layout;
+        let states = disks::states(&self.env, layout)?;
         let usable = |slot: &DiskSlot| {
             states.iter().any(|(s, st)| s == slot && st.is_ready()) && !pool.is_some_and(|p| p.is_detached(*slot))
         };
@@ -162,7 +196,8 @@ impl Pool {
         let writable = complete && pool.is_some_and(|p| p.reasons.is_empty());
         // 先に fstab を変える。切り替えの途中で電源が切れても、書き込みできる状態で起動しない（INV-0218）。
         let keep_read_only = pool.is_none_or(|p| !p.reasons.is_empty());
-        fstab::write(&self.env, &layout, Some(fstab::PoolRow { minfree: build.minfree, read_only: keep_read_only }))?;
+        let before = fstab::saved(&self.env)?.map(|(_, row)| row.minfree);
+        fstab::write(&self.env, layout, Some(fstab::PoolRow { minfree: plan.minfree, read_only: keep_read_only }))?;
 
         let branches: Vec<String> = DiskSlot::DATA
             .iter()
@@ -177,12 +212,13 @@ impl Pool {
         };
         let now = self.state()?;
         let record = self.env.paths.run("pool-mounted.json");
-        let same_branches = match store::load::<Mounted>(&record).ok().flatten() {
-            Some(m) => m.branches == branches,
-            // OS が fstab からマウントしたときは、データ用の 4 台がすべてある。
-            None => branches.len() == DiskSlot::DATA.len(),
+        let same = match store::load::<Mounted>(&record).ok().flatten() {
+            // minfree を残していなかったころの記録では、0 になる。
+            Some(m) => m.branches == branches && (m.minfree == plan.minfree || m.minfree == 0),
+            // OS が fstab からマウントしたときは、データ用の 4 台がすべてあり、残す空きは、その行の値になる。
+            None => branches.len() == DiskSlot::DATA.len() && before == Some(plan.minfree),
         };
-        if now == wanted && (now == PoolState::Unmounted || same_branches) {
+        if now == wanted && (now == PoolState::Unmounted || same) {
             return Ok(());
         }
         disks::unmount_pool(&self.env, wanted != PoolState::ReadWrite)?;
@@ -191,11 +227,11 @@ impl Pool {
             PoolState::Unmounted => return Ok(()),
             PoolState::ReadWrite => {
                 disks::mount_pool(&self.env)?;
-                disks::set_owner(&self.env, &layout, &build.owner)?;
+                disks::set_owner(&self.env, layout, &plan.owner)?;
             }
-            PoolState::ReadOnly => disks::mount_pool_degraded(&self.env, &branches, build.minfree)?,
+            PoolState::ReadOnly => disks::mount_pool_degraded(&self.env, &branches, plan.minfree)?,
         }
-        store::save(&record, &Mounted { branches })
+        store::save(&record, &Mounted { branches, minfree: plan.minfree })
     }
 
     /// 理由を変えて、プールを合わせる。書き込みできる状態に戻ったら記録する。
@@ -203,20 +239,20 @@ impl Pool {
         let mut pool = self.reasons()?;
         let before = pool.clone();
         how(&mut pool);
-        let Some(build) = self.build()?.filter(StorageBuild::has_pool) else {
+        let Some(plan) = self.plan()? else {
             return if pool == before { Ok(()) } else { store::save(&self.path(), &pool) };
         };
         if pool == before {
-            return self.switch(&build, Some(&pool));
+            return self.switch(&plan, Some(&pool));
         }
         let was = before.reasons.is_empty();
         let is = pool.reasons.is_empty();
         let run = match (was, is) {
-            (true, false) | (false, true) => Some(self.journal.begin(OWNER, OperationKind::Pool, target, &build.id)?),
+            (true, false) | (false, true) => Some(self.journal.begin(OWNER, OperationKind::Pool, target, &plan.id)?),
             _ => None,
         };
         store::save(&self.path(), &pool)?;
-        let switched = self.switch(&build, Some(&pool));
+        let switched = self.switch(&plan, Some(&pool));
         if let Some(run) = run {
             let (outcome, ending) = if is {
                 (OperationOutcome::Released, Ending::because("読み取り専用にする理由が無くなりました。"))
@@ -235,7 +271,7 @@ impl Pool {
         let states = self.states()?;
         let found: Vec<(DiskSlot, DiskState)> =
             states.into_iter().filter(|(s, st)| slots.contains(s) && !st.is_ready()).collect();
-        self.try_remount(&found)?;
+        self.try_remount(&self.layout()?, &found)?;
         let states = self.states()?;
         for slot in slots {
             if !pool.is_missing(*slot) {
@@ -316,9 +352,9 @@ impl Pool {
     /// プールをいまの理由に合わせる。
     pub fn apply(&self) -> Outcome<()> {
         let _lock = self.lock()?;
-        let Some(build) = self.build()?.filter(StorageBuild::has_pool) else { return Ok(()) };
+        let Some(plan) = self.plan()? else { return Ok(()) };
         let pool = self.reasons();
-        self.switch(&build, pool.as_ref().ok())?;
+        self.switch(&plan, pool.as_ref().ok())?;
         pool.map(|_| ())
     }
 

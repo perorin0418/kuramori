@@ -89,8 +89,9 @@ impl Trial {
         if self.pool.state()? != PoolState::ReadWrite {
             return Err(Problem::new("/srv/pool に書き込めません。", "画面の「状態」で、読み取り専用になっている理由を確認してください。"));
         }
+        let denied = system::selinux_denials(&self.env)?;
         let run = self.journal.begin(OWNER, OperationKind::Trial, "", "")?;
-        setup.start(self.env.now(), run.id, format!("kuramori-trial-{}", random_hex(4)));
+        setup.start(self.env.now(), run.id, format!("kuramori-trial-{}", random_hex(4)), denied);
         self.save(&setup)
     }
 
@@ -109,8 +110,7 @@ impl Trial {
                 TrialItem::Limit => self.limit(&setup),
                 TrialItem::Unmount => self.unmount(),
                 TrialItem::Reboot => {
-                    setup.state = SetupState::AwaitingReboot;
-                    setup.waiting_boot = system::boot_id(&self.env);
+                    setup.await_reboot(system::boot_id(&self.env));
                     return self.save(&setup);
                 }
                 TrialItem::Selinux => self.selinux(&setup),
@@ -271,8 +271,8 @@ impl Trial {
     }
 
     fn selinux(&self, setup: &ProtectionSetup) -> Outcome<()> {
-        let since = setup.started_at.unwrap_or_else(|| self.env.now());
-        let denied = system::selinux_denials(&self.env, &since)?;
+        let mut denied = system::selinux_denials(&self.env)?;
+        denied.retain(|d| !setup.known_denials.contains(d));
         if denied.is_empty() {
             return Ok(());
         }
@@ -292,12 +292,16 @@ impl Trial {
             .remove_folders(&mut setup)
             .and_then(|_| self.must_succeed(&self.runner.sync(SyncMode::Trial(setup.folders.clone())).state))
             .map_err(|p| Problem::new(format!("試験の後始末ができませんでした。{}", p.cause), p.next))
-            .and_then(|_| system::enable_timers(&self.env));
+            .and_then(|_| {
+                let mut enabled = setup.clone();
+                if !enabled.enable() {
+                    return Err(Problem::new("合格していない項目があります。", RETRY));
+                }
+                system::enable_timers(&self.env)?;
+                self.save(&enabled)
+            });
         match done {
             Ok(()) => {
-                setup.state = SetupState::Enabled;
-                setup.folders.clear();
-                self.save(&setup)?;
                 self.record(&setup, OperationOutcome::Succeeded, Ending::because("7 項目とも合格しました。sync と scrub のタイマーを有効にしました。"))
             }
             Err(p) => self.fail(setup, None, p),
@@ -321,6 +325,14 @@ impl Trial {
         if let Err(p) = self.remove_folders(&mut setup) {
             self.env.warn(format!("試験の後始末が済んでいません：{p}"));
         }
+        // 有効にする途中で失敗したか、電源が切れたときも、不合格のままタイマーを動かさない（INV-0301）。
+        let why = match system::disable_timers(&self.env) {
+            Ok(()) => why,
+            Err(p) => Problem::new(
+                format!("{}\nsync と scrub のタイマーを無効にできませんでした：{}", why.cause, p.cause),
+                format!("端末で sudo systemctl disable --now {} を実行してください。\n{}", system::TIMERS.join(" "), why.next),
+            ),
+        };
         setup.fail(item, why.cause.clone(), why.next.clone());
         self.save(&setup)?;
         let label = item.map(|i| format!("「{}」が不合格でした。", i.label())).unwrap_or_default();
@@ -329,9 +341,13 @@ impl Trial {
 
     /// 起動したとき。OS がマウントした状態を見るので、プールの点検より先に呼ぶ。続けて `run` を呼ぶ。
     pub fn recover(&self) -> Outcome<()> {
-        if self.pool.is_watch_suspended() {
-            self.pool.remount_after_trial()?;
-        }
+        // 元に戻せなくても、試験は必ず不合格で終える。
+        let back = if self.pool.is_watch_suspended() { self.pool.remount_after_trial() } else { Ok(()) };
+        self.close_interrupted()?;
+        back
+    }
+
+    fn close_interrupted(&self) -> Outcome<()> {
         let mut setup = self.current()?;
         match setup.state {
             SetupState::Testing => {
@@ -348,8 +364,7 @@ impl Trial {
                 };
                 match result {
                     Ok(()) => {
-                        setup.state = SetupState::Testing;
-                        setup.pass(TrialItem::Reboot);
+                        setup.resume();
                         self.save(&setup)
                     }
                     Err(p) => self.fail(setup, Some(TrialItem::Reboot), p),

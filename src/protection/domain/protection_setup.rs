@@ -69,16 +69,19 @@ pub struct ProtectionSetup {
     /// 了承したときの起動の ID。
     pub approved_boot: Option<String>,
     pub waiting_boot: String,
+    /// 試験を始める前からあった、SELinux の拒否。
+    #[serde(default)]
+    pub known_denials: Vec<String>,
     /// 不合格か、続けられなかった理由。
     pub failure: String,
     pub next: String,
 }
 
 impl ProtectionSetup {
-    pub fn start(&mut self, now: Timestamp, run_id: String, folder: String) {
+    pub fn start(&mut self, now: Timestamp, run_id: String, folder: String, known_denials: Vec<String>) {
         let mut folders = std::mem::take(&mut self.folders);
         folders.push(folder);
-        *self = Self { state: SetupState::Testing, started_at: Some(now), run_id, folders, ..Self::default() };
+        *self = Self { state: SetupState::Testing, started_at: Some(now), run_id, folders, known_denials, ..Self::default() };
     }
 
     pub fn pass(&mut self, item: TrialItem) {
@@ -93,6 +96,28 @@ impl ProtectionSetup {
         self.restoring = None;
         self.failure = reason;
         self.next = next;
+    }
+
+    /// 再起動の了承を待つ。
+    pub fn await_reboot(&mut self, boot_id: String) {
+        self.state = SetupState::AwaitingReboot;
+        self.waiting_boot = boot_id;
+    }
+
+    /// 了承した再起動の後に、自動でマウントされた。
+    pub fn resume(&mut self) {
+        self.state = SetupState::Testing;
+        self.pass(TrialItem::Reboot);
+    }
+
+    /// タイマーを有効にした。7 項目の合格がそろっていなければ、変えずに false を返す（INV-0301）。
+    pub fn enable(&mut self) -> bool {
+        if self.state != SetupState::Testing || !self.all_passed() {
+            return false;
+        }
+        self.state = SetupState::Enabled;
+        self.folders.clear();
+        true
     }
 
     pub fn next_item(&self) -> Option<TrialItem> {

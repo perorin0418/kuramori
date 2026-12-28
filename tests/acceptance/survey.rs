@@ -390,3 +390,23 @@ fn two_surveys_at_once() {
     println!("実際: 中を読めた台数={read:?}");
     assert_eq!(read, [3, 3]);
 }
+
+/// 新しい HDD を割り当てた後に、前の NAS の設定を戻す手順を行っても、前の構成に戻る。
+#[test]
+fn old_nas_steps_after_assigning_a_new_disk() {
+    let w = moved_to_new_pi();
+    let d1 = w.state().disks.iter().find(|d| d.label == "d1").unwrap().uuid.clone();
+    for n in ["sda", "sdb", "sdc", "sdd", "sde"] {
+        w.unplug(n);
+    }
+    w.plug("sdf", "NEW", "N1", 4 * TB, "2-3.1");
+    w.initialize("d1", "sdf", Purpose::Build).unwrap();
+    for n in ["sda", "sdb", "sdc", "sdd", "sde"] {
+        w.replug(n);
+    }
+    w.shell(&w.build().readopt_commands(&w.survey()));
+    let build = w.build().current().unwrap().unwrap();
+    println!("実際: 段階={:?}、d1 が前の HDD={}、プール={}", build.state, w.uuid_of("d1") == d1, w.pool_mode());
+    assert!(build.is_configured() && w.uuid_of("d1") == d1 && w.pool_mode() == "rw");
+    assert!(w.pool().states().unwrap().iter().all(|(_, s)| s.is_ready()));
+}

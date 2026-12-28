@@ -5,7 +5,8 @@ use crate::foundation::domain::problem::{Outcome, Problem};
 use crate::foundation::infrastructure::env::{Env, text};
 use crate::foundation::infrastructure::store;
 use crate::provisioning::domain::shared::DiskSlot;
-use crate::provisioning::domain::storage_layout::StorageLayout;
+use crate::provisioning::domain::storage_layout::{LayoutEntry, StorageLayout};
+use std::collections::BTreeMap;
 
 pub const BEGIN: &str = "# kuramori-begin（この行から kuramori-end までは、kuramori が書き換えます）";
 pub const END: &str = "# kuramori-end";
@@ -41,6 +42,23 @@ fn block(env: &Env, layout: &StorageLayout, pool: Option<PoolRow>) -> String {
     }
     lines.push(END.to_string());
     lines.join("\n") + "\n"
+}
+
+/// いま書かれている構成。対応表か構築の記録を読めない間、欠けを見分けるために使う。
+pub fn saved(env: &Env) -> Outcome<Option<(StorageLayout, PoolRow)>> {
+    let current = store::read_text(&env.paths.fstab())?.unwrap_or_default();
+    let (mut entries, mut pool) = (BTreeMap::new(), None);
+    let rows = current.lines().skip_while(|l| !l.starts_with("# kuramori-begin")).take_while(|l| !l.starts_with(END));
+    for row in rows.filter(|l| !l.starts_with('#')) {
+        let [source, mount, kind, options, ..] = row.split_whitespace().collect::<Vec<_>>()[..] else { continue };
+        if kind == "mergerfs" {
+            let minfree = options.split(',').find_map(|o| o.strip_prefix("minfreespace=")?.parse().ok());
+            pool = minfree.map(|minfree| PoolRow { minfree, read_only: options.split(',').any(|o| o == "ro") });
+        } else if let (Some(uuid), Some(slot)) = (source.strip_prefix("UUID="), mount.rsplit('/').next().and_then(DiskSlot::parse)) {
+            entries.insert(slot, LayoutEntry { uuid: uuid.into(), mount: mount.into() });
+        }
+    }
+    Ok(pool.map(|p| (StorageLayout { entries }, p)))
 }
 
 /// 人が書いた行を残し、kuramori の部分だけを入れ替える。

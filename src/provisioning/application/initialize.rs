@@ -7,7 +7,7 @@ use crate::confirmation::application::confirmation::Confirmation;
 use crate::confirmation::domain::confirmed_operation::GuardedOperation;
 use crate::foundation::domain::problem::{Outcome, Problem};
 use crate::foundation::infrastructure::env::{Env, random_bytes, random_hex};
-use crate::foundation::infrastructure::store;
+use crate::foundation::infrastructure::store::{self, Lock};
 use crate::inventory::application::inventory::Inventory;
 use crate::journal::application::journal::{Ending, Journal, OpenRun};
 use crate::journal::domain::operation_record::{OperationKind, OperationOutcome};
@@ -86,8 +86,14 @@ impl Initialize {
         self.journal.finish(OWNER, &run, outcome, Ending::from(why))
     }
 
+    /// 依頼は 1 つだけなので、依頼と確認を同時に受け付けない。
+    fn lock(&self) -> Outcome<Lock> {
+        Lock::wait(&self.env.paths.run("initialization.lock"))
+    }
+
     /// 初期化を依頼する。調べ直した結果から、確認の内容を作る。
     pub fn request(&self, slot: DiskSlot, disk_key: &str, purpose: Purpose) -> Outcome<DiskInitialization> {
+        let _lock = self.lock()?;
         if let Some(open) = self.current()?.filter(DiskInitialization::is_open) {
             let doing = if open.is_running() { "動いています" } else { "確認を待っています" };
             return Err(Problem::new(format!("{} の初期化が{doing}。", open.slot), "終わるのを待つか、取り消してから依頼してください。"));
@@ -161,6 +167,7 @@ impl Initialize {
 
     /// 人が「退避済みか不要」を選んだ。
     pub fn acknowledge(&self, id: &str) -> Outcome<()> {
+        let _lock = self.lock()?;
         let mut i = self.open(id)?;
         if i.state != InitializationState::Requested {
             return Ok(());
@@ -172,6 +179,7 @@ impl Initialize {
 
     /// 確認コードとシリアルを照合する。通ったら、続けて `run` を呼ぶ。
     pub fn confirm(&self, id: &str, code: &str, serial: &str) -> Outcome<()> {
+        let _lock = self.lock()?;
         let mut i = self.open(id)?;
         if i.needs_acknowledgement() {
             return Err(Problem::new(
@@ -242,6 +250,8 @@ impl Initialize {
         self.save(i)?;
         disks::format(&self.env, &disk.device, i.slot, &i.uuid)?;
 
+        // 点検と同時に、fstab とマウントを変えない。
+        let _lock = self.pool.lock()?;
         let mut layout = StorageLayout::from_register(&register, &disks_root(&self.env));
         let entry = LayoutEntry { uuid: i.uuid.clone(), mount: format!("{}/{}", disks_root(&self.env), i.slot) };
         disks::unmount(&self.env, &entry.mount)?;
@@ -285,10 +295,9 @@ impl Initialize {
             return;
         }
         let restore = || -> Outcome<()> {
-            let mut layout = self.pool.layout()?;
-            fstab::write(&self.env, &layout, self.pool_row()?)?;
+            let _lock = self.pool.lock()?;
+            fstab::write(&self.env, &self.pool.layout()?, self.pool_row()?)?;
             let mount = format!("{}/{}", disks_root(&self.env), i.slot);
-            layout.entries.clear();
             disks::unmount(&self.env, &mount)
         };
         if let Err(p) = restore() {

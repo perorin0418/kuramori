@@ -231,3 +231,25 @@ fn returning_a_missing_disk_needs_the_disk() {
     println!("実際: 結果={e}");
     assert!(e.contains("まだ戻っていません"));
 }
+
+/// 構築の記録か対応表を読めない間も、欠けたら読み取り専用にする。
+#[test]
+fn restricts_while_records_are_unreadable() {
+    for file in ["build.json", "register.json"] {
+        let w = built_with_files();
+        let d2 = w.name_of("d2");
+        let path = w.paths().var(file);
+        let kept = fs::read(&path).unwrap();
+        fs::write(&path, "{ broken").unwrap();
+        assert!(w.pool().inspect().is_err());
+        assert_eq!(w.pool_mode(), "rw", "欠けていなければ変えない");
+        w.unplug(&d2);
+        let e = text_of(w.pool().inspect());
+        println!("実際: {file} が壊れている間のプール={}、誤り={e}", w.pool_mode());
+        assert!(w.pool_mode() == "ro" && e.contains(file));
+        w.replug(&d2);
+        fs::write(&path, kept).unwrap();
+        w.pool().inspect().unwrap();
+        assert_eq!(w.pool_mode(), "ro", "人が確認するまで戻さない");
+    }
+}

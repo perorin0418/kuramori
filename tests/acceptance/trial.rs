@@ -15,7 +15,7 @@ fn show(w: &World) -> ProtectionSetup {
     for r in &s.results {
         println!("実際: {}={}{}", r.item.label(), if r.passed { "合格" } else { "不合格 " }, r.reason);
     }
-    println!("実際: 段階={:?}、理由={}、次の操作={}、タイマー={}", s.state, s.failure, s.next, w.state().timers);
+    println!("実際: 段階={:?}、理由={}、次の操作={}、タイマー={:?}", s.state, s.failure, s.next, w.state().timers);
     s
 }
 
@@ -46,7 +46,7 @@ fn failed_at(w: &World, item: TrialItem) -> ProtectionSetup {
     assert_eq!(s.state, SetupState::Untested);
     let last = s.results.last().unwrap();
     assert!(!last.passed && last.item == item, "{item:?} が不合格になる");
-    assert!(!w.state().timers);
+    assert!(w.state().timers.is_empty());
     s
 }
 
@@ -110,14 +110,14 @@ fn ac_0007_04_timers_after_cleanup() {
     w.reboot();
     w.start_service();
     w.on(" sync", 1, |w| {
-        println!("実際: 後始末の sync の間のタイマー={}", w.state().timers);
-        assert!(!w.state().timers);
+        println!("実際: 後始末の sync の間のタイマー={:?}", w.state().timers);
+        assert!(w.state().timers.is_empty());
         None
     });
     w.trial().run().unwrap();
     let next = w.trial().next_runs().unwrap();
-    println!("実際: 終わった後のタイマー={}、次に動く日時={next:?}", w.state().timers);
-    assert!(w.state().timers && next.len() == 2);
+    println!("実際: 終わった後のタイマー={:?}、次に動く日時={next:?}", w.state().timers);
+    assert!(w.state().timers.len() == 2 && next.len() == 2);
 }
 
 #[test]
@@ -164,7 +164,7 @@ fn ac_0007_08_cleanup_respects_limit() {
     reboot_and_finish(&w);
     let s = show(&w);
     assert_eq!(s.state, SetupState::Untested);
-    assert!(s.failure.contains("件数の上限") && !w.state().timers);
+    assert!(s.failure.contains("件数の上限") && w.state().timers.is_empty());
 }
 
 #[test]
@@ -336,4 +336,66 @@ fn ac_0006_14_no_watch_in_trial() {
     println!("実際: 欠けの記録={} 件、試験の見送り={skipped} 件、プール={}、点検の再開={}", pool.len(), w.pool_mode(), !w.pool().is_watch_suspended());
     assert!(pool.is_empty() && skipped == 2 && w.pool_mode() == "rw" && !w.pool().is_watch_suspended());
     assert_eq!(now(&w).state, SetupState::AwaitingReboot);
+}
+
+/// タイマーを有効にした直後に電源が切れても、合格を保存できていなければ、タイマーを動かさない。
+#[test]
+fn ac_0007_11_power_cut_while_enabling() {
+    let w = World::built();
+    until_reboot(&w);
+    w.trial().approve_reboot().unwrap();
+    w.reboot();
+    w.start_service();
+    w.on("systemctl enable", 1, |w| {
+        w.enable_timers();
+        std::panic::panic_any(crate::world::PowerCut)
+    });
+    w.until_power_cut(|| w.trial().run());
+    assert_eq!(w.state().timers.len(), 2);
+    w.start_service();
+    assert_eq!(show(&w).state, SetupState::Untested);
+    assert!(w.state().timers.is_empty());
+}
+
+/// 片方のタイマーだけが有効になって失敗したときも、両方を無効に戻す。
+#[test]
+fn half_enabled_timers_are_disabled() {
+    let w = World::built();
+    until_reboot(&w);
+    w.on("systemctl enable", 1, |w| {
+        w.with(|s| s.timers.insert("kuramori-sync.timer".into()));
+        Some(crate::world::fail(1, "Failed to enable unit"))
+    });
+    reboot_and_finish(&w);
+    assert!(show(&w).state == SetupState::Untested && w.state().timers.is_empty());
+}
+
+/// 試験の前からあった拒否は数えず、時計が戻った後の拒否は数える。
+#[test]
+fn ac_0007_03_selinux_range() {
+    let old = DENIED.replace("1798340500.123:99", "1798300000.000:7");
+    let w = World::built();
+    w.with(|s| s.avc = old.clone());
+    until_reboot(&w);
+    reboot_and_finish(&w);
+    assert_eq!(show(&w).state, SetupState::Enabled);
+
+    let w = World::built();
+    w.with(|s| s.avc = old.clone());
+    until_reboot(&w);
+    w.with(|s| s.avc = format!("{old}\n{}", DENIED.replace("1798340500.123:99", "1700000000.000:3")));
+    reboot_and_finish(&w);
+    assert!(failed_at(&w, TrialItem::Selinux).failure.contains("1 件"));
+}
+
+/// 試験でアンマウントした HDD を戻す処理が失敗しても、試験は不合格で終わる。
+#[test]
+fn ac_0007_13_remount_fails() {
+    let w = World::built();
+    w.trial().start().unwrap();
+    w.pool().unmount_for_trial(kuramori::inventory::domain::disk_identity::DiskSlot::D1).unwrap();
+    w.on("findmnt", 1, |_| Some(crate::world::fail(1, "findmnt: failed")));
+    let r = w.trial().recover();
+    println!("実際: 結果={r:?}");
+    assert!(r.is_err() && show(&w).state == SetupState::Untested);
 }

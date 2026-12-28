@@ -40,23 +40,24 @@ pub fn free_bytes(env: &Env, at: &str) -> Outcome<u64> {
     })
 }
 
-/// `since` より後の、関係する SELinux の拒否。日時の書き方は言語の設定で変わるので、記録の中の秒で比べる。
-pub fn selinux_denials(env: &Env, since: &Timestamp) -> Outcome<Vec<String>> {
-    let out = env.run(Cmd::new("ausearch", &["--message", "AVC,USER_AVC", "--start", "week-ago", "--raw"]))?;
+/// 監査のログに残っている、関係する SELinux の拒否。
+/// Pi 4 は時計が戻ることがあるので日時では絞らず、呼び出し側が、前に見たものを除く。
+pub fn selinux_denials(env: &Env) -> Outcome<Vec<String>> {
+    // 端末の無いサービスから動かすときは、--input-logs が要る。
+    let out = env.run(Cmd::new("ausearch", &["--input-logs", "--message", "AVC,USER_AVC", "--raw"]))?;
     if !out.ok() && !format!("{}{}", out.stdout, out.stderr).contains("no matches") {
         return Err(Problem::new(format!("SELinux の記録を調べられません。\n{}", out.tail(5)), "audit が入っていて、auditd が動いているかを確認してください。"));
     }
-    let epoch = Timestamp::from_micros(0, since).expect("1970 年の日時");
-    let begin = since.seconds_since(&epoch);
-    let after = |l: &str| {
-        l.split_once("audit(").and_then(|(_, r)| r.split(['.', ':']).next()?.parse::<i64>().ok()).is_none_or(|s| s >= begin)
-    };
     let ours = |l: &str| ["kuramori", "snapraid", "mergerfs"].iter().any(|n| l.contains(n));
-    Ok(out.stdout.lines().filter(|l| l.contains("denied") && ours(l) && after(l)).map(String::from).collect())
+    Ok(out.stdout.lines().filter(|l| l.contains("denied") && ours(l)).map(String::from).collect())
 }
 
 pub fn enable_timers(env: &Env) -> Outcome<()> {
     env.must(Cmd::new("systemctl", &["enable", "--now", TIMERS[0], TIMERS[1]])).map(|_| ())
+}
+
+pub fn disable_timers(env: &Env) -> Outcome<()> {
+    env.must(Cmd::new("systemctl", &["disable", "--now", TIMERS[0], TIMERS[1]])).map(|_| ())
 }
 
 /// タイマーと、次に動く日時。

@@ -84,7 +84,8 @@ pub struct State {
     pub webhook_status: String,
     pub users: BTreeMap<String, u32>,
     pub avc: String,
-    pub timers: bool,
+    /// 有効なタイマーの単位。
+    pub timers: BTreeSet<String>,
     pub reboots: u32,
     pub starve: Option<String>,
     pub now: Timestamp,
@@ -166,7 +167,7 @@ impl World {
             webhook_status: "204".into(),
             users: [("alice".to_string(), 1000), ("root".to_string(), 0)].into(),
             avc: String::new(),
-            timers: false,
+            timers: BTreeSet::new(),
             reboots: 0,
             starve: None,
             now: Timestamp::parse("2026-12-27T12:00:00+09:00").unwrap(),
@@ -384,6 +385,11 @@ impl World {
     }
 
     // ---- コマンドの記録と、割り込み ----
+
+    /// sync と scrub のタイマーを有効にする。
+    pub fn enable_timers(&self) {
+        self.with(|s| s.timers.extend(kuramori::protection::infrastructure::system::TIMERS.map(String::from)));
+    }
 
     pub fn commands(&self) -> Vec<String> {
         self.state().log.iter().map(Cmd::line).collect()
@@ -795,11 +801,12 @@ impl World {
                 if avc.is_empty() { fail(1, "<no matches>") } else { ok(avc) }
             }
             "systemctl" => {
+                let timers = a.iter().filter(|u| u.ends_with(".timer")).map(|u| u.to_string());
                 if a.contains(&"enable") {
-                    self.with(|s| s.timers = true);
-                }
-                if a.contains(&"disable") {
-                    self.with(|s| s.timers = false);
+                    self.with(|s| s.timers.extend(timers));
+                } else if a.contains(&"disable") {
+                    let gone: Vec<String> = timers.collect();
+                    self.with(|s| s.timers.retain(|t| !gone.contains(t)));
                 }
                 if a.contains(&"list-timers") {
                     return ok(json!([{"unit": "kuramori-sync.timer", "next": 1_798_394_400_000_000u64},

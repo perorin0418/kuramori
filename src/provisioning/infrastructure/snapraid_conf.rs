@@ -1,6 +1,7 @@
 //! /etc/snapraid.conf。対応表から作る。
 
-use crate::foundation::domain::problem::Outcome;
+use crate::foundation::domain::port::Cmd;
+use crate::foundation::domain::problem::{Outcome, Problem};
 use crate::foundation::infrastructure::env::{Env, text};
 use crate::foundation::infrastructure::store;
 use crate::inventory::infrastructure::probe::REGISTER_COPY;
@@ -28,10 +29,27 @@ pub fn render(env: &Env, layout: &StorageLayout) -> String {
 pub fn write(env: &Env, layout: &StorageLayout) -> Outcome<()> {
     let path = env.paths.snapraid_conf();
     let new = render(env, layout);
-    if store::read_text(&path)?.as_deref() != Some(new.as_str()) {
-        store::backup(&path, &env.now())?;
-        store::write_atomic(&path, new.as_bytes(), 0o644)?;
-    }
     let folder = env.paths.at("/var/lib/snapraid");
-    std::fs::create_dir_all(&folder).map_err(|e| store::broken(&folder, &e.to_string()))
+    std::fs::create_dir_all(&folder).map_err(|e| store::broken(&folder, &e.to_string()))?;
+    let current = store::read_text(&path)?;
+    if current.as_deref() == Some(new.as_str()) {
+        return Ok(());
+    }
+    store::backup(&path, &env.now())?;
+    store::write_atomic(&path, new.as_bytes(), 0o644)?;
+    let Err(detail) = check(env, &text(&path)) else { return Ok(()) };
+    match current {
+        Some(before) => store::write_atomic(&path, before.as_bytes(), 0o644)?,
+        None => store::remove(&path)?,
+    }
+    Err(Problem::new(
+        format!("書き換えた /etc/snapraid.conf に誤りがあったので、元の内容に戻しました。\n{detail}"),
+        "上の内容を控えて、kuramori の配布元に報告してください。",
+    ))
+}
+
+/// SnapRAID に読ませて検査する。誤りには、設定ファイルのパスが付く。ほかの理由の失敗は、設定の誤りとしない。
+fn check(env: &Env, path: &str) -> Result<(), String> {
+    let out = env.run(Cmd::new("snapraid", &["-c", path, "status"])).map_err(|p| p.to_string())?;
+    if !out.ok() && format!("{}{}", out.stdout, out.stderr).contains(path) { Err(out.tail(5)) } else { Ok(()) }
 }

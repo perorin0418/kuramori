@@ -47,6 +47,9 @@ impl StorageBuild {
         wanted: &BTreeMap<DiskSlot, DiskIdentity>,
         registered: &BTreeMap<DiskSlot, DiskIdentity>,
     ) -> Outcome<()> {
+        if self.state > BuildState::Assigned {
+            return Err(Problem::new("5 台の初期化は済んでいるので、割り当てを変えられません。", "このまま構築を続けてください。"));
+        }
         let mut all = self.assigned.clone();
         all.extend(registered.clone());
         all.extend(wanted.clone());
@@ -61,6 +64,12 @@ impl StorageBuild {
         self.assigned = all;
         self.state = BuildState::Assigned;
         Ok(())
+    }
+
+    /// 割り当てが、この 5 台と同じか。接続位置は、接続し直すと変わるので比べない。
+    pub fn is_assigned_as(&self, disks: &BTreeMap<DiskSlot, DiskIdentity>) -> bool {
+        let same = |a: &DiskIdentity, b: &DiskIdentity| (&a.model, &a.serial, a.capacity) == (&b.model, &b.serial, b.capacity);
+        disks.iter().all(|(slot, d)| self.assigned.get(slot).is_some_and(|a| same(a, d)))
     }
 
     pub fn finish_initialization(&mut self) {

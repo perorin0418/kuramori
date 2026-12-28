@@ -284,3 +284,12 @@ fn ac_0009_20_verdict_without_values() {
     });
     held(&w.sync(), "代替処理済みセクター 3");
 }
+
+/// 登録したときは読めていた SMART を、起点を保存する前に読めなくなった（INV-0316）。
+#[test]
+fn ac_0009_13_lost_before_the_baseline() {
+    let w = World::built();
+    w.edit(&w.name_of("d4"), |d| d.smart.readable = false);
+    println!("実際: 試験の開始={:?}", w.trial().start());
+    held(&w.sync(), "SMART を読めなくなった");
+}

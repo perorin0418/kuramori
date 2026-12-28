@@ -98,7 +98,7 @@ impl Health {
             // 起点は UUID ごとに 1 回だけ保存する。登録したときに既にあった兆候は、確認済みにしない。
             let entry = book
                 .entry(d.uuid.clone())
-                .or_insert_with(|| AcknowledgedSign::baseline(h.smart_readable, d.log_position.clone()));
+                .or_insert_with(|| AcknowledgedSign::baseline(d.smart_readable, d.log_position.clone()));
             if h.smart_readable {
                 entry.note_readable();
             }

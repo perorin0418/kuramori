@@ -1,3 +1,5 @@
+use kuramori::inventory::domain::disk_identity::{DiskCapacity, DiskIdentity};
+use kuramori::inventory::infrastructure::probe;
 use crate::steps::{slot, text_of};
 use crate::world::{TB, World, fail};
 use kuramori::journal::domain::operation_record::{OperationKind, OperationOutcome};
@@ -111,10 +113,14 @@ fn ac_0004_06_content_changed() {
 #[test]
 fn ac_0004_07_os_disk() {
     let w = assigned();
-    let s = w.survey();
-    let mut identity = s.disks[0].identity.clone();
-    identity.model = "SD".into();
-    identity.serial = "OS-SERIAL".into();
+    let os = w.disk("mmcblk0");
+    let identity = DiskIdentity {
+        model: os.model.clone(),
+        serial: os.serial.clone(),
+        capacity: DiskCapacity(os.size),
+        by_id: probe::by_id(&w.env(), "mmcblk0"),
+        port: probe::port(&w.env(), "mmcblk0"),
+    };
     let e = text_of(w.init().request(slot("d1"), &identity.key(), Purpose::Build));
     println!("実際: 結果={e}");
     assert!(e.contains("OS のディスクは選べません") && writes(&w) == 0);
@@ -359,4 +365,18 @@ fn ac_0012_17_interrupted_initialization_is_recorded() {
     let r = w.outcomes(OperationKind::Initialization);
     println!("実際: 初期化の記録={r:?}");
     assert_eq!(r, [OperationOutcome::Failed]);
+}
+
+/// 2 つの依頼が同時に届いても、受け付けるのは 1 つだけ。
+#[test]
+fn only_one_request_at_once() {
+    let w = assigned();
+    let keys = [("d1", w.key("sdd")), ("d2", w.key("sda"))];
+    let runs = keys.map(|(s, k)| {
+        let init = w.init();
+        std::thread::spawn(move || init.request(slot(s), &k, Purpose::Build).is_ok())
+    });
+    let accepted = runs.into_iter().map(|r| r.join().unwrap()).filter(|ok| *ok).count();
+    println!("実際: 受け付けた依頼={accepted}");
+    assert_eq!(accepted, 1);
 }
