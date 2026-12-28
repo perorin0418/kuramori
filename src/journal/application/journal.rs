@@ -244,6 +244,7 @@ impl Journal {
             match sent {
                 Ok(()) => self.change_notice(&notice.record.id, Notification::deliver)?,
                 Err(e) => {
+                    self.change_notice(&notice.record.id, |n| n.wait_from(&self.env.now()))?;
                     let after = self.notifications()?.into_iter().find(|n| n.record.id == notice.record.id);
                     if let Some(n) = after.filter(|n| n.state == NotificationState::Undelivered) {
                         self.env.warn(format!("Discord に送信できませんでした（{} 回）: {e}", n.attempts));

@@ -18,6 +18,8 @@ pub struct Inventory {
     env: Env,
 }
 
+const OUTDATED: &str = "Pi の対応表が、HDD にあるコピーより古いものです（microSD をバックアップに戻したときなど）。「状態」のページに示す手順で、対応表を戻してください。";
+
 /// 登録のたびに書く、対応表のコピーの結果。
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct CopyReport {
@@ -86,7 +88,7 @@ impl Inventory {
                     health: DiskHealth::judge(smart.as_ref(), events, env.now(), &boot),
                     serial_clash: b.serial.is_empty() || candidates.iter().filter(|o| o.serial == b.serial).count() > 1,
                     mark: None,
-                    has_register_copy: matches!(copy, RegisterCopy::Read(_)),
+                    has_register_copy: false,
                     smart_unknown,
                 },
                 copy,
@@ -98,6 +100,7 @@ impl Inventory {
         let old: Vec<&DiskRegister> = copies.iter().filter(|c| current.is_none_or(|r| !r.shares_uuid(c) || c.is_newer_than(r))).collect();
         for (disk, copy) in &mut disks {
             disk.mark = mark(disk, copy, current, &old);
+            disk.has_register_copy = matches!(copy, RegisterCopy::Read(c) if !copies.iter().any(|o| o.is_newer_than(c)));
         }
         let mut disks: Vec<SurveyedDisk> = disks.into_iter().map(|(d, _)| d).collect();
         // 登録済みの HDD とシリアルが同じものが接続されていなくても、取り違えのおそれは残る。
@@ -109,6 +112,7 @@ impl Inventory {
         }
         let blocked = match (&register, os_known) {
             (Err(p), _) => Some(p.to_string()),
+            _ if current.is_some_and(|r| copies.iter().any(|c| c.is_newer_than(r))) => Some(OUTDATED.to_string()),
             (_, false) => Some("どのディスクに OS が入っているかを判定できないので、初期化の対象を選べません。".to_string()),
             _ => None,
         };
@@ -252,6 +256,22 @@ impl Inventory {
         Ok(DiskSlot::DATA.into_iter().filter(stale).collect())
     }
 
+    /// マウントされているデータ用の HDD のうち、Pi の対応表より新しいコピーがあるもの。その中でいちばん新しいコピーのパスを返す。
+    /// microSD を古いバックアップに戻すと、こうなる。
+    pub fn newer_copy(&self) -> Outcome<Option<PathBuf>> {
+        let Some(register) = self.register()? else { return Ok(None) };
+        let mounted = mounts::list(&self.env)?;
+        let copies = DiskSlot::DATA.iter().filter_map(|slot| {
+            let folder = self.env.paths.disk(slot.name());
+            mounts::at(&mounted, &text(&folder))?;
+            let path = folder.join(probe::REGISTER_COPY);
+            // 読めないコピーは比べられない。書き直す対象として、stale_copies が示す。
+            let copy = store::load::<DiskRegister>(&path).ok().flatten()?;
+            copy.is_newer_than(&register).then_some((path, copy))
+        });
+        Ok(copies.reduce(|a, b| if b.1.is_newer_than(&a.1) { b } else { a }).map(|(path, _)| path))
+    }
+
     /// 対応表のコピーを、マウントされているデータ用の HDD すべてに書き直す。
     pub fn rewrite_copies(&self) -> Outcome<CopyReport> {
         match self.register()? {
@@ -275,6 +295,10 @@ impl Inventory {
 
     /// 対応表を保存し、マウントされているデータ用の HDD すべてにコピーする（INV-0108）。
     fn save(&self, register: &DiskRegister) -> Outcome<CopyReport> {
+        // 古い対応表で、正しいコピーを上書きしない。
+        if self.newer_copy()?.is_some() {
+            return Err(Problem::new(OUTDATED, "示された手順のとおりに対応表を戻してから、やり直してください。"));
+        }
         store::save(&self.path(), register)?;
         let mut report = CopyReport::default();
         let mounted_now = mounts::list(&self.env).unwrap_or_default();

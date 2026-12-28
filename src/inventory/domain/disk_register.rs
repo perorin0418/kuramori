@@ -94,9 +94,15 @@ impl DiskRegister {
         other.disks.values().any(|d| self.slot_of_uuid(&d.uuid).is_some())
     }
 
-    /// 最後に HDD を登録したのが、`other` より後か。
+    /// 同じ NAS の対応表で、`other` より後のものか。
     pub fn is_newer_than(&self, other: &DiskRegister) -> bool {
-        self.disks.values().any(|d| other.disks.values().all(|o| d.registered_at.millis_since(&o.registered_at) > 0))
+        // 外した記録があるほうが新しい。Pi は時計を持たず、日時が戻ることがあるので、日時より先に比べる。
+        let has_removed = |a: &DiskRegister, b: &DiskRegister| b.disks.values().any(|d| a.removed_with_uuid(&d.uuid).is_some());
+        if has_removed(self, other) || has_removed(other, self) {
+            return has_removed(self, other);
+        }
+        self.shares_uuid(other)
+            && self.disks.values().any(|d| other.disks.values().all(|o| d.registered_at.millis_since(&o.registered_at) > 0))
     }
 
     pub fn is_complete(&self) -> bool {

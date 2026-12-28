@@ -543,8 +543,12 @@ impl World {
                 .cloned()
         };
         let Some(d) = found else { return fail(32, format!("mount: {target}: can't find {source}.")) };
-        self.put_link(target, &d.content);
         let mode = if options.split(',').any(|o| o == "ro") { "ro" } else { "rw" };
+        // 同じファイルシステムを、読み書きの違う状態では重ねてマウントできない。
+        if self.state().mounts.iter().any(|m| m.uuid == d.uuid && !m.options.starts_with(mode)) {
+            return fail(32, format!("mount: {target}: {source} already mounted or mount point busy."));
+        }
+        self.put_link(target, &d.content);
         self.with(|s| {
             s.mount_options.push(options.to_string());
             s.mounts.push(Mounted {

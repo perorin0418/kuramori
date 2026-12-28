@@ -195,6 +195,16 @@ impl Runner {
         if unfinished {
             let checked = parity_state::check(&self.env)?;
             if !checked.ok() {
+                let files: Vec<String> = checked.damaged().into_iter().map(|(disk, path)| format!("{disk}: {path}")).collect();
+                if !files.is_empty() {
+                    return Ok(RunState::Failed {
+                        why: Problem::new(
+                            format!("パリティを作り直しましたが、中身の壊れたファイルが {} 件あるので、守れていません。", files.len()),
+                            "一覧のファイルを、正しい内容で置き直すか削除してから、もう一度 sync を実行してください。パリティも作り直しているので、snapraid では直せません。",
+                        ),
+                        files,
+                    });
+                }
                 let p = checked.failure("check");
                 return Ok(Problem::new(format!("パリティを作り直しましたが、検証が通りませんでした。{}", p.cause), p.next).into());
             }

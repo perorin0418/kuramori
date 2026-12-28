@@ -7,7 +7,7 @@ derives_from:
 
 ## AI が決めたこと
 
-- **前の起動の I/O エラー**：起動ごとの sdb などの名前と UUID の対応を /var/lib/kuramori/device-names.json に 50 回分残し、ログの名前を HDD に結び付ける。対応が分からない I/O エラーは、すべての HDD の兆候にする。
+- **前の起動の I/O エラー**：起動ごとの sdb などの名前と、UUID・シリアルの対応を /var/lib/kuramori/device-names.json に 50 回分残し、ログの名前を HDD に結び付ける。どちらも読めなかったか、シリアルの無いディスクの I/O エラーは、すべての HDD の兆候にする。
 - **I/O エラーとみなす記録**：「I/O error」と「critical medium error」。
 - **SMART の値の表が無いとき**：総合判定が合格でも、読めたとしない。不合格なら兆候にする。
 - **総合判定だけが分かるとき**：不合格は兆候として示し、SMART を読めたとはしない。

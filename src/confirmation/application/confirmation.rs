@@ -84,6 +84,11 @@ impl Confirmation {
         if !request.state.is_over() && !request.is_expired(&self.env.now()) {
             return Ok(Some(request));
         }
+        if !request.state.is_over() {
+            // 気づいたのが後でも、期限の切れた時刻で残す。時計が戻っていれば、いまの時刻にする。
+            let (now, expired) = (self.env.now(), request.expires_at());
+            request.ended_at = Some(if now.millis_since(&expired) > 0 { expired } else { now });
+        }
         request.expire();
         self.end(&request)?;
         Ok(None)
@@ -173,13 +178,15 @@ impl Confirmation {
 
     /// 人が画面で取り消す。もう終わっていれば、取り消せたとは答えない。
     pub fn cancel_waiting(&self, id: &str) -> Outcome<()> {
-        if !self.is_waiting(id)? {
-            return Err(Problem::new(
+        let _lock = self.lock()?;
+        let mut request = self.current()?.filter(|r| r.id == id).ok_or_else(|| {
+            Problem::new(
                 "この依頼は、もう取り消せません（使用済み・期限切れ・取り消し済みのどれか）。",
                 "画面を開き直して、いまの状態を確認してください。",
-            ));
-        }
-        self.cancel(id, "人が取り消しました。")
+            )
+        })?;
+        request.cancel("人が取り消しました。");
+        self.end(&request)
     }
 
     /// 起動したときに、依頼のファイルが無いのに終わりが記録されていないものを、取り消しとして記録する。

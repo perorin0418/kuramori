@@ -46,6 +46,7 @@ pub struct SurveyedDisk {
     pub mark: Option<Mark>,
     /// 読み取れる対応表のコピーがある。
     #[serde(default)]
+    /// 読み取れる対応表のコピーがあり、同じ NAS のコピーの中でいちばん新しいか。
     pub has_register_copy: bool,
     /// smartctl を起動できなかったか、時間切れになった。SMART を読める HDD かは、まだ分からない。
     #[serde(default)]

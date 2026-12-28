@@ -56,7 +56,10 @@ impl Trial {
     }
 
     pub fn current(&self) -> Outcome<ProtectionSetup> {
-        Ok(store::load(&self.path())?.unwrap_or_default())
+        let setup = store::load(&self.path()).map_err(|p| {
+            Problem::new(p.cause, format!("{} その後、動作の試験を最初からやり直してください。合格するまで、毎晩の sync は動きません。", p.next))
+        })?;
+        Ok(setup.unwrap_or_default())
     }
 
     fn save(&self, setup: &ProtectionSetup) -> Outcome<()> {

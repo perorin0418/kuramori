@@ -43,6 +43,11 @@ impl Notification {
     /// 送信を 1 回試みる。成功と分かるまでは、失敗したものとして、次に送り直す時刻を決める。
     pub fn miss(&mut self, now: &Timestamp) {
         self.attempts += 1;
+        self.wait_from(now);
+    }
+
+    /// 失敗が分かった時刻から、次に送り直すまでの間を数え直す。送信には時間がかかることがある。
+    pub fn wait_from(&mut self, now: &Timestamp) {
         match RETRY_SECONDS.get(self.attempts as usize - 1) {
             Some(wait) => self.due = now.plus_seconds(*wait),
             None => self.state = NotificationState::Undelivered,

@@ -170,6 +170,17 @@ fn register_again(desk: &Desk, _: &Form) -> Outcome<()> {
 /// 接続位置の変化と、対応表のコピーを書けていない HDD。
 pub fn registration(desk: &Desk) -> Outcome<Html> {
     let inventory = Inventory::new(desk.env.clone());
+    let outdated = Build::new(desk.env.clone()).update_register_commands()?;
+    if !outdated.is_empty() {
+        return Ok(notice(
+            Tone::Bad,
+            "Pi の対応表が古くなっています",
+            html!(
+                "<p>microSD をバックアップに戻した後などに起こります。使っている HDD を「欠けている」と示すことがあるので、交換や初期化はしないでください。Pi の端末で次のコマンドを順に実行すると、HDD に残っている新しい対応表に戻せます。</p>{}",
+                commands(&outdated)
+            ),
+        ));
+    }
     let moved = inventory.last_survey().map(|s| inventory.moved_ports(&s)).unwrap_or_default();
     let stale = inventory.stale_copies()?;
     let again = |label| button("/register/again", Press::Plain, label, &[]);

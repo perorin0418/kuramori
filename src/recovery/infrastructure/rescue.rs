@@ -36,7 +36,14 @@ pub fn note_partials(env: &Env, targets: &mut [Target]) {
 
 /// 書き込む前に、対象のパスを空ける。書きかけのファイルは消し、ほかのファイルがあれば復元できないものとする。
 pub fn clear_way(env: &Env, targets: &mut [Target]) -> Outcome<()> {
-    for t in targets.iter_mut().filter(|t| t.state != TargetState::Verified) {
+    for t in targets.iter_mut() {
+        // 検証した後に無くなったファイルを、復元できたことにしない。
+        if t.state == TargetState::Verified {
+            if fs::symlink_metadata(at(env, &t.disk, &t.path)).is_ok() {
+                continue;
+            }
+            t.state = TargetState::Pending;
+        }
         let path = at(env, &t.disk, &t.path);
         if t.partial.is_some() && mark(env, t) == t.partial {
             fs::remove_file(&path)
@@ -90,6 +97,9 @@ pub fn restore_files(env: &Env, targets: &mut [Target]) -> Outcome<()> {
         // 復元できないファイルがあっても続ける。結果は、次の検証で決める。
         snapraid::run(env, &command(&["-m"], disk, targets, chosen, "fix"))?;
     }
+    for disk in work.iter().map(|(d, _)| d).collect::<BTreeSet<_>>() {
+        flush(env, disk)?;
+    }
     for (disk, chosen) in &work {
         let report = snapraid::run(env, &command(&["-a"], disk, targets, chosen, "check"))?;
         require_complete(&report)?;
@@ -103,6 +113,12 @@ pub fn restore_files(env: &Env, targets: &mut [Target]) -> Outcome<()> {
         }
     }
     Ok(())
+}
+
+/// 書いた内容を HDD に書き終える。検証はメモリに残った内容を読むので、先に終えておかないと、
+/// 結果を保存した後の電源断で、検証したはずのファイルが失われる（INV-0404）。
+pub fn flush(env: &Env, disk: &str) -> Outcome<()> {
+    env.must(Cmd::new("sync", &["--file-system", &text(&env.paths.disk(disk))]).timeout(0)).map(|_| ())
 }
 
 /// 途中で止まった検証では、残りのファイルが正しいかを決められない。中断として扱い、すべてを未検証のまま残す（INV-0404）。
@@ -128,12 +144,14 @@ fn leftover(fixed: &Report, checked: &Report, what: &str, of: impl Fn(&str) -> b
 pub fn restore_disk(env: &Env, slot: DiskSlot) -> Outcome<Vec<String>> {
     let name = slot.name();
     let fixed = snapraid::run(env, &snapraid::args(&["-d", name, "fix"]))?;
+    flush(env, name)?;
     let checked = snapraid::run(env, &snapraid::args(&["-d", name, "-a", "check"]))?;
     leftover(&fixed, &checked, "check", |d| d == name)
 }
 
 pub fn rebuild_parity(env: &Env) -> Outcome<Vec<String>> {
     let fixed = parity_state::rebuild(env)?;
+    flush(env, DiskSlot::Parity1.name())?;
     let checked = parity_state::check(env)?;
     leftover(&fixed, &checked, "check", |_| true)
 }

@@ -110,8 +110,12 @@ fn parity_with_corrupt_file_stays_unfinished() {
     let left = parity_state::is_unfinished(&w.env());
     accept(&w);
     let s = w.sync();
-    println!("実際: 作り直しが残っている={left}、sync={:?} {}", s.outcome(), s.reason());
+    println!("実際: 作り直しが残っている={left}、sync={:?} {}、一覧={:?}、次の操作={}", s.outcome(), s.reason(), s.files(), s.next());
     assert!(left && !s.is_success());
+    assert!(s.files() == ["d2: photos/0001.jpg"] && s.next().contains("置き直すか削除"));
+    fs::remove_file(at(&w, 1)).unwrap();
+    w.sync_pool();
+    assert!(w.sync().is_success());
 }
 
 /// fstab を書けなくても、欠けたら書き込みを止める（INV-0215）。
@@ -166,7 +170,8 @@ fn power_cut_between_the_two_files() {
     w.pool().inspect().unwrap();
     let register = fs::read_to_string(w.paths().var("register.json")).unwrap();
     w.build().drop_failed(slot("d3")).unwrap();
-    fs::write(w.paths().var("register.json"), register).unwrap();
+    let copies = ["d1", "d2", "d4"].map(|s| w.paths().disk(s).join(".kuramori-register.json"));
+    copies.into_iter().chain([w.paths().var("register.json")]).for_each(|p| fs::write(p, &register).unwrap());
     w.reboot();
     w.start_service();
     drop_and_finish(&w, "保存の間");
@@ -320,24 +325,135 @@ fn unreadable_copy_is_not_absent() {
     assert!(d.mark == Some(Mark::OldNas) && s.refusal(d).is_some());
 }
 
-/// microSD を交換より前のバックアップに戻しても、いま使っている HDD を初期化の対象にしない（REQ-0001-03）。
+/// microSD を交換より前のバックアップに戻しても、いま使っている HDD を消さず、示した手順で元に戻せる（REQ-0001-03）。
+/// 交換したときに時計が戻っていても、見分けられる。
 #[test]
 fn older_register_does_not_free_the_disk_in_use() {
-    for (name, size) in [("d2", 2 * TB), ("parity1", 4 * TB)] {
+    for (name, size, clock) in [("d2", 2 * TB, 60), ("parity1", 4 * TB, 60), ("d2", 2 * TB, -90_000)] {
         let w = synced(12);
         let before = fs::read_to_string(w.paths().var("register.json")).unwrap();
-        w.advance(60);
+        w.advance(clock);
         begin_missing(&w, name, "sdf", size);
         initialize(&w, "sdf");
         restore(&w);
         assert_eq!(now(&w).state, ReplacementState::Completed);
+        let copy = w.paths().disk("d1").join(".kuramori-register.json");
+        let kept = fs::read_to_string(&copy).unwrap();
         fs::write(w.paths().var("register.json"), before).unwrap();
+        w.start_service();
+
         let s = w.survey();
         let d = s.disks.iter().find(|d| d.device == "/dev/sdf").unwrap();
-        let steps = w.build().readopt_commands(&s);
-        println!("実際: {name} の印={:?}、理由={:?}、手順={} 件", d.mark, s.refusal(d), steps.len());
-        assert!(d.mark == Some(Mark::OldNas) && s.refusal(d).is_some() && !steps.is_empty());
+        println!("実際: {name} の印={:?}、理由={:?}", d.mark, s.refusal(d));
+        assert!(d.mark == Some(Mark::OldNas) && s.refusal(d).is_some());
+        assert!(w.inventory().rewrite_copies().is_err() && w.inventory().update_ports(&s).is_err());
+        assert_eq!(fs::read_to_string(&copy).unwrap(), kept);
+
+        let steps = w.build().update_register_commands().unwrap();
+        println!("実際: 手順={steps:?}");
+        w.shell(&steps);
+        assert_eq!(w.uuid_of(name), w.disk("sdf").uuid);
+        assert!(w.build().update_register_commands().unwrap().is_empty());
+        w.health().check().unwrap();
+        w.replacement().confirm_returned(&w.health().last().unwrap().id).unwrap();
+        assert_eq!(w.pool_mode(), "rw");
     }
+}
+
+/// OS を入れ直した Pi に、前に外した HDD も接続されているとき、いちばん新しいコピーから戻す。
+#[test]
+fn restores_from_the_latest_copy() {
+    let w = synced(12);
+    let old = w.name_of("d2");
+    begin_missing(&w, "d2", "sdf", 2 * TB);
+    initialize(&w, "sdf");
+    restore(&w);
+    w.edit(&old, |d| d.port = "2-3.4".into());
+    w.replug(&old);
+    w.reboot();
+    fs::remove_dir_all(w.root().join("var/lib/kuramori")).unwrap();
+    fs::write(w.root().join("etc/fstab"), "").unwrap();
+    w.reboot();
+    let steps = w.build().readopt_commands(&w.survey());
+    println!("実際: 手順={steps:?}");
+    w.shell(&steps);
+    assert_eq!(w.uuid_of("d2"), w.disk("sdf").uuid);
+}
+
+/// microSD に書けなくても、欠けたら書き込みを止める（INV-0215）。
+#[test]
+fn missing_disk_stops_writes_without_the_state_folder() {
+    let w = World::built();
+    let path = w.paths().var("runs");
+    fs::remove_dir_all(&path).unwrap();
+    fs::write(&path, "").unwrap();
+    w.unplug(&w.name_of("d2"));
+    let e = text_of(w.pool().inspect());
+    println!("実際: 結果={e}、プール={}", w.pool_mode());
+    assert!(e != "受け付けた" && w.pool_mode() == "ro");
+}
+
+/// やり直しの確認が期限切れになっても、動かしていない復元を履歴に加えない（INV-0413）。
+#[test]
+fn expired_retry_is_not_a_run() {
+    let w = synced(12);
+    delete(&w, 0..1);
+    w.restore().search().unwrap();
+    w.restore().request(&["photos/0000.jpg".into()]).unwrap();
+    w.restore().confirm(&w.code()).unwrap();
+    w.on(" fix", 1, |w| {
+        break_history(w);
+        Some(Err("途中で止まった".into()))
+    });
+    let _ = w.restore().execute();
+    mend_history(&w);
+    // 起動し直さずにやり直しても、前の中断は残る。
+    w.restore().retry().unwrap();
+    assert_eq!(w.outcomes(OperationKind::Restore), [OperationOutcome::Interrupted]);
+    w.advance(601);
+    w.tick();
+    w.start_service();
+    println!("実際: 記録={:?}", w.outcomes(OperationKind::Restore));
+    assert_eq!(w.outcomes(OperationKind::Restore), [OperationOutcome::Interrupted]);
+    w.restore().retry().unwrap();
+    w.restore().confirm(&w.code()).unwrap();
+    w.restore().execute().unwrap();
+    assert_eq!(w.outcomes(OperationKind::Restore), [OperationOutcome::Interrupted, OperationOutcome::Succeeded]);
+}
+
+/// 期限切れに気づくのが遅れても、期限の切れた時刻で残す。
+#[test]
+fn expiry_is_recorded_at_the_deadline() {
+    let w = World::with_disks();
+    w.build().assign(&w.survey().propose().unwrap().0).unwrap();
+    w.init().request(slot("d1"), &w.key("sdd"), Purpose::Build).unwrap();
+    let deadline = w.state().now.plus_seconds(600);
+    w.advance(86_400);
+    w.start_service();
+    let all = w.records(OperationKind::Confirmation);
+    println!("実際: 記録={:?}、期限={}", all.iter().map(|r| r.at.display()).collect::<Vec<_>>(), deadline.display());
+    assert_eq!(all.iter().map(|r| (r.outcome, r.at)).collect::<Vec<_>>(), [(OperationOutcome::Expired, deadline)]);
+}
+
+/// 送信に時間がかかっても、送り直すまでの間を空ける（INV-0605）。
+#[test]
+fn slow_failure_still_waits() {
+    let w = World::new();
+    w.journal().set_webhook("https://discord.com/api/webhooks/1/a").unwrap();
+    let run = w.journal().begin("test", OperationKind::Sync, "", "").unwrap();
+    w.journal().finish("test", &run, OperationOutcome::Failed, Ending::because("失敗")).unwrap();
+    w.on("curl", 1, |w| {
+        w.advance(20);
+        Some(fail(28, "timed out"))
+    });
+    w.journal().deliver_due().unwrap();
+    w.advance(5);
+    w.journal().deliver_due().unwrap();
+    let early = w.ran("curl");
+    w.advance(5);
+    w.journal().deliver_due().unwrap();
+    println!("実際: 5 秒後={early} 回、10 秒後={} 回", w.ran("curl"));
+    assert_eq!((early, w.ran("curl")), (1, 2));
 }
 
 /// 割り当て案は、接続している HDD の数で決める（INV-0105）。
@@ -398,9 +514,16 @@ fn earlier_work_is_settled_first() {
 #[test]
 fn files_wait_for_the_replacement() {
     let w = registered();
-    let e = text_of(w.restore().search().and_then(|_| w.restore().request(&["photos/0001.jpg".into()])));
+    w.replacement().request_restore().unwrap();
+    w.restore().confirm(&w.code()).unwrap();
+    w.restore().execute().unwrap();
+    // 停止は解除したが、交換はまだ終わりを保存していない。
+    assert!(w.hold().load().unwrap().reasons.is_empty());
+    assert_eq!(w.replacement().current().unwrap().unwrap().state, ReplacementState::Restoring);
+    delete(&w, 0..1);
+    let e = text_of(w.restore().search().and_then(|_| w.restore().request(&["photos/0000.jpg".into()])));
     println!("実際: 結果={e}");
-    assert!(e.contains("終わっていない"));
+    assert!(e.contains("終わっていない交換があります"));
 }
 
 /// 復元の終わりを履歴に残せなくても、次に起動したときに残す。
@@ -445,6 +568,63 @@ fn result_is_saved_before_the_owner_changes() {
     w.restore().confirm(&w.code()).unwrap();
     w.restore().execute().unwrap();
     assert!(at(&w, 0).exists() && run(&w).state == RecoveryState::Verified);
+}
+
+/// 検証の結果は、HDD に書き終えてから保存する。その後に無くなったファイルは、もう一度復元する（INV-0404）。
+#[test]
+fn verified_only_after_writing_to_the_disk() {
+    let w = synced(12);
+    delete(&w, 0..1);
+    w.restore().search().unwrap();
+    w.restore().request(&["photos/0000.jpg".into()]).unwrap();
+    w.restore().confirm(&w.code()).unwrap();
+    w.on("sync --file-system", 1, |w| {
+        println!("実際: 書き終える前の対象={:?}", run(w).targets[0].state);
+        assert!(w.ran("-a -d d1") == 0 && run(w).targets[0].state == TargetState::Pending);
+        None
+    });
+    w.cut_power_at("chown");
+    w.until_power_cut(|| w.restore().execute());
+    assert!(w.ran("sync --file-system") > 0);
+    fs::remove_file(at(&w, 0)).unwrap();
+    w.start_service();
+    w.restore().retry().unwrap();
+    w.restore().confirm(&w.code()).unwrap();
+    w.restore().execute().unwrap();
+    println!("実際: もう一度復元した={}", at(&w, 0).exists());
+    assert!(at(&w, 0).exists() && run(&w).state == RecoveryState::Verified);
+}
+
+/// HDD に書き終えられなければ、復元を成功にしない。
+#[test]
+fn failed_flush_is_not_verified() {
+    for part in ["d2", "parity1"] {
+        let w = synced(12);
+        begin_missing(&w, part, "sdf", if part == "d2" { 2 * TB } else { 4 * TB });
+        initialize(&w, "sdf");
+        w.on("sync --file-system", 1, |_| Some(fail(1, "sync: Input/output error")));
+        restore(&w);
+        assert_eq!(run(&w).state, RecoveryState::Interrupted);
+    }
+}
+
+/// 登録した直後に起動し直しても、新しい HDD を「欠けている」と記録しない。
+#[test]
+fn restart_right_after_registration() {
+    let w = synced(12);
+    begin_missing(&w, "d2", "sdf", 2 * TB);
+    w.replacement().choose(&w.key("sdf")).unwrap();
+    let id = now(&w).initialization_id;
+    w.init().confirm(&id, &w.code(), &w.disk("sdf").serial).unwrap();
+    w.init().run(&id).unwrap();
+    w.cut_power_at("smartctl");
+    w.until_power_cut(|| w.replacement().advance());
+    let before = w.records(OperationKind::Pool).len();
+    w.start_service();
+    w.pool().inspect().unwrap();
+    println!("実際: 交換={:?}、マウント={}、記録の増えた数={}", now(&w).state, w.is_mounted(&w.mount_point("d2")), w.records(OperationKind::Pool).len() - before);
+    assert!(now(&w).state == ReplacementState::Initialized && w.is_mounted(&w.mount_point("d2")));
+    assert_eq!(w.records(OperationKind::Pool).len(), before);
 }
 
 /// 替え直している間に再起動しても、外すように案内した HDD をマウントしたままにしない（INV-0409）。
@@ -498,12 +678,13 @@ fn unrecorded_initialization_is_a_success() {
     w.build().assign(&w.survey().propose().unwrap().0).unwrap();
     let i = w.init().request(slot("d1"), &w.key("sdd"), Purpose::Build).unwrap();
     w.init().confirm(&i.id, &w.code(), &w.disk("sdd").serial).unwrap();
-    w.on("mkfs", 1, |w| {
-        break_history(w);
-        None
-    });
-    assert!(w.init().run(&i.id).is_err());
-    mend_history(&w);
+    // 状態を保存した直後に電源が切れて、終わり方も履歴も残っていないところに戻す。
+    let file = w.paths().var("runs").join("provisioning").join(format!("{}.json", i.run_id));
+    let open = fs::read_to_string(&file).unwrap();
+    let history = fs::read_to_string(w.paths().var("history.jsonl")).unwrap_or_default();
+    w.init().run(&i.id).unwrap();
+    fs::write(file, open).unwrap();
+    fs::write(w.paths().var("history.jsonl"), history).unwrap();
     w.start_service();
     let all = w.outcomes(OperationKind::Initialization);
     println!("実際: 記録={all:?}");

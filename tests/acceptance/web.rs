@@ -403,6 +403,38 @@ fn ac_0012_07_undelivered_is_shown() {
     assert!(page.contains("送れなかった通知") && page.contains("設定済み"));
 }
 
+/// 画面を開いたときに片付けた期限切れも、ログに残す。
+#[test]
+fn expiry_found_by_a_page_is_logged() {
+    let w = safe(4);
+    delete(&w, 1..2);
+    let b = Browser::new(&w);
+    b.ok("/restore/search", &[]);
+    b.ok("/restore/request", &[("path", "photos/0001.jpg")]);
+    w.advance(601);
+    b.get("/restore");
+    let logged = w.state().said.iter().filter(|l| l.contains("期限切れ")).count();
+    println!("実際: ログ={logged} 件");
+    assert_eq!(logged, 1);
+}
+
+/// 対応表が古いときは、状態のページに戻す手順を出し、書き直すボタンを出さない。
+#[test]
+fn outdated_register_is_guided() {
+    let w = synced(4);
+    let before = fs::read_to_string(w.paths().var("register.json")).unwrap();
+    begin_missing(&w, "parity1", "sdf", 4 * TB);
+    crate::replace::initialize(&w, "sdf");
+    crate::replace::restore(&w);
+    fs::write(w.paths().var("register.json"), before).unwrap();
+    w.start_service();
+    let b = Browser::new(&w);
+    let page = b.see("/");
+    println!("実際: 画面={page}");
+    assert!(page.contains("対応表が古くなっています") && page.contains("sudo cp ") && !page.contains("コピーを書き直す"));
+    assert_eq!(b.verdict(), "安全ではありません");
+}
+
 /// 使い終わった依頼を取り消しても、取り消せたとは答えない。
 #[test]
 fn ended_confirmation_cannot_be_cancelled() {

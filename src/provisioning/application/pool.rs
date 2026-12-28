@@ -149,14 +149,15 @@ impl Pool {
             let target = new.iter().map(|(s, _)| s.name()).collect::<Vec<_>>().join("、");
             let reason =
                 new.iter().map(|(s, st)| format!("{s} が欠けています（{}）", st.describe())).collect::<Vec<_>>().join("。");
-            let run = self.journal.begin(OWNER, OperationKind::Pool, &target, &plan.id)?;
+            // microSD に書けないときも、書き込みを止めるところまでは必ず進める（INV-0215）。
+            let run = self.journal.begin(OWNER, OperationKind::Pool, &target, &plan.id);
             for (slot, _) in &new {
                 pool.add_missing(*slot);
             }
-            store::save(&self.path(), &pool)?;
+            let saved = store::save(&self.path(), &pool);
             let switched = self.switch(&plan, Some(&pool));
-            self.journal.finish(OWNER, &run, OperationOutcome::Restricted, missing_ending(&reason))?;
-            switched?;
+            self.journal.finish(OWNER, &run?, OperationOutcome::Restricted, missing_ending(&reason))?;
+            saved.and(switched)?;
         }
         self.try_remount(&plan.layout, &found)?;
         // 読めない間は、読み取り専用にすることだけを行い、書き込みできる状態には変えない。
@@ -332,6 +333,12 @@ impl Pool {
     /// 交換用の HDD の登録が済んだ。復元のために、その HDD をマウントに戻す。
     pub fn attach(&self, slot: DiskSlot) -> Outcome<()> {
         let _lock = self.lock()?;
+        // 登録した直後に起動し直すと、取り外しの案内のために切り離されている。欠けと数える前にマウントする。
+        if let Some(e) = self.layout()?.entries.get(&slot)
+            && mounts::at(&mounts::list(&self.env)?, &e.mount).is_none()
+        {
+            let _ = disks::mount_disk(&self.env, e);
+        }
         self.change(slot.name(), |p| p.set_detached(slot, false))
     }
 

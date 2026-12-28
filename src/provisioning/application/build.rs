@@ -106,12 +106,7 @@ impl Build {
     /// OS を入れ直した Pi で、前の NAS の設定に戻す端末のコマンド。`survey` で見つかった HDD から作る。
     pub fn readopt_commands(&self, survey: &DiskSurvey) -> Vec<String> {
         use crate::inventory::domain::disk_survey::Mark;
-        if !survey.disks.iter().any(|d| d.mark == Some(Mark::OldNas)) {
-            return vec![];
-        }
-        // パリティ用の HDD にはコピーが無いので、そのときは、いま使っている HDD のコピーから戻す。
-        let has_copy = |old: bool| survey.disks.iter().find(|d| d.has_register_copy && (d.mark == Some(Mark::OldNas)) == old);
-        let source = has_copy(true).or_else(|| has_copy(false));
+        let source = survey.disks.iter().find(|d| d.mark == Some(Mark::OldNas) && d.has_register_copy);
         let Some(uuid) = source.and_then(|d| d.uuids.first()) else { return vec![] };
         let (at, register) = (text(&self.env.paths.run("old")), text(&self.env.paths.var("register.json")));
         vec![
@@ -121,6 +116,15 @@ impl Build {
             format!("sudo umount {at}"),
             "sudo systemctl restart kuramori".to_string(),
         ]
+    }
+
+    /// 古い対応表を、マウントされている HDD の新しいコピーに戻す端末のコマンド。戻す必要が無ければ空。
+    pub fn update_register_commands(&self) -> Outcome<Vec<String>> {
+        let Some(copy) = self.inventory.newer_copy()? else { return Ok(vec![]) };
+        Ok(vec![
+            format!("sudo cp {} {}", text(&copy), text(&self.env.paths.var("register.json"))),
+            "sudo systemctl restart kuramori".to_string(),
+        ])
     }
 
     /// 所有者にできる、一般のユーザーか。

@@ -323,6 +323,15 @@ impl Restore {
         })
     }
 
+    /// 終わっていない復元の、前の実行の終わり方を記録する。記録してあれば増えない。
+    fn record_stop(&self, run: &RecoveryRun) -> Outcome<()> {
+        match run.state {
+            RecoveryState::Interrupted => self.record(run, &run.run_id, OperationOutcome::Interrupted, vec![]),
+            RecoveryState::Incomplete => self.record(run, &run.run_id, OperationOutcome::Incomplete, run.unrecovered()),
+            _ => Ok(()),
+        }
+    }
+
     /// 一度も書き込んでいない復元を終わらせる。交換の中なら、停止を続ける（INV-0412）。
     fn close_cancelled(&self, mut run: RecoveryRun, why: &str) -> Outcome<()> {
         self.confirmation.cancel(&run.confirmation_id, why)?;
@@ -383,6 +392,10 @@ impl Restore {
         if result.is_err() {
             self.refresh()?;
             return result;
+        }
+        if run.state == RecoveryState::Reconfirmed {
+            // やり直しは、確認が済んで初めて 1 回の実行になる（INV-0413）。
+            run.run_id = random_hex(8);
         }
         run.state = RecoveryState::Confirmed;
         self.save(&run)
@@ -475,7 +488,9 @@ impl Restore {
                 let folders = run.new_folders.iter().map(|(d, p)| (d, p));
                 let paths: Vec<PathBuf> =
                     folders.chain(files).map(|(d, p)| rescue::at(&self.env, d, p)).filter(|p| p.exists()).collect();
-                rescue::set_owner(&self.env, &owner, &paths)
+                rescue::set_owner(&self.env, &owner, &paths)?;
+                let disks: std::collections::BTreeSet<&String> = run.targets.iter().map(|t| &t.disk).collect();
+                disks.into_iter().try_for_each(|d| rescue::flush(&self.env, d))
             }
             // 一度も sync していなければ、復元するものも、計算し直すものも無い。
             _ if !snapraid::has_content(&self.env) => {
@@ -484,7 +499,8 @@ impl Restore {
             }
             Scope::Disk { slot, .. } => {
                 run.lost = rescue::restore_disk(&self.env, slot)?;
-                rescue::set_owner_of_disk(&self.env, &owner, slot)
+                rescue::set_owner_of_disk(&self.env, &owner, slot)?;
+                rescue::flush(&self.env, slot.name())
             }
             Scope::Parity(_) => {
                 run.lost = rescue::rebuild_parity(&self.env)?;
@@ -557,11 +573,12 @@ impl Restore {
             .filter(|r| matches!(r.state, RecoveryState::Interrupted | RecoveryState::Incomplete))
             .ok_or_else(|| Problem::new("やり直せる復元はありません。", "画面を開き直してください。"))?;
         self.check_mounts()?;
+        // 前の終わりを履歴に残せていなければ、上書きする前に残す。
+        self.record_stop(&run)?;
         self.confirmation.cancel(&run.accept_id, "やり直すことにしました。")?;
         // 先に停止を復元中へ戻す。やり直しの途中で、受け入れの確認が通らないようにする（INV-0311）。
         self.hold.replace_with_recovering(&run.work_id)?;
         run.accept_id.clear();
-        run.run_id = random_hex(8);
         run.state = RecoveryState::Reconfirmed;
         self.save(&run)?;
         self.ask_when_idle()
@@ -738,10 +755,10 @@ impl Restore {
                 self.close_cancelled(run, "動作の試験が中断しました。")?
             }
             // 結果を保存した直後に電源が切れていれば、記録が残っていない。同じ ID なので、2 件にはならない。
-            RecoveryState::Interrupted => self.record(&run, &run.run_id, OperationOutcome::Interrupted, vec![])?,
+            RecoveryState::Interrupted => self.record_stop(&run)?,
             RecoveryState::Incomplete => {
                 self.hold.replace_with_unrecoverable(&run.work_id)?;
-                self.record(&run, &run.run_id, OperationOutcome::Incomplete, run.unrecovered())?;
+                self.record_stop(&run)?;
             }
             _ => {}
         }
