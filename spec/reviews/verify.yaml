@@ -1,0 +1,96 @@
+format: sdh/review@1
+bundle: verify
+round: 1
+at: "2026-12-28T07:15:06Z"
+tool_version: 0.10.0
+files:
+    - path: spec/contexts/confirmation/model.yaml
+      blob: 9d50bfced9d8d4dc5194bab766f1bd3bcd374333
+    - path: spec/contexts/inventory/model.yaml
+      blob: 7f69fe2c6e27ba315752d8ce5c121ef72a5e2942
+    - path: spec/contexts/journal/model.yaml
+      blob: 48269b850503c5c4b68a27caa250cc30a876928c
+    - path: spec/contexts/protection/model.yaml
+      blob: 688c7aad83528f2497de275e1aa1f218c7fcd0e7
+    - path: spec/contexts/provisioning/model.yaml
+      blob: 09009ede1375195aa455ef16ec04eafcb49965ca
+    - path: spec/contexts/recovery/model.yaml
+      blob: ea095884475b7ad6583b17408235c9c489fdfd4a
+    - path: spec/features/FEAT-0001-SURVEY.yaml
+      blob: b4531d327d8dc9d44698ba59ccfcb49e3f5180d1
+    - path: spec/features/FEAT-0002-SOFTWARE.yaml
+      blob: 565f87a3f7a4c6901c5357ac7d002564ddaebd7a
+    - path: spec/features/FEAT-0003-CONFIRM.yaml
+      blob: 9bb77450c51d0931eb75dedd9b106e0ce4170a88
+    - path: spec/features/FEAT-0004-INITIALIZE.yaml
+      blob: cdd50f144db749cd2b71a9f635f269eed1a61464
+    - path: spec/features/FEAT-0005-BUILD.yaml
+      blob: 2d82ca6810d46ddb3f7f133b6bb49f5d989a293c
+    - path: spec/features/FEAT-0006-POOL.yaml
+      blob: 9d18b5bb562369d108230c9bc919172b78bb801b
+    - path: spec/features/FEAT-0007-TRIAL.yaml
+      blob: 503c0bf3a14525b85abe6781561038c9f73d8c44
+    - path: spec/features/FEAT-0008-SYNC.yaml
+      blob: acbdb080251a41028d06768cc88b06c23cf45ebd
+    - path: spec/features/FEAT-0009-HEALTH.yaml
+      blob: 3c194420711bb4a4b1bd209fc261f52f701fda11
+    - path: spec/features/FEAT-0010-RESTORE.yaml
+      blob: 32873f2f6fa916f78cff0b7ffbf078c42111852c
+    - path: spec/features/FEAT-0011-REPLACE.yaml
+      blob: f1b5155ef098cc53c947a68c633c25ccb655bb34
+    - path: spec/features/FEAT-0012-HISTORY.yaml
+      blob: 9e71225cc48515bce0a4c4b6a884638c37aefa09
+    - path: spec/features/FEAT-0013-ACCESS.yaml
+      blob: fb4acdec958369d1ede2fa590fd30e81f1128557
+    - path: spec/flows/FLOW-0001-DISK-IDENTITY.yaml
+      blob: 9b8e053586d8a568b5a636ad1e71e9cc46631a35
+    - path: spec/flows/FLOW-0002-CONFIRMED-TARGET.yaml
+      blob: f614879f8398cc24c7bf47ace2361a730465d89b
+    - path: spec/flows/FLOW-0003-CONFIRMED-RECOVERY.yaml
+      blob: ce11d9c782e8f6114dcaab133c152d0cb7e72816
+    - path: spec/flows/FLOW-0004-CONFIRMED-SYNC.yaml
+      blob: 8a351c85969c6ae8664551e89bfb9e2283d37fec
+    - path: spec/flows/FLOW-0005-LAYOUT.yaml
+      blob: 1dacb159747921866578bfc41331db5098bc8813
+    - path: spec/flows/FLOW-0006-RECOVERY-HOLD.yaml
+      blob: 89018d2faf3272d87ced1d27c592403f76a7cdd3
+    - path: spec/flows/FLOW-0007-DISK-HEALTH.yaml
+      blob: fac6184d79f524ef99b9cb0d18a5416e4eeb8742
+    - path: spec/flows/FLOW-0008-REPLACED-DISK.yaml
+      blob: 4ee58bc90c741828e173e32c6e470513e4652151
+    - path: spec/flows/FLOW-0009-SLOT-CAPACITY.yaml
+      blob: d25ff1031eb5fae7336ab87be0c52a99501cd799
+    - path: spec/flows/FLOW-0010-REPLACEMENT-CAPACITY.yaml
+      blob: 51d6159a1145820c62a6cd0fa43cb5fd02cd0ae7
+    - path: spec/flows/FLOW-0011-SYNC-RECORD.yaml
+      blob: 81e8c977130478498cf4a7c3e2947db668ae7dae
+    - path: code#field
+      blob: feeb77f7636dc629ff6b151f79cb0d35ac78be6c
+reviews:
+    - reviewer: code-reviewer
+      findings:
+          - summary: '[inventory] 外した HDD の記録が無いとき、対応表の新旧を登録の日時だけで決めている。Pi の時計が戻った状態で最後の HDD を登録し、その前にバックアップした microSD へ戻すと、使用中の HDD を「以前の交換で外した HDD」と扱い、初期化を受け付ける。正しい対応表のコピーも、古い内容で上書きできる（データを失いうる。3 回目の指摘 A2 の残り）'
+            at: src/inventory/domain/disk_register.rs:98
+            resolution: declined
+            reason: 4 回で収束しないため、直さずに AI の合議の判断に回す（例外として直すかを人に確認し、手順どおり合議に回すと答えてもらった）。指摘はコードで見ても正しい。起きるのは、時計の逆行・その後のバックアップからの復元・人が端末の確認コードとシリアルで消去を確認すること、の 3 つが重なったときだけ。直すなら、日時より先に、登録した HDD の UUID の集合を比べる。
+          - summary: '[provisioning] HDD が欠けたとき、実行の記録を始められず（runs に書けない）、プールの状態だけ保存できると、欠けたことが履歴にも Discord にも残らない（3 回目の指摘 A3 の直しで入った）'
+            at: src/provisioning/application/pool.rs:153
+            resolution: declined
+            reason: 4 回で収束しないため、直さずに AI の合議の判断に回す（人に確認した。上と同じ）。指摘はコードで見ても正しい。プールは読み取り専用になり、画面には HDD の欠けが出るので、データは守られる。残らないのは履歴と通知だけ。直すなら、始める記録に失敗しても、切り替えの後に終わりを記録する。
+    - reviewer: domain-reviewer
+      findings:
+          - summary: 用語集と REL-0015 では、パリティの作り直しは復旧の仕事だが、コードでは毎晩の sync も、作り直しが途中のとき（parity-unfinished の印）に作り直す
+            at: spec/strategic/context-map.yaml
+            resolution: declined
+            reason: コードの動きは受入基準に反しない。説明だけを直すと、確認済みの戦略設計から確認をやり直すことになるので、次に仕様を直すときに合わせる。最後の報告で人に伝える。
+          - summary: RecoveryRun・StorageBuild・DiskReplacement の状態の遷移が、戦術設計の宣言と一部違う（復元のやり直しと受け入れ、マウント失敗で pooled から initialized に戻ること、使っていない detected など）
+            at: spec/contexts/recovery/model.yaml
+            resolution: declined
+            reason: 失敗と電源断からの再開のために実装で要った遷移で、不変条件には反しない。確認済みの戦術設計を直すと確認をやり直すことになるので、次に仕様を直すときに合わせる。最後の報告で人に伝える。
+          - summary: REL-0004・0007・0009・0013・0014・0015・0018 の説明に、コードで使っている用途の一部が書かれていない（REL-0007 はコピー先も違う）
+            at: spec/strategic/context-map.yaml
+            resolution: declined
+            reason: 依存の向きは宣言どおりで、説明の文だけが古い。理由は上と同じ。
+          - summary: 使われていない型の別名がある（protection の StorageLayout・DiskIdentity、recovery の StorageLayout・SyncHold、provisioning の Initialization）
+            resolution: declined
+            reason: 用語集の名前と同じ型を各コンテキストに置く決まりのために宣言したもので、動作に影響しない。
