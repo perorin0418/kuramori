@@ -1,0 +1,21 @@
+{
+  "format": "sdh/environment@1",
+  "environment": "fedora",
+  "contracts": [
+    {
+      "id": "ENV-0002-SNAPRAID",
+      "statement": "snapraid の diff は、変更が無ければ終了コード 0、あれば 2 を返す。データ用の HDD のどれかでファイルがすべて無くなっていると、sync は何も書かずに中止する。fix の後の check は、復元できていないファイルがあれば失敗する",
+      "version": "",
+      "results": [
+        {
+          "method": "test",
+          "test": "sync::env_0002_snapraid_behaves_as_expected",
+          "file": "tests/acceptance/sync.rs",
+          "outcome": "pass",
+          "at": "2026-12-28T14:03:07Z",
+          "commit": "096516a8b1629a9a0ca269737ff0d601bd702ffa"
+        }
+      ]
+    }
+  ]
+}
