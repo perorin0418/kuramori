@@ -1,7 +1,7 @@
 ---
 format: sdh/detail@1
 derives_from:
-  - { id: STORY-0001, blob: 36db9961f1915bf6bcb9bbf415fac6797a654e9b }
+  - { id: STORY-0001, blob: 6ef0ccc905905f3949aec9be9630c80af8239cbc }
 ---
 # 検査範囲の詳細
 

@@ -97,7 +97,7 @@ external_contracts:
     contexts: [provisioning]
     check: 応答の実例を使うテストと、実際の API を呼ぶ確認
     items:
-      - { name: リリースの一覧と RPM の取得, description: Fedora のバージョンと aarch64 に合う mergerfs の RPM を探して取得する }
+      - { name: リリースの一覧と RPM の取得, description: 公式とこのアプリの 2 つのリリースの一覧から、Fedora のバージョンと CPU の種類に合う mergerfs の RPM を探して取得する }
   - name: dnf と rpm
     kind: コマンド
     provider: Fedora
@@ -142,7 +142,7 @@ out_of_field:
   - item: tests/ のコンテキストの対応
     reason: 受入基準のテストは複数のコンテキストをまたいで動かすので、1 つのコンテキストに対応させない。受入基準との結び付きは検査される
   - item: RPM の spec ファイル・systemd のユニット・GitHub Actions の設定
-    reason: sdh が読める言語ではない。systemd-analyze verify と、RPM を作って入れる試験、古い RPM から更新して設定と HDD の対応表が残ることの試験で確認する。GitHub Actions は実際に動かし、できた RPM で確認する
+    reason: sdh が読める言語ではない。systemd-analyze verify と、RPM を作って入れる試験、古い RPM から更新して設定と HDD の対応表が残ることの試験で確認する。GitHub Actions は実際に動かし、できた RPM で確認する。mergerfs の RPM は、公式のタグのソースをコミットのハッシュ値で照合し、変更せずに作る。できた RPM を入れて、2 つのフォルダを 1 つにマウントできることを GitHub Actions で確認する
   - item: 画面の HTML・CSS・JavaScript
     reason: sdh は見た目と、画面の中の動作を検査しない。業務の規則は持たせない。ブラウザーを使うテストと、スクリーンショットを見る AI レビューで確認する
   - item: src/main.rs と src/lib.rs と src/entry/

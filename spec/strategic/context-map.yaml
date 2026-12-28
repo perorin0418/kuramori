@@ -189,3 +189,7 @@ public_contracts:
         description: GitHub Releases から取得し、dnf install で入れる
         data: "実行ファイル、systemd のユニット、firewalld のサービスの定義。/etc/kuramori の設定は、更新で上書きしない"
         change_risk: "設定の扱いを変えると、更新のときに人の設定が消える。ユニットの名前を変えると、有効にしたタイマーが動かなくなる"
+      - name: mergerfs の RPM
+        description: 公式のリリースに合う RPM が無いときに、導入済みの kuramori が、このアプリの GitHub Releases から探して入れる
+        data: "ファイル名（mergerfs-<バージョン>-1.fc<Fedora のバージョン>.<CPU の種類>.rpm）と、GitHub が示すハッシュ値。公式のソースを変えずに作る"
+        change_risk: "ファイル名の形を変えるか、新しいリリースに置き忘れると、導入済みの kuramori が合う RPM を見つけられず、構築がソフトの導入で止まる"
