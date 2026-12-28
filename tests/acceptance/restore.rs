@@ -280,10 +280,11 @@ fn ac_0010_16_retry_succeeds() {
 #[test]
 fn ac_0010_17_accept_many() {
     let w = synced(412);
-    // d2 の 101 個を消し、同じ位置にある d1 のファイルを変えて、復元できなくする。
+    // d2 の 101 個を消し、d1 のファイルをすべて変えて、復元できなくする。
+    // パリティの位置は HDD での並び順で決まり、番号の順とは限らないので、d1 に元のままのファイルを残さない。
     let mine: Vec<usize> = (0..101).map(|n| n * 4 + 1).collect();
     mine.iter().for_each(|i| fs::remove_file(at(&w, *i)).unwrap());
-    mine.iter().for_each(|i| fs::write(at(&w, i - 1), "changed").unwrap());
+    (0..103).for_each(|n| fs::write(at(&w, n * 4), "changed").unwrap());
     request(&w, &mine);
     confirm_and_run(&w);
     let r = run(&w);

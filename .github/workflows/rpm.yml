@@ -12,6 +12,7 @@ permissions:
 jobs:
   test:
     strategy:
+      fail-fast: false # 片方の失敗で、もう片方の結果が見えなくならないようにする。
       matrix:
         include:
           - { arch: aarch64, runner: ubuntu-24.04-arm }
