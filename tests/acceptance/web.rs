@@ -109,7 +109,7 @@ impl Browser {
         let page = self.get("/");
         let Some((_, list)) = page.split_once(r#"<ol class="todo">"#) else { return vec![] };
         let list = list.split_once("</ol>").unwrap().0;
-        let all: Vec<String> = list.split("<li>").skip(1).map(|li| seen(li)).collect();
+        let all: Vec<String> = list.split("<li>").skip(1).map(seen).collect();
         println!("実際: 見出し={}、次にすること={all:?}", self.verdict());
         all
     }

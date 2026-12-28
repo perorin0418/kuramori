@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<service>
+  <short>kuramori</short>
+  <description>Web UI of kuramori, the NAS storage manager. It has no login, so allow it only from the local network.</description>
+  <port protocol="tcp" port="8470"/>
+</service>

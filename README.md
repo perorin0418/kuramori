@@ -1,0 +1,78 @@
+# kuramori
+
+容量の違う USB HDD 5 台を 1 つのフォルダ（`/srv/pool`）にまとめ、1 台が故障しても復元できる NAS を作るアプリです。Raspberry Pi 4 の Fedora で動きます。構築・毎日の保護・復元・HDD の交換を、ブラウザーの画面から行えます。
+
+> **実機での確認がまだです。** [実機での確認](docs/device-check.md)がすべて済むまで、ほかに控えの無いデータを入れないでください。
+
+## しくみ
+
+- **mergerfs**：データ用の HDD 4 台を、1 つのフォルダに見せるソフトです。
+- **SnapRAID**：いちばん大きい HDD 1 台に、復元用のデータ（パリティ）を作るソフトです。
+- **kuramori**：この 2 つを設定し、次のことをします。
+  - 毎日 3:00 にパリティを更新します（sync）。毎週日曜 12:00 に、データが壊れていないかを一部ずつ点検します（scrub）。
+  - 削除が 100 件か、更新が 500 件を超えたとき、HDD が欠けたとき、故障の兆候があるときは、sync をせずに止めて知らせます。
+  - HDD の初期化など、データを失う操作には、Pi の端末に表示される確認コードを求めます。
+
+**守れないもの**：2 台同時の故障、火事、盗難、最後の sync より後の変更です。消えて困るデータは、別の場所にもう 1 つ保存してください。
+
+## 用意するもの
+
+- Raspberry Pi 4 と、Fedora（aarch64）を入れた microSD
+- USB HDD 5 台。いちばん大きい 1 台がパリティ用になります（データ用のどれよりも小さくないこと）
+- HDD に十分な電力を渡せる、電源付きの USB ケースかハブ
+
+## 入れ方
+
+1. [Releases](https://github.com/perorin0418/kuramori/releases) から `kuramori-<バージョン>-1.aarch64.rpm` を取得します。
+2. Pi の端末で実行します。
+
+   ```bash
+   sudo dnf install ./kuramori-<バージョン>-1.aarch64.rpm
+   sudo systemctl enable --now kuramori
+   ```
+
+3. 同じ LAN の PC かスマートフォンで `http://<Pi のアドレス>:8470/` を開き、「構築」の順に進めます。必要なソフトも、画面で了承すると入ります。
+
+画面にログインはありません。同じ LAN の機器だけが開けます。ルーターでインターネットに公開しないでください。
+
+## 更新と削除
+
+- **更新**：新しい RPM を同じ手順で入れます。設定・HDD の対応表・履歴・タイマーの状態は変わりません。
+- **削除**：`sudo dnf remove kuramori` を実行します。HDD のデータ、`/etc/kuramori`、`/var/lib/kuramori`、`/etc/fstab` の行は残ります。
+- **Fedora のバージョンを上げたとき**：mergerfs は dnf では自動で更新されません。新しい Fedora 用の RPM が[公式の Releases](https://github.com/trapexit/mergerfs/releases)にあるかを確認してください。
+
+## 端末のコマンド
+
+| コマンド | すること |
+|---|---|
+| `sudo kuramori code` | 画面で依頼した操作の確認コードを表示する |
+| `sudo kuramori sync` | sync をいま実行する |
+| `sudo kuramori scrub` | scrub をいま実行する |
+| `journalctl -u kuramori -u kuramori-sync -u kuramori-scrub` | ログを見る |
+
+## ファイルの場所
+
+| 場所 | 内容 |
+|---|---|
+| `/etc/kuramori/config.toml` | 件数の上限 |
+| `/etc/kuramori/discord-webhook` | Discord の Webhook の URL（root だけが読める） |
+| `/var/lib/kuramori/` | HDD の対応表、停止の理由、365 日分の履歴 |
+| `/etc/snapraid.conf`、`/etc/fstab` | アプリが書く。変更の前にバックアップを取る |
+
+## 開発
+
+x86_64 か aarch64 の Fedora で開発できます。
+
+```bash
+tests/prepare.sh   # 試験に使う本物の SnapRAID・rpm・systemd・firewalld を .tools/ に用意する
+cargo test
+RPMBUILD="tests/in-fedora.sh .tools/fedora.tar rpmbuild" packaging/build-rpm.sh aarch64
+```
+
+`v` で始まるタグ（例：`v0.1.0`）をプッシュすると、GitHub Actions が試験をして、aarch64 の RPM を Releases に置きます。タグは `Cargo.toml` のバージョンに合わせます。
+
+仕様は `spec/` にあります。
+
+## ライセンス
+
+MIT です。含まれるライブラリのライセンスは、RPM の `/usr/share/licenses/kuramori/` に入っています。

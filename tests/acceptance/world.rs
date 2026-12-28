@@ -726,6 +726,10 @@ impl World {
             "ip" => ok(self.state().addresses.to_string()),
             "df" => ok(format!("Used\n{}\n", tree(Path::new(last)).len() * 1000)),
             "mount" => self.mount(&a),
+            "systemd-run" => {
+                let at = a.iter().position(|x| *x == "--").unwrap();
+                self.answer(&Cmd::new(a[at + 1], &a[at + 2..]))
+            }
             "umount" => {
                 if self.detach_mount(last) { ok("") } else { fail(32, format!("umount: {last}: not mounted.")) }
             }

@@ -91,15 +91,21 @@ pub fn unmount_pool(env: &Env, cut_writers: bool) -> Outcome<()> {
     env.must(Cmd::new("umount", how).arg(target)).map(|_| ())
 }
 
+/// プールをマウントするコマンド。mergerfs は常駐するので、kuramori のサービスとは別の単位（scope）で動かす。
+/// 同じ単位で動かすと、kuramori の停止や更新のときに mergerfs も終了し、プールを使えなくなる。
+fn pool_mount(args: &[&str]) -> Cmd {
+    Cmd::new("systemd-run", &[&["--scope", "--collect", "--quiet", "--", "mount"], args].concat())
+}
+
 /// fstab の行のとおりにマウントする。
 pub fn mount_pool(env: &Env) -> Outcome<()> {
-    env.must(Cmd::new("mount", &[]).arg(text(&env.paths.pool())).timeout(240)).map(|_| ())
+    env.must(pool_mount(&[]).arg(text(&env.paths.pool())).timeout(240)).map(|_| ())
 }
 
 /// 残った HDD だけを、読み取り専用でまとめる。
 pub fn mount_pool_degraded(env: &Env, branches: &[String], minfree: u64) -> Outcome<()> {
     env.must(
-        Cmd::new("mount", &["-t", "mergerfs", "-o", &mergerfs_options(minfree, true), &branches.join(":")])
+        pool_mount(&["-t", "mergerfs", "-o", &mergerfs_options(minfree, true), &branches.join(":")])
             .arg(text(&env.paths.pool())),
     )
     .map(|_| ())

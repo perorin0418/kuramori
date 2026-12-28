@@ -5,6 +5,7 @@ mod confirm;
 mod health;
 mod history;
 mod initialize;
+mod package;
 mod pool;
 mod replace;
 mod restore;

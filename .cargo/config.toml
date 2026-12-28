@@ -1,0 +1,6 @@
+# どの Fedora でも動くように、静的にリンクする。リンカーは Rust に付属のものを使い、別のソフトを要らなくする。
+[target.aarch64-unknown-linux-musl]
+linker = "rust-lld"
+
+[target.x86_64-unknown-linux-musl]
+linker = "rust-lld"

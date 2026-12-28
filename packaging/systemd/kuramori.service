@@ -1,0 +1,17 @@
+[Unit]
+Description=kuramori: NAS storage manager (web UI on port 8470)
+Documentation=https://github.com/perorin0418/kuramori
+# HDD とプールのマウントを待ってから始める。欠けていても（nofail）、サービスは起動する。
+After=local-fs.target network.target
+After=mnt-disks-d1.mount mnt-disks-d2.mount mnt-disks-d3.mount mnt-disks-d4.mount mnt-disks-parity1.mount srv-pool.mount
+
+# PrivateTmp・ProtectSystem・PrivateMounts などは付けない。
+# 付けると専用のマウントの名前空間で動き、ここでマウントした HDD やプールが、ほかのソフトから見えなくなる。
+[Service]
+ExecStart=/usr/bin/kuramori serve
+Restart=on-failure
+RestartSec=5
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target
