@@ -81,6 +81,19 @@ fn replacing() -> World {
     w
 }
 
+/// 接続し直した後に調べ、d3 のコピーが無く、履歴の一部が壊れている。
+fn moved() -> World {
+    let w = enabled();
+    w.with(|s| s.disks.iter_mut().filter(|d| !d.os).for_each(|d| d.port = d.port.replace("2-1.", "2-2.")));
+    w.reboot();
+    w.start_service();
+    fs::remove_file(w.paths().disk("d3").join(".kuramori-register.json")).unwrap();
+    w.survey();
+    let history = w.paths().var("history.jsonl");
+    fs::write(&history, format!("{{ 途中まで\n{}", fs::read_to_string(&history).unwrap())).unwrap();
+    w
+}
+
 fn samples() -> Vec<(&'static str, World)> {
     let safe = enabled();
     let fresh = disks();
@@ -90,6 +103,8 @@ fn samples() -> Vec<(&'static str, World)> {
     });
     let assign = disks();
     assign.fill("sdb", &[("昔の写真/a.jpg", "x"), ("書類/b.txt", "y")]);
+    assign.fill("sdd", &[("バックアップ/c.txt", "z")]);
+    assign.edit("sdd", |d| d.unknown_part = true);
     assign.survey();
     let initialize = disks();
     initialize.fill("sdb", &[("昔の写真/a.jpg", "x"), ("書類/b.txt", "y")]);
@@ -137,6 +152,7 @@ fn samples() -> Vec<(&'static str, World)> {
         ("confirm", confirm),
         ("sign", sign),
         ("incomplete", incomplete()),
+        ("moved", moved()),
     ]
 }
 

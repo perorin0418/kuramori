@@ -102,7 +102,7 @@ form { display: grid; gap: 1rem; justify-items: start; }
 form > * { max-width: 100%; }
 form.inline { display: inline-grid; }
 .row { display: flex; flex-wrap: wrap; gap: .75rem; }
-.field { display: grid; gap: .3rem; width: min(100%, 34rem); }
+.field { display: grid; align-content: start; gap: .3rem; width: min(100%, 34rem); }
 .field > span { font-weight: 600; }
 .field.short { width: 10rem; }
 .fields { display: grid; gap: 1rem; width: 100%; }
@@ -212,7 +212,7 @@ details .inside { display: grid; gap: .8rem; padding-top: .8rem; }
   .todo > li { grid-template-columns: 2rem 1fr; align-items: start; } .todo > li > .button { grid-column: 2; justify-self: start; }
   .shelf { grid-template-columns: 1fr; }
   .bay { grid-template: "fill head" auto "fill text" auto "fill id" auto "notes notes" auto / 2.25rem 1fr; gap: .15rem .9rem; padding: .75rem .9rem; }
-  .bay-head { grid-area: head; justify-content: flex-start; gap: .6rem; } .bay .fill { grid-area: fill; min-height: 4.5rem; } .fill-text { grid-area: text; } .bay > .badge { grid-area: head; justify-self: end; max-width: 60%; } .bay-id { grid-area: id; } .bay-id br { display: none; } .bay-id .mono { margin-right: .5rem; } .cautions { grid-area: notes; }
+  .bay-head { grid-area: head; justify-content: flex-start; gap: .6rem; } .bay .fill { grid-area: fill; min-height: 4.5rem; } .fill-text { grid-area: text; } .bay > .badge { grid-area: head; justify-self: end; max-width: 60%; } .bay-id { grid-area: id; } .cautions { grid-area: notes; }
   .bay.empty-bay { display: block; }
   .runs { grid-template-columns: 1fr; }
   .step-body { padding-left: 0; }
