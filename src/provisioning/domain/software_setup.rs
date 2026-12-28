@@ -1,5 +1,6 @@
 //! 必要なソフトと、mergerfs の RPM の選び方。
 
+use crate::foundation::domain::problem::Outcome;
 use serde::{Deserialize, Serialize};
 
 pub const PACKAGES: [&str; 5] = ["snapraid", "mergerfs", "xfsprogs", "smartmontools", "gdisk"];
@@ -96,9 +97,20 @@ impl ReleaseAsset {
     }
 }
 
+/// 公式を先にし、その一覧を読めて、合うものが無いと確かめたときだけ、このアプリのリリースから選ぶ（INV-0202）。
+/// `read` は、一覧を読めなければ誤りを返す。そのときは切り替えずに中止する。
+pub fn choose_mergerfs(fedora: &str, arch: &str, read: impl Fn(RpmSource) -> Outcome<Vec<ReleaseAsset>>) -> Outcome<Option<MergerfsRpm>> {
+    for source in [RpmSource::Official, RpmSource::Own] {
+        if let Some(asset) = pick_mergerfs(&read(source)?, fedora, arch) {
+            return Ok(Some(MergerfsRpm { source, asset: asset.clone() }));
+        }
+    }
+    Ok(None)
+}
+
 /// 正式版のうち、2.41.0 以上で、Fedora のバージョンと CPU の種類の両方に合う、いちばん新しい RPM。
 /// 同じバージョンが複数あれば、後から公開したもの。
-pub fn pick_mergerfs<'a>(assets: &'a [ReleaseAsset], fedora: &str, arch: &str) -> Option<&'a ReleaseAsset> {
+fn pick_mergerfs<'a>(assets: &'a [ReleaseAsset], fedora: &str, arch: &str) -> Option<&'a ReleaseAsset> {
     let suffix = format!(".fc{fedora}.{arch}.rpm");
     assets
         .iter()

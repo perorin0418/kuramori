@@ -3,7 +3,7 @@
 use crate::foundation::domain::port::Cmd;
 use crate::foundation::domain::problem::{Outcome, Problem};
 use crate::foundation::infrastructure::env::{Env, text};
-use crate::provisioning::domain::software_setup::{MergerfsRpm, ReleaseAsset, RpmSource, pick_mergerfs};
+use crate::provisioning::domain::software_setup::{MergerfsRpm, ReleaseAsset, RpmSource, choose_mergerfs};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 use std::path::PathBuf;
@@ -35,14 +35,9 @@ fn curl(url: &str, seconds: u64) -> Cmd {
         .timeout(seconds + 30)
 }
 
-/// 公式のリリースを先に調べ、合う RPM が無いと確かめたときだけ、このアプリのリリースを調べる。
+/// GitHub の一覧を読んで、入れる mergerfs の RPM を選ぶ。
 pub fn find_mergerfs(env: &Env, fedora: &str, arch: &str) -> Outcome<MergerfsRpm> {
-    for source in [RpmSource::Official, RpmSource::Own] {
-        if let Some(asset) = pick_mergerfs(&releases(env, source)?, fedora, arch) {
-            return Ok(MergerfsRpm { source, asset: asset.clone() });
-        }
-    }
-    Err(Problem::new(
+    choose_mergerfs(fedora, arch, |source| releases(env, source))?.ok_or_else(|| Problem::new(
         format!("Fedora {fedora}（{arch}）に合う mergerfs 2.41.0 以上の RPM が、公式のリリースにも、kuramori のリリースにもありません。"),
         "kuramori の新しいリリース（https://github.com/perorin0418/kuramori/releases）を待って更新するか、公式の手順（https://github.com/trapexit/mergerfs の「Build」）で RPM を作って入れてください。",
     ))
