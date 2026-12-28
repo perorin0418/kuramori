@@ -1,5 +1,6 @@
 use crate::steps::{slot, text_of};
 use crate::world::{GB, TB, World};
+use kuramori::inventory::domain::disk_health::HealthStatus;
 use kuramori::inventory::domain::disk_identity::{DiskCapacity, DiskSlot};
 use kuramori::inventory::domain::disk_survey::Mark;
 use kuramori::provisioning::domain::disk_initialization::{Purpose, describe_found};
@@ -18,6 +19,12 @@ fn ac_0001_01_lists_disks_without_os_disk() {
     }
     assert_eq!(s.disks.len(), 5);
     assert!(s.disks.iter().all(|d| d.identity.serial != "OS-SERIAL"));
+    let real = w.state().disks.clone();
+    for d in &s.disks {
+        let r = real.iter().find(|r| r.serial == d.identity.serial).unwrap();
+        assert_eq!((&d.identity.model, d.identity.capacity.0, &d.identity.port), (&r.model, r.size, &r.port));
+        assert!(d.health.status == HealthStatus::Normal && d.health.smart_readable);
+    }
     let d = &s.disks[0];
     assert_eq!((d.identity.model.as_str(), d.identity.serial.as_str(), d.identity.capacity.0, d.identity.port.as_str()), ("WD-Blue", "WX11", 2 * TB, "2-1.1"));
 }
@@ -319,4 +326,67 @@ fn ac_0001_23_capacity_format() {
     let shown = DiskCapacity(3_600_000_000_000).to_string();
     println!("実際: 表示={shown}");
     assert_eq!(shown, "3.6 TB");
+}
+
+/// 1 つでも種類の分からないパーティションがあれば、「読めた」とは示さない（INV-0103）。
+#[test]
+fn ac_0001_06_unknown_partition() {
+    let w = World::with_disks();
+    w.fill("sda", &[("photos/a.jpg", "a")]);
+    w.edit("sda", |d| d.unknown_part = true);
+    let s = w.survey();
+    let text = describe_found(&s.disks[0]);
+    println!("実際: 中身={text}、形式={:?}", s.disks[0].found.filesystems);
+    assert!(!s.disks[0].found.readable && text.contains("photos") && text.contains("中を読めない部分"));
+}
+
+#[test]
+fn ac_0001_06_unknown_size() {
+    let w = World::with_disks();
+    w.fill("sda", &[("photos/a.jpg", "a")]);
+    w.on("--output=used", 1, |_| Some(crate::world::fail(1, "df: Input/output error")));
+    let s = w.survey();
+    println!("実際: 中身={}", describe_found(&s.disks[0]));
+    assert!(s.disks[0].found.any && !s.disks[0].found.readable);
+}
+
+/// コピーが壊れていても、前の NAS の HDD を初期化の対象にしない。
+#[test]
+fn ac_0001_07_broken_copy() {
+    let w = moved_to_new_pi();
+    for d in w.state().disks.iter().filter(|d| !d.os) {
+        let copy = d.content.join(".kuramori-register.json");
+        if copy.exists() {
+            fs::write(copy, "{ broken").unwrap();
+        }
+    }
+    let s = w.survey();
+    let old = s.disks.iter().filter(|d| d.mark == Some(Mark::OldNas) && s.refusal(d).is_some()).count();
+    println!("実際: この NAS で使っていた HDD={old} 台、手順={:?}", w.build().readopt_commands(&s));
+    // パリティ用の HDD には、コピーが無いので見分けられない。
+    assert_eq!(old, 4);
+    assert!(s.propose().is_err() && w.build().readopt_commands(&s).is_empty());
+}
+
+/// ログを読めないときに、兆候が無いと示さない。
+#[test]
+fn survey_fails_without_the_log() {
+    let w = World::with_disks();
+    w.on("journalctl", 1, |_| Some(crate::world::fail(1, "Failed to open journal")));
+    let r = w.inventory().survey();
+    println!("実際: 調査={}", text_of(r.clone().map(|_| ())));
+    assert!(r.is_err());
+}
+
+/// 2 つの調査を同時に始めても、マウント先を取り合わない。
+#[test]
+fn two_surveys_at_once() {
+    let w = World::with_disks();
+    for n in ["sda", "sdb", "sdc"] {
+        w.fill(n, &[("photos/a.jpg", "a")]);
+    }
+    let runs: Vec<_> = (0..2).map(|_| w.inventory()).map(|i| std::thread::spawn(move || i.survey().unwrap())).collect();
+    let read: Vec<usize> = runs.into_iter().map(|r| r.join().unwrap().disks.iter().filter(|d| d.found.folders == ["photos"]).count()).collect();
+    println!("実際: 中を読めた台数={read:?}");
+    assert_eq!(read, [3, 3]);
 }

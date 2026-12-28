@@ -34,6 +34,7 @@ pub mod inventory {
         pub mod inventory;
     }
     pub mod infrastructure {
+        pub mod device_names;
         pub mod probe;
     }
     pub mod presentation {

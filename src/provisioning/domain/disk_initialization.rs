@@ -85,9 +85,10 @@ pub fn describe_found(disk: &SurveyedDisk) -> String {
     if disk.is_blank() {
         return "データはありません".into();
     }
-    if !f.readable {
+    if !f.readable && f.folders.is_empty() {
         return "データがあるか、中を読めません".into();
     }
     let names = if f.folders.is_empty() { "ファイルなし".to_string() } else { f.folders.join("、") };
-    format!("{}（使用 {}）", names, super::shared::DiskCapacity::from_bytes(f.used_bytes))
+    let rest = if f.readable { "" } else { "。ほかに、中を読めない部分があります" };
+    format!("{}（使用 {}）{rest}", names, super::shared::DiskCapacity::from_bytes(f.used_bytes))
 }

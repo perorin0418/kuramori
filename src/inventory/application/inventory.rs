@@ -2,11 +2,13 @@
 
 use crate::foundation::domain::problem::{Outcome, Problem};
 use crate::foundation::infrastructure::env::{Env, random_hex, text};
+use crate::foundation::infrastructure::store::Lock;
 use crate::foundation::infrastructure::{mounts, store};
 use crate::inventory::domain::disk_health::{DiskHealth, SignKind};
 use crate::inventory::domain::disk_identity::{DiskCapacity, DiskIdentity, DiskSlot};
 use crate::inventory::domain::disk_register::{DiskRegister, RegisteredDisk};
 use crate::inventory::domain::disk_survey::{DiskSurvey, Found, Mark, SurveyedDisk};
+use crate::inventory::infrastructure::device_names::DeviceNames;
 use crate::inventory::infrastructure::probe::{self, Block, Since};
 use std::collections::BTreeMap;
 use std::path::PathBuf;
@@ -44,21 +46,27 @@ impl Inventory {
     /// 接続されている HDD を調べる。HDD には何も書き込まない。
     pub fn survey(&self) -> Outcome<DiskSurvey> {
         let env = &self.env;
+        // 中を見るためのマウント先は 1 つなので、2 つの調査を同時に行わない。
+        let _lock = Lock::wait(&env.paths.run("survey.lock"))?;
         let blocks = probe::blocks(env)?;
         let boot = probe::boot_id(env);
-        let log = probe::kernel_log(env, &Since::ThisBoot).unwrap_or_default();
+        DeviceNames::note(env, &boot, &blocks)?;
+        // 読めないときに「兆候なし」と示さないよう、調査を失敗にする。
+        let log = probe::kernel_log(env, &Since::ThisBoot)?;
         let register = self.register();
         let os_known = blocks.iter().any(|b| b.all_mounts().iter().any(|m| m == "/"));
         let candidates: Vec<&Block> = blocks.iter().filter(|b| !b.holds_os()).collect();
 
         let mut copies: Vec<DiskRegister> = Vec::new();
-        let mut disks: Vec<(SurveyedDisk, Option<DiskRegister>)> = Vec::new();
+        let mut disks: Vec<(SurveyedDisk, RegisterCopy)> = Vec::new();
         for b in &candidates {
             let port = probe::port(env, &b.name);
             let (found, copy) = self.look(b);
-            copies.extend(copy.clone());
+            if let RegisterCopy::Read(c) = &copy {
+                copies.push(c.clone());
+            }
             let smart = probe::smart(env, &b.path).ok().flatten();
-            let events = probe::events_for(&log, &port, Some(&b.name), &boot);
+            let events = probe::events_for(&log, &port, |_, name| name == b.name);
             disks.push((
                 SurveyedDisk {
                     identity: DiskIdentity {
@@ -76,6 +84,7 @@ impl Inventory {
                     health: DiskHealth::judge(smart.as_ref(), events, env.now(), &boot),
                     serial_clash: b.serial.is_empty() || candidates.iter().filter(|o| o.serial == b.serial).count() > 1,
                     mark: None,
+                    has_register_copy: matches!(copy, RegisterCopy::Read(_)),
                 },
                 copy,
             ));
@@ -84,7 +93,7 @@ impl Inventory {
         let current = register.as_ref().ok().and_then(|r| r.as_ref());
         let old: Vec<&DiskRegister> = copies.iter().filter(|c| current.is_none_or(|r| !r.shares_uuid(c))).collect();
         for (disk, copy) in &mut disks {
-            disk.mark = mark(disk, copy.as_ref(), current, &old);
+            disk.mark = mark(disk, copy, current, &old);
         }
         let mut disks: Vec<SurveyedDisk> = disks.into_iter().map(|(d, _)| d).collect();
         // 登録済みの HDD とシリアルが同じものが接続されていなくても、取り違えのおそれは残る。
@@ -104,25 +113,30 @@ impl Inventory {
         Ok(survey)
     }
 
-    fn look(&self, b: &Block) -> (Found, Option<DiskRegister>) {
+    fn look(&self, b: &Block) -> (Found, RegisterCopy) {
         let env = &self.env;
         let filesystems = b.filesystems();
         let signature = probe::has_signature(env, &b.path);
         let any = !b.parts.is_empty() || !filesystems.is_empty() || signature != Some(false);
         let mut found = Found {
             any,
-            readable: !any || !filesystems.is_empty(),
+            readable: !any || !filesystems.is_empty() && !b.has_unknown_part(),
             folders: vec![],
             used_bytes: 0,
             filesystems: filesystems.iter().map(|f| f.fstype.clone()).collect(),
         };
-        let mut copy = None;
+        if b.has_unknown_part() {
+            found.filesystems.push("種類の分からない区画".into());
+        }
+        let mut copy = RegisterCopy::None;
         for part in filesystems {
             match probe::look_inside(env, part) {
                 Some(c) => {
                     found.folders.extend(c.folders);
                     found.used_bytes += c.used_bytes;
-                    copy = copy.or_else(|| c.register_copy.and_then(|t| serde_json::from_str(&t).ok()));
+                    if let (Some(text), false) = (c.register_copy, matches!(copy, RegisterCopy::Read(_))) {
+                        copy = serde_json::from_str(&text).map_or(RegisterCopy::Broken, RegisterCopy::Read);
+                    }
                 }
                 None => found.readable = false,
             }
@@ -136,6 +150,7 @@ impl Inventory {
         let register = self.register()?.unwrap_or_default();
         let blocks = probe::blocks(env)?;
         let boot = probe::boot_id(env);
+        let names = DeviceNames::note(env, &boot, &blocks)?;
         let mut logs: BTreeMap<String, Vec<probe::KernelLine>> = BTreeMap::new();
         let mut result = BTreeMap::new();
         for (slot, disk) in &register.disks {
@@ -146,9 +161,9 @@ impl Inventory {
             }
             let here = blocks.iter().find(|b| b.filesystems().iter().any(|f| f.uuid == disk.uuid));
             let port = here.map(|b| probe::port(env, &b.name)).filter(|p| !p.is_empty()).unwrap_or(disk.identity.port.clone());
-            let mut events = probe::events_for(&logs[&position], &port, here.map(|b| b.name.as_str()), &boot);
+            let mut events = probe::events_for(&logs[&position], &port, |boot, name| names.may_be(boot, name, &disk.uuid));
             if port != disk.identity.port {
-                let before = probe::events_for(&logs[&position], &disk.identity.port, None, &boot);
+                let before = probe::events_for(&logs[&position], &disk.identity.port, |_, _| false);
                 events.extend(before.into_iter().filter(|e| e.kind == SignKind::UsbDisconnect));
             }
             let smart = match here {
@@ -193,15 +208,38 @@ impl Inventory {
         self.save(&register)
     }
 
-    /// 接続し直した HDD の接続位置を、調査の結果に合わせる。割り当て名と UUID は変えない。
+    /// 接続し直した HDD の接続位置を、調査の結果に合わせ、コピーも書き直す（REQ-0001-07）。
+    /// HDD に書き込むので、調査では行わず、人が選んだときに行う。割り当て名と UUID は変えない。
     pub fn update_ports(&self, survey: &DiskSurvey) -> Outcome<CopyReport> {
         let mut register = self.register()?.ok_or_else(|| Problem::new("対応表がまだありません。", "先に構築を進めてください。"))?;
         for disk in register.disks.values_mut() {
             if let Some(now) = survey.disks.iter().find(|d| d.uuids.contains(&disk.uuid)) {
-                disk.identity = now.identity.clone();
+                disk.identity.port = now.identity.port.clone();
+                disk.identity.by_id = now.identity.by_id.clone();
             }
         }
         self.save(&register)
+    }
+
+    /// 対応表のコピーが無いか古い、マウントされているデータ用の HDD。
+    pub fn stale_copies(&self) -> Outcome<Vec<DiskSlot>> {
+        let Some(register) = self.register()? else { return Ok(vec![]) };
+        let mounted = mounts::list(&self.env)?;
+        let stale = |slot: &DiskSlot| {
+            let folder = self.env.paths.disk(slot.name());
+            register.disks.contains_key(slot)
+                && mounts::at(&mounted, &text(&folder)).is_some()
+                && !store::load::<DiskRegister>(&folder.join(probe::REGISTER_COPY)).is_ok_and(|c| c.as_ref() == Some(&register))
+        };
+        Ok(DiskSlot::DATA.into_iter().filter(stale).collect())
+    }
+
+    /// 対応表のコピーを、マウントされているデータ用の HDD すべてに書き直す。
+    pub fn rewrite_copies(&self) -> Outcome<CopyReport> {
+        match self.register()? {
+            Some(register) => self.save(&register),
+            None => Ok(CopyReport::default()),
+        }
     }
 
     /// 接続位置が変わった割り当て名（前の位置、いまの位置）。
@@ -229,11 +267,23 @@ impl Inventory {
                 report.failed.push(*slot);
             }
         }
+        if !report.failed.is_empty() {
+            let names: Vec<&str> = report.failed.iter().map(DiskSlot::name).collect();
+            self.env.warn(format!("対応表のコピーを書けなかった HDD：{}", names.join("、")));
+        }
         Ok(report)
     }
 }
 
-fn mark(d: &SurveyedDisk, copy: Option<&DiskRegister>, current: Option<&DiskRegister>, old: &[&DiskRegister]) -> Option<Mark> {
+/// HDD に見つかった、対応表のコピー。
+enum RegisterCopy {
+    None,
+    /// あるが、内容を読み取れない。
+    Broken,
+    Read(DiskRegister),
+}
+
+fn mark(d: &SurveyedDisk, copy: &RegisterCopy, current: Option<&DiskRegister>, old: &[&DiskRegister]) -> Option<Mark> {
     if let Some(r) = current {
         if let Some(slot) = d.uuids.iter().find_map(|u| r.slot_of_uuid(u)) {
             return Some(Mark::InUse(slot));
@@ -245,6 +295,12 @@ fn mark(d: &SurveyedDisk, copy: Option<&DiskRegister>, current: Option<&DiskRegi
             return Some(Mark::Removed { slot: gone.slot, replacement_id: gone.replacement_id.clone() });
         }
     }
+    let copy = match copy {
+        RegisterCopy::Read(c) => Some(c),
+        // どの NAS のものか分からないので、初期化の対象にしない。
+        RegisterCopy::Broken => return Some(Mark::OldNas),
+        RegisterCopy::None => None,
+    };
     if old.iter().any(|c| Some(*c) == copy || d.uuids.iter().any(|u| c.slot_of_uuid(u).is_some())) {
         return Some(Mark::OldNas);
     }

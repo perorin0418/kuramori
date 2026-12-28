@@ -24,6 +24,7 @@ const GB: u64 = 1_000_000_000;
 pub const ACTIONS: &[Action] = &[
     Action { path: "/software/install", page: "/build", done: "ソフトを入れ始めました。", run: install },
     Action { path: "/build/assign", page: "/build", done: "割り当てを保存しました。次は、1 台ずつ初期化します。", run: assign },
+    Action { path: "/register/again", page: "", done: "対応表を保存しました。", run: register_again },
     Action { path: "/build/pool", page: "/build", done: "1 つのフォルダにまとめ始めました。", run: pool },
     Action { path: "/build/drop", page: "/build", done: "登録を取り消しました。代わりの HDD を選んでください。", run: |d, f| Build::new(d.env.clone()).drop_failed(slot_of(f)?) },
 ];
@@ -156,12 +157,58 @@ fn software_step(desk: &Desk, _: &[DiskSlot]) -> Outcome<Html> {
     ))
 }
 
+/// 調査の結果を見て、接続位置を登録し直す。
+fn register_again(desk: &Desk, _: &Form) -> Outcome<()> {
+    let inventory = Inventory::new(desk.env.clone());
+    match inventory.last_survey() {
+        Some(found) => inventory.update_ports(&found),
+        None => inventory.rewrite_copies(),
+    }
+    .map(|_| ())
+}
+
+/// 接続位置の変化と、対応表のコピーを書けていない HDD。
+pub fn registration(desk: &Desk) -> Outcome<Html> {
+    let inventory = Inventory::new(desk.env.clone());
+    let moved = inventory.last_survey().map(|s| inventory.moved_ports(&s)).unwrap_or_default();
+    let stale = inventory.stale_copies()?;
+    let again = |label| button("/register/again", Press::Plain, label, &[]);
+    let moved = if moved.is_empty() {
+        Html::none()
+    } else {
+        let rows = Html::join(moved.iter().map(|(slot, from, to)| html!("<li>{}：{} → {}</li>", slot.name(), from, to)));
+        notice(
+            Tone::Info,
+            "HDD の接続位置が変わりました",
+            html!("<ul>{}</ul><p>同じ HDD として、そのまま使えます。登録し直すと、いまの接続位置を対応表に残します。</p>{}", rows, again("登録し直す")),
+        )
+    };
+    let stale = if stale.is_empty() {
+        Html::none()
+    } else {
+        let names: Vec<&str> = stale.iter().map(DiskSlot::name).collect();
+        notice(
+            Tone::Warn,
+            &format!("{} に、対応表のコピーを書けていません", names.join("、")),
+            html!("<p>コピーは、OS を入れ直したときに、元の設定へ戻すために使います。HDD の状態を確かめてから、書き直してください。</p>{}", again("コピーを書き直す")),
+        )
+    };
+    Ok(html!("{}{}", moved, stale))
+}
+
 /// 前の NAS の HDD があるときの手順。
 pub fn old_nas(desk: &Desk, found: &DiskSurvey) -> Html {
     if !found.disks.iter().any(|d| d.mark == Some(Mark::OldNas)) {
         return Html::none();
     }
     let steps = Build::new(desk.env.clone()).readopt_commands(found);
+    if steps.is_empty() {
+        return notice(
+            Tone::Warn,
+            "この NAS で使っていた HDD が見つかりました",
+            html!("<p>対応表のコピーを読み取れる HDD がありません。データ用の 4 台をすべて接続して、調べ直してください。この HDD は、初期化の対象にしません。</p>"),
+        );
+    }
     notice(
         Tone::Warn,
         "この NAS で使っていた HDD が見つかりました",

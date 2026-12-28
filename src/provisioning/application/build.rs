@@ -102,7 +102,7 @@ impl Build {
             .disks
             .iter()
             .filter(|d| d.mark == Some(Mark::OldNas))
-            .find(|d| d.found.folders.iter().any(|f| f == crate::inventory::infrastructure::probe::REGISTER_COPY));
+            .find(|d| d.has_register_copy);
         let Some(uuid) = source.and_then(|d| d.uuids.first()) else { return vec![] };
         let (at, register) = (text(&self.env.paths.run("old")), text(&self.env.paths.var("register.json")));
         vec![
@@ -235,6 +235,8 @@ impl Build {
             return Err(Problem::new(format!("そろっていない HDD があります：{}", bad.join("、")), "HDD の接続を確認してください。"));
         }
         self.ensure_run(&build)?;
+        // 1 台ずつ接続して初期化したときに書けなかったコピーを、5 台がそろったここで書く。
+        self.inventory.rewrite_copies()?;
         disks::prepare_mountpoint(&self.env, &self.env.paths.pool())?;
         build.state = BuildState::Pooled;
         self.save(&build)?;

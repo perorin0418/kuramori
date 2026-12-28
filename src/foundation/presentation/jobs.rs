@@ -41,16 +41,20 @@ impl Jobs {
     }
 
     pub fn refuse_if_busy(&self) -> Outcome<()> {
-        match self.running() {
+        Self::refuse(&self.lock())
+    }
+
+    fn refuse(state: &State) -> Outcome<()> {
+        match &state.running {
             Some(j) => Err(Problem::new(format!("「{}」が動いています。", j.label), "終わってから、もう一度操作してください。")),
             None => Ok(()),
         }
     }
 
     pub fn start(&self, label: &str, now: Timestamp, work: impl FnOnce() -> Outcome<()> + Send + 'static) -> Outcome<()> {
-        self.refuse_if_busy()?;
         {
             let mut s = self.lock();
+            Self::refuse(&s)?;
             s.running = Some(Job { label: label.into(), started_at: now });
             s.failed = None;
         }

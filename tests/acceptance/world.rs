@@ -25,11 +25,13 @@ pub struct Smart {
     pub uncorrectable: u64,
     pub needs_sat: bool,
     pub readable: bool,
+    /// `-d sat` を付けないと、総合判定だけを返す。
+    pub verdict_only: bool,
 }
 
 impl Default for Smart {
     fn default() -> Self {
-        Self { passed: true, reallocated: 0, pending: 0, uncorrectable: 0, needs_sat: false, readable: true }
+        Self { passed: true, reallocated: 0, pending: 0, uncorrectable: 0, needs_sat: false, readable: true, verdict_only: false }
     }
 }
 
@@ -51,6 +53,8 @@ pub struct Disk {
     pub io_error: bool,
     pub unmountable: bool,
     pub os: bool,
+    /// 種類の分からない、2 つ目のパーティションがある。
+    pub unknown_part: bool,
     /// 書き込みのあった回数（初期化）。
     pub writes: u32,
 }
@@ -247,6 +251,7 @@ impl World {
                 io_error: false,
                 unmountable: false,
                 os: false,
+                unknown_part: false,
                 writes: 0,
             })
         });
@@ -884,6 +889,11 @@ impl World {
                     row["children"] = json!([{"name": format!("{}1", d.name), "path": format!("/dev/{}1", d.name), "size": d.size,
                         "type": "part", "fstype": fs(&d.fstype), "uuid": fs(&d.uuid), "model": null, "serial": null,
                         "mountpoints": mounts_of(d)}]);
+                    if d.unknown_part {
+                        row["children"].as_array_mut().unwrap().push(json!({"name": format!("{}2", d.name),
+                            "path": format!("/dev/{}2", d.name), "size": GB, "type": "part", "fstype": null, "uuid": null,
+                            "model": null, "serial": null, "mountpoints": [null]}));
+                    }
                 }
                 row
             })
@@ -895,6 +905,9 @@ impl World {
         let m = self.by_device(device).smart;
         if !m.readable || (m.needs_sat && !sat) {
             return Ok(Output { code: 2, stdout: json!({"smartctl": {"exit_status": 2}}).to_string(), stderr: String::new() });
+        }
+        if m.verdict_only && !sat {
+            return ok(json!({"smart_status": {"passed": m.passed}}).to_string());
         }
         let row = |id: u64, v: u64| json!({"id": id, "raw": {"value": v}});
         ok(json!({"smart_status": {"passed": m.passed},

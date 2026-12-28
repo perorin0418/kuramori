@@ -20,9 +20,7 @@ pub const ACTIONS: &[Action] = &[
 fn survey(desk: &Desk, _: &Form) -> Outcome<()> {
     let inventory = Inventory::new(desk.env.clone());
     desk.jobs.start("HDD の調査", desk.env.now(), move || {
-        let found = inventory.survey()?;
-        // 構築の前は、書き直す対応表がまだ無い。
-        if inventory.register()?.is_some() { inventory.update_ports(&found).map(|_| ()) } else { Ok(()) }
+        inventory.survey().map(|_| ())
     })
 }
 
@@ -46,11 +44,12 @@ fn contents(d: &SurveyedDisk) -> Html {
     if d.is_blank() {
         return html!("空（データはありません）");
     }
-    if !f.readable {
+    if !f.readable && f.folders.is_empty() {
         return html!("{} データがあるか、中を読めません{}", badge(Tone::Warn, "中身に注意"), filesystems(d));
     }
     let names = if f.folders.is_empty() { "ファイルなし".to_string() } else { f.folders.join("、") };
-    html!("{} {}（使用 {}）{}", badge(Tone::Warn, "データあり"), names, DiskCapacity::from_bytes(f.used_bytes).to_string(), filesystems(d))
+    let rest = if f.readable { "" } else { "。ほかに、中を読めない部分があります" };
+    html!("{} {}（使用 {}）{}{}", badge(Tone::Warn, "データあり"), names, DiskCapacity::from_bytes(f.used_bytes).to_string(), rest, filesystems(d))
 }
 
 fn filesystems(d: &SurveyedDisk) -> Html {

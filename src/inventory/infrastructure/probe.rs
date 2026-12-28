@@ -59,6 +59,11 @@ impl Block {
         self.all_mounts().iter().any(|m| m == "/" || m == "/boot" || m.starts_with("/boot/") || m == "[SWAP]" || m == "/usr")
     }
 
+    /// 中身の種類が分からないパーティションがあるか。
+    pub fn has_unknown_part(&self) -> bool {
+        self.parts.iter().any(|p| p.kind == "part" && p.fstype.is_empty())
+    }
+
     /// ファイルシステムのある部分（ディスク全体に直接作ったものも含む）。
     pub fn filesystems(&self) -> Vec<&Block> {
         std::iter::once(self).chain(&self.parts).filter(|b| !b.fstype.is_empty()).collect()
@@ -130,12 +135,13 @@ pub struct Contents {
 
 pub const REGISTER_COPY: &str = ".kuramori-register.json";
 
+/// 一部でも読めなければ None。
 fn read_contents(env: &Env, at: &Path) -> Option<Contents> {
-    let mut folders: Vec<String> =
-        fs::read_dir(at).ok()?.flatten().map(|e| e.file_name().to_string_lossy().into_owned()).collect();
+    let entries: Vec<fs::DirEntry> = fs::read_dir(at).ok()?.collect::<Result<_, _>>().ok()?;
+    let mut folders: Vec<String> = entries.iter().map(|e| e.file_name().to_string_lossy().into_owned()).collect();
     folders.sort();
     let used = env.run(Cmd::new("df", &["--block-size=1", "--output=used"]).arg(text(at))).ok()?;
-    let used_bytes = used.stdout.lines().last().and_then(|l| l.trim().parse().ok()).unwrap_or(0);
+    let used_bytes = used.stdout.lines().last().and_then(|l| l.trim().parse().ok())?;
     Some(Contents { folders, used_bytes, register_copy: fs::read_to_string(at.join(REGISTER_COPY)).ok() })
 }
 
@@ -165,19 +171,17 @@ pub fn look_inside(env: &Env, part: &Block) -> Option<Contents> {
     contents
 }
 
+/// smartctl の出力から値を読む。属性の表が無ければ、セクターの数が分からないので None。
 pub fn parse_smart(out: &Output) -> Option<SmartValues> {
     let v: Value = serde_json::from_str(&out.stdout).ok()?;
     let passed = v["smart_status"]["passed"].as_bool()?;
-    let raw = |id: u64| {
-        v["ata_smart_attributes"]["table"]
-            .as_array()
-            .into_iter()
-            .flatten()
-            .find(|a| a["id"].as_u64() == Some(id))
-            .and_then(|a| a["raw"]["value"].as_u64())
-            .unwrap_or(0)
-    };
+    let table = v["ata_smart_attributes"]["table"].as_array().filter(|t| !t.is_empty())?;
+    let raw = |id: u64| table.iter().find(|a| a["id"].as_u64() == Some(id)).and_then(|a| a["raw"]["value"].as_u64()).unwrap_or(0);
     Some(SmartValues { failed: !passed, reallocated: raw(5), pending: raw(197), uncorrectable: raw(198) })
+}
+
+fn says_failed(out: &Output) -> bool {
+    serde_json::from_str::<Value>(&out.stdout).is_ok_and(|v| v["smart_status"]["passed"] == Value::Bool(false))
 }
 
 /// SMART の値。smartctl を起動できなければ Err、動いたが読めなければ None。
@@ -187,7 +191,9 @@ pub fn smart(env: &Env, device: &str) -> Outcome<Option<SmartValues>> {
         return Ok(Some(values));
     }
     let sat = env.run(Cmd::new("smartctl", &["--json", "--all", "-d", "sat", device]))?;
-    Ok(parse_smart(&sat))
+    // 属性を読めなくても、総合判定の不合格は見逃さない。
+    let failed = || (says_failed(&plain) || says_failed(&sat)).then(|| SmartValues { failed: true, ..Default::default() });
+    Ok(parse_smart(&sat).or_else(failed))
 }
 
 /// カーネルのログの 1 件。
@@ -242,8 +248,8 @@ pub fn boot_id(env: &Env) -> String {
 }
 
 /// 1 台の HDD に当たる記録だけを取り出す。電圧不足は、どの HDD にも影響するので、すべての HDD の兆候にする。
-/// `name` は、いまの起動での sdb などの名前。前の起動の sdX は、どの HDD か分からないので、I/O エラーはいまの起動の分だけを結び付ける。
-pub fn events_for(lines: &[KernelLine], port: &str, name: Option<&str>, current_boot: &str) -> Vec<Sign> {
+/// `is_mine` は、起動の ID と sdb などの名前から、この HDD の記録かを答える。
+pub fn events_for(lines: &[KernelLine], port: &str, is_mine: impl Fn(&str, &str) -> bool) -> Vec<Sign> {
     lines
         .iter()
         .filter_map(|l| {
@@ -252,9 +258,8 @@ pub fn events_for(lines: &[KernelLine], port: &str, name: Option<&str>, current_
                 SignKind::UnderVoltage
             } else if !port.is_empty() && lower.starts_with(&format!("usb {port}: usb disconnect")) {
                 SignKind::UsbDisconnect
-            } else if lower.contains("i/o error")
-                && l.boot_id == current_boot
-                && name.is_some_and(|n| mentions_device(&lower, n))
+            } else if (lower.contains("i/o error") || lower.contains("critical medium error"))
+                && device_names_in(&lower).any(|n| is_mine(&l.boot_id, n))
             {
                 SignKind::IoError
             } else {
@@ -265,9 +270,10 @@ pub fn events_for(lines: &[KernelLine], port: &str, name: Option<&str>, current_
         .collect()
 }
 
-/// 「dev sdb」「[sdb]」「dev sdb1」のように、その HDD の名前が出ているか。
-fn mentions_device(message: &str, name: &str) -> bool {
-    message.split(|c: char| !c.is_ascii_alphanumeric()).any(|w| {
-        w == name || w.strip_prefix(name).is_some_and(|rest| !rest.is_empty() && rest.chars().all(|c| c.is_ascii_digit()))
-    })
+/// 「dev sdb」「[sdb]」「dev sdb1」などに出ている、ディスクの名前。
+fn device_names_in(message: &str) -> impl Iterator<Item = &str> {
+    message
+        .split(|c: char| !c.is_ascii_alphanumeric())
+        .map(|w| w.trim_end_matches(|c: char| c.is_ascii_digit()))
+        .filter(|w| w.len() > 2 && w.starts_with("sd") && w.chars().all(|c| c.is_ascii_lowercase()))
 }

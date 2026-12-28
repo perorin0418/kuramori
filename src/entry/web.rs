@@ -228,16 +228,18 @@ fn status_page(desk: &Desk) -> Html {
     let steps = if steps.is_empty() { steps } else { section("次にすること", html!(r#"<ol class="todo">{}</ol>"#, steps)) };
     // 1 つを調べられなくても、ほかは示す。
     let show = |part: Outcome<Html>| part.unwrap_or_else(|p| html::problem(&p));
+    let registration = show(build::registration(desk));
     let shelf = show(protection::shelf(desk));
     let shelf = if shelf.is_empty() { shelf } else { section("HDD", shelf) };
     let runs = show(protection::summary(desk));
     let runs = if runs.is_empty() { welcome() } else { section("sync と scrub", runs) };
     html!(
-        "{}{}{}{}{}{}{}",
+        "{}{}{}{}{}{}{}{}",
         headline,
         Html::join(problems.iter().map(html::problem)),
         steps,
         protection::repair(desk),
+        registration,
         shelf,
         runs,
         limits_of_nas()

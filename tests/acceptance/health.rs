@@ -238,3 +238,49 @@ fn ac_0009_21_unreadable_and_event() {
     let h = judged(&w, "d2");
     assert!(!h.smart_readable && h.status == HealthStatus::Sign && h.signs[0].kind == SignKind::UsbDisconnect);
 }
+
+/// 再起動で名前が変わっても、前の起動の I/O エラーを、その HDD の兆候にする（POL-0101）。
+#[test]
+fn ac_0009_17_io_error_before_reboot() {
+    let w = synced(4);
+    let name = w.name_of("d2");
+    w.kernel(&format!("critical medium error, dev {name}, sector 2048 op 0x0:(READ)"));
+    w.reboot();
+    let s = w.sync();
+    held(&s, "I/O エラー");
+    println!("実際: 理由={}", s.reason());
+    assert!(s.reason().contains("d2") && !s.reason().contains("d1") && !s.reason().contains("d3"));
+}
+
+/// どの HDD だったか分からない前の起動の I/O エラーは、捨てずに、すべての HDD の兆候にする。
+#[test]
+fn ac_0009_17_io_error_of_unknown_disk() {
+    let w = synced(4);
+    std::fs::remove_file(w.paths().var("device-names.json")).unwrap();
+    w.kernel(&format!("I/O error, dev {}, sector 2048 op 0x0:(READ)", w.name_of("d2")));
+    w.reboot();
+    let s = w.sync();
+    held(&s, "I/O エラー");
+    println!("実際: 理由={}", s.reason());
+    assert!(["d1", "d2", "d3", "d4", "parity1"].iter().all(|d| s.reason().contains(d)));
+}
+
+/// NAS で使っていないディスクの I/O エラーでは、停止しない。
+#[test]
+fn io_error_of_another_disk() {
+    let w = synced(4);
+    w.plug("sdx", "OTHER", "O1", 1000, "2-4");
+    w.kernel("I/O error, dev sdx, sector 2048 op 0x0:(READ)");
+    assert!(w.sync().is_success());
+}
+
+/// 総合判定だけを返す USB ケースで、セクターの数を見ないまま正常としない。
+#[test]
+fn ac_0009_20_verdict_without_values() {
+    let w = synced(4);
+    w.edit(&w.name_of("d2"), |d| {
+        d.smart.verdict_only = true;
+        d.smart.reallocated = 3;
+    });
+    held(&w.sync(), "代替処理済みセクター 3");
+}

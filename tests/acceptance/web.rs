@@ -938,3 +938,63 @@ fn ac_0012_20_replacement_and_restore_share_a_work_id() {
     assert_eq!(restored, replaced);
     assert_eq!(page.matches(&format!("作業 {}", &replaced[..6])).count(), 2);
 }
+
+/// 調べるだけでは、対応表も HDD も書き換えない。登録し直すのは、人が選んだとき（REQ-0001-07）。
+#[test]
+fn ac_0001_15_survey_does_not_register() {
+    let w = safe(4);
+    w.with(|s| s.disks.iter_mut().filter(|d| !d.os).for_each(|d| d.port = d.port.replace("2-1.", "2-2.")));
+    w.reboot();
+    let register = || fs::read_to_string(w.paths().var("register.json")).unwrap();
+    let copies = || ["d1", "d2", "d3", "d4"].map(|d| fs::read_to_string(w.paths().disk(d).join(".kuramori-register.json")).unwrap());
+    let before = (register(), copies());
+    let b = Browser::new(&w);
+    b.ok("/survey/replace", &[]);
+    println!("実際: 調査で書き換えた={}", before != (register(), copies()));
+    assert_eq!(before, (register(), copies()));
+    has(&b.see("/"), &["接続位置が変わりました", "2-1.1 → 2-2.1", "登録し直す"]);
+    b.ok("/register/again", &[]);
+    println!("実際: 登録し直した後のコピーの一致={}", copies().iter().all(|c| *c == register()));
+    assert!(register().contains("2-2.1") && copies().iter().all(|c| *c == register()));
+    assert!(!b.see("/").contains("接続位置が変わりました"));
+}
+
+#[test]
+fn ac_0001_18_copy_failure_is_shown() {
+    let w = safe(4);
+    let b = Browser::new(&w);
+    assert!(!b.see("/").contains("対応表のコピー"));
+    let d3 = w.disk(&w.name_of("d3")).content;
+    fs::remove_file(d3.join(".kuramori-register.json")).unwrap();
+    fs::set_permissions(&d3, fs::Permissions::from_mode(0o555)).unwrap();
+    b.ok("/register/again", &[]);
+    has(&b.see("/"), &["d3 に、対応表のコピーを書けていません"]);
+    let logged = w.state().said.iter().filter(|l| l.contains("コピーを書けなかった HDD：d3")).count();
+    println!("実際: ログ={logged} 件");
+    assert_eq!(logged, 1);
+    fs::set_permissions(&d3, fs::Permissions::from_mode(0o755)).unwrap();
+    b.ok("/register/again", &[]);
+    assert!(!b.see("/").contains("対応表のコピー"));
+}
+
+/// 同時に 2 つの操作が届いても、処理は 1 つだけ始まる。
+#[test]
+fn only_one_job_starts() {
+    let jobs = kuramori::foundation::presentation::jobs::Jobs::default();
+    let now = World::new().state().now;
+    let gate = std::sync::Arc::new(std::sync::Barrier::new(8));
+    let started: usize = (0..8)
+        .map(|_| {
+            let (jobs, gate) = (jobs.clone(), gate.clone());
+            std::thread::spawn(move || {
+                gate.wait();
+                jobs.start("調査", now, || { std::thread::sleep(std::time::Duration::from_millis(300)); Ok(()) }).is_ok()
+            })
+        })
+        .collect::<Vec<_>>()
+        .into_iter()
+        .map(|t| usize::from(t.join().unwrap()))
+        .sum();
+    println!("実際: 始まった処理={started}");
+    assert_eq!(started, 1);
+}

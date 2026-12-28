@@ -44,6 +44,9 @@ pub struct SurveyedDisk {
     /// シリアルが空か、ほかの HDD と同じ。
     pub serial_clash: bool,
     pub mark: Option<Mark>,
+    /// 読み取れる対応表のコピーがある。
+    #[serde(default)]
+    pub has_register_copy: bool,
 }
 
 impl SurveyedDisk {
