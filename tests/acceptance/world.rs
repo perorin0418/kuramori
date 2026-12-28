@@ -838,6 +838,8 @@ impl World {
             "snapraid" => {
                 let out = std::process::Command::new(snapraid())
                     .arg("--test-skip-device")
+                    // 既定では HDD での物理的な並び順でパリティに割り当てるので、同じ位置に来るファイルが環境で変わる。
+                    .arg("--test-force-order-alpha")
                     .args(&cmd.args)
                     .output()
                     .map_err(|e| e.to_string())?;
