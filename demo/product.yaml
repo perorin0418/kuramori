@@ -1,0 +1,256 @@
+{
+ "format": "sdh/demo@1",
+ "kind": "product",
+ "title": "kuramori の紹介",
+ "summary": "動画や画像を HDD にためると、1 台の故障で失うおそれがあり、守る仕組みを作る操作も、間違えるとデータを消すので怖いものでした。kuramori を使うと、画面の案内どおりに作り、1 台の故障から復元できます。",
+ "about": "kuramori は、容量の違う USB の HDD 5 台を 1 つのフォルダにまとめ、1 台が故障しても復元できる NAS を作るアプリです。HDD の故障や操作の間違いで、大事な動画や画像を失うのが心配な人のために作りました。構築から毎日の保護、復元、HDD の交換まで、ブラウザーの画面の案内どおりに進められます。",
+ "readings": [
+  {
+   "word": "kuramori",
+   "say": "クラモリ"
+  },
+  {
+   "word": "NAS",
+   "say": "ナス"
+  },
+  {
+   "word": "HDD",
+   "say": "エイチディーディー"
+  },
+  {
+   "word": "USB",
+   "say": "ユーエスビー"
+  },
+  {
+   "word": "Raspberry Pi 4",
+   "say": "ラズベリーパイフォー"
+  },
+  {
+   "word": "Raspberry Pi",
+   "say": "ラズベリーパイ"
+  },
+  {
+   "word": "sync",
+   "say": "シンク"
+  },
+  {
+   "word": "Discord",
+   "say": "ディスコード"
+  },
+  {
+   "word": "README",
+   "say": "リードミー"
+  },
+  {
+   "word": "OS",
+   "say": "オーエス"
+  },
+  {
+   "word": "PC",
+   "say": "ピーシー"
+  },
+  {
+   "word": "d2",
+   "say": "ディーツー"
+  },
+  {
+   "word": "d3",
+   "say": "ディースリー"
+  }
+ ],
+ "chapters": [
+  {
+   "story": "STORY-0001",
+   "title": "HDD が 1 台故障しても復元できる NAS",
+   "narration": "家の動画や画像を HDD にためていると、1 台の故障で中身を失うおそれがあります。守る仕組みを自分で作るには、端末のコマンドを何度も使い、間違えると大事なデータを消してしまいます。"
+  }
+ ],
+ "scenes": [
+  {
+   "title": "kuramori とは",
+   "lines": [
+    {
+     "text": "kuramori は、自宅の NAS を作り、守るためのアプリです。"
+    },
+    {
+     "text": "NAS とは、家の中の PC やスマートフォンから使う、共通のファイルの保存場所です。"
+    },
+    {
+     "text": "小さなコンピューターの Raspberry Pi に、USB の HDD を 5 台つないで使います。"
+    },
+    {
+     "text": "ブラウザーで開くと、いま安全かどうかが、いちばん上に出ます。",
+     "focus": "1,7,97,11"
+    },
+    {
+     "text": "その下に、5 台の HDD の状態と空き容量が並びます。",
+     "focus": "1,20,97,46"
+    }
+   ],
+   "points": [
+    "kuramori は、自宅の NAS を作って守るアプリです",
+    "操作はブラウザーの画面で行います"
+   ],
+   "screen": {
+    "kind": "image",
+    "src": "assets/safe.png",
+    "caption": "kuramori の「状態」の画面。5 台の HDD がすべて正常で、最後の sync が成功している"
+   }
+  },
+  {
+   "from": {
+    "story": "STORY-0001",
+    "scene": 3
+   }
+  },
+  {
+   "from": {
+    "story": "STORY-0001",
+    "scene": 4
+   }
+  },
+  {
+   "from": {
+    "story": "STORY-0001",
+    "scene": 5
+   }
+  },
+  {
+   "from": {
+    "story": "STORY-0001",
+    "scene": 6
+   }
+  },
+  {
+   "from": {
+    "story": "STORY-0001",
+    "scene": 7
+   }
+  },
+  {
+   "from": {
+    "story": "STORY-0001",
+    "scene": 8
+   }
+  },
+  {
+   "from": {
+    "story": "STORY-0001",
+    "scene": 9
+   }
+  },
+  {
+   "from": {
+    "story": "STORY-0001",
+    "scene": 10
+   }
+  },
+  {
+   "from": {
+    "story": "STORY-0001",
+    "scene": 11
+   }
+  },
+  {
+   "from": {
+    "story": "STORY-0001",
+    "scene": 12
+   }
+  },
+  {
+   "from": {
+    "story": "STORY-0001",
+    "scene": 13
+   }
+  },
+  {
+   "from": {
+    "story": "STORY-0001",
+    "scene": 14
+   }
+  },
+  {
+   "from": {
+    "story": "STORY-0001",
+    "scene": 15
+   }
+  },
+  {
+   "from": {
+    "story": "STORY-0001",
+    "scene": 16
+   }
+  },
+  {
+   "from": {
+    "story": "STORY-0001",
+    "scene": 17
+   }
+  },
+  {
+   "from": {
+    "story": "STORY-0001",
+    "scene": 18
+   }
+  },
+  {
+   "from": {
+    "story": "STORY-0001",
+    "scene": 19
+   }
+  },
+  {
+   "from": {
+    "story": "STORY-0001",
+    "scene": 20
+   }
+  },
+  {
+   "title": "まとめ",
+   "lines": [
+    {
+     "text": "最後に、ここまでをまとめます。"
+    },
+    {
+     "text": "容量の違う HDD を 1 つのフォルダで使い、1 台の故障と、間違えた削除から復元できます。",
+     "focus": "a"
+    },
+    {
+     "text": "消す前には、中身とシリアルと確認コードで確かめるので、間違いに気づけます。",
+     "focus": "a"
+    },
+    {
+     "text": "ただし、本物の Raspberry Pi 4 では、まだ動かしていません。",
+     "focus": "b"
+    },
+    {
+     "text": "ここまでの画面は、HDD の代わりをするプログラムを使って動かしたものです。",
+     "focus": "b"
+    },
+    {
+     "text": "直していない不具合も 2 件あり、README に書いています。",
+     "focus": "c"
+    },
+    {
+     "text": "この 2 件を直し、本物での確認が済むまで、大事なデータは入れないでください。",
+     "focus": "c"
+    },
+    {
+     "text": "2 台が同時に故障したときや、火事や盗難からは守れません。"
+    },
+    {
+     "text": "消えて困るものは、別の場所にも保存してください。"
+    }
+   ],
+   "points": [
+    "5 台を 1 つのフォルダで使い、1 台の故障から復元できます",
+    "本物の Raspberry Pi での確認が済むまで、大事なデータは入れないでください"
+   ],
+   "screen": {
+    "kind": "html",
+    "body": "<style>*{box-sizing:border-box}body{font-family:sans-serif;color:#17202b;margin:0;padding:20px;background:#fff}.r{display:flex;gap:16px}.c{flex:1;border:2px solid #cfd8e3;border-radius:10px;padding:18px;background:#f3f5f8}.c h3{margin:0 0 10px;font-size:22px}.c p{margin:0;font-size:18px;line-height:1.7}.bad{border-color:#b02a24;background:#fbe7e6}.ok{border-color:#1e6b4c;background:#e4f2ea}.w{border-color:#8a5a00;background:#fcefd9}@media(max-width:560px){.r{flex-direction:column}.c h3{font-size:18px}.c p{font-size:15px}}</style><div class='r'><div class='c ok' data-k='a'><h3>できるようになったこと</h3><p>5 台を 1 つのフォルダで使う<br>1 台の故障と、間違えた削除から復元する<br>消す前に、中身・シリアル・確認コードで確かめる</p></div><div class='c w' data-k='b'><h3>まだ確かめていないこと</h3><p>本物の Raspberry Pi 4 での動作<br>画面は、HDD の代わりをするプログラムで動かしたもの</p></div><div class='c w' data-k='c'><h3>直していない不具合 2 件</h3><p>構築の途中のバックアップに戻すと、使用中の HDD を消せることがある<br>まれに、HDD の欠けが履歴と通知に残らない</p></div></div>",
+    "caption": "できるようになったこと、まだ確かめていないこと、直していない不具合"
+   }
+  }
+ ]
+}
