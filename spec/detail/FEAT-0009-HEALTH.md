@@ -1,7 +1,7 @@
 ---
 format: sdh/detail@1
 derives_from:
-  - { id: FEAT-0009-HEALTH, blob: 3c194420711bb4a4b1bd209fc261f52f701fda11 }
+  - { id: FEAT-0009-HEALTH, blob: e62e811837a2e7b172e0b70ff07693a002451a5f }
 ---
 # 故障の兆候の詳細
 

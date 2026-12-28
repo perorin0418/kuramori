@@ -1,8 +1,8 @@
 format: sdh/review@1
 bundle: feature
 round: 1
-at: "2026-12-27T15:59:33Z"
-tool_version: 0.10.0
+at: "2026-12-28T13:14:29Z"
+tool_version: 0.12.0
 files:
     - path: spec/contexts/confirmation/model.yaml
       blob: 9d50bfced9d8d4dc5194bab766f1bd3bcd374333
@@ -13,29 +13,29 @@ files:
     - path: spec/contexts/protection/model.yaml
       blob: 688c7aad83528f2497de275e1aa1f218c7fcd0e7
     - path: spec/contexts/provisioning/model.yaml
-      blob: 09009ede1375195aa455ef16ec04eafcb49965ca
+      blob: f038c16d1934898a262481513500258b32b93507
     - path: spec/contexts/recovery/model.yaml
       blob: ea095884475b7ad6583b17408235c9c489fdfd4a
     - path: spec/features/FEAT-0001-SURVEY.yaml
       blob: b4531d327d8dc9d44698ba59ccfcb49e3f5180d1
     - path: spec/features/FEAT-0002-SOFTWARE.yaml
-      blob: 565f87a3f7a4c6901c5357ac7d002564ddaebd7a
+      blob: ba74da746c798e228e328113aa04a1c26688730b
     - path: spec/features/FEAT-0003-CONFIRM.yaml
       blob: 9bb77450c51d0931eb75dedd9b106e0ce4170a88
     - path: spec/features/FEAT-0004-INITIALIZE.yaml
-      blob: cdd50f144db749cd2b71a9f635f269eed1a61464
+      blob: f275f9cc7a9d3c39ed36ef62d4efdad1ef9b5691
     - path: spec/features/FEAT-0005-BUILD.yaml
-      blob: 2d82ca6810d46ddb3f7f133b6bb49f5d989a293c
+      blob: f4510b31cfbfb0b6e5eef9e1075a2609a481a10d
     - path: spec/features/FEAT-0006-POOL.yaml
-      blob: 9d18b5bb562369d108230c9bc919172b78bb801b
+      blob: d9d65e81bdbc08296af807c26a39e65691f3c9e6
     - path: spec/features/FEAT-0007-TRIAL.yaml
       blob: 503c0bf3a14525b85abe6781561038c9f73d8c44
     - path: spec/features/FEAT-0008-SYNC.yaml
-      blob: acbdb080251a41028d06768cc88b06c23cf45ebd
+      blob: 065374b051d638851b7424ee950189296594ce6c
     - path: spec/features/FEAT-0009-HEALTH.yaml
-      blob: 3c194420711bb4a4b1bd209fc261f52f701fda11
+      blob: e62e811837a2e7b172e0b70ff07693a002451a5f
     - path: spec/features/FEAT-0010-RESTORE.yaml
-      blob: 32873f2f6fa916f78cff0b7ffbf078c42111852c
+      blob: e51caa09ac39270621078b25491d80ef21a43515
     - path: spec/features/FEAT-0011-REPLACE.yaml
       blob: f1b5155ef098cc53c947a68c633c25ccb655bb34
     - path: spec/features/FEAT-0012-HISTORY.yaml
@@ -66,6 +66,10 @@ files:
       blob: 81e8c977130478498cf4a7c3e2947db668ae7dae
 reviews:
     - reviewer: spec-reviewer
-      findings: []
+      findings:
+          - summary: ENV-0005-DEVICE-UNPLUG の contexts に、読み取り専用への切り替えを行う provisioning が無い
+            at: spec/field.yaml
+            resolution: declined
+            reason: 正しい指摘だが、直すと検査範囲と戦術設計の確認が失効する。アプリの動きには影響せず、REQ-0006-01-RESTRICT が ENV-0005 を指しているので機能仕様からの結び付きは残る。次に検査範囲を変えるときに直す
     - reviewer: domain-reviewer
       findings: []

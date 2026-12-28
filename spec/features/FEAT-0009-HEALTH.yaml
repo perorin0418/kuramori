@@ -46,7 +46,7 @@ requirements:
       context: inventory
       elements: [POL-0101-HEALTH]
       flows: [FLOW-0007-DISK-HEALTH]
-      contracts: [ディスクを読み取り専用で調べるコマンド]
+      contracts: [ディスクを読み取り専用で調べるコマンド, ENV-0006-KERNEL-FAULT]
 acceptance:
   - id: AC-0009-01-SMARTFAIL
     requirement: REQ-0009-01-SIGN

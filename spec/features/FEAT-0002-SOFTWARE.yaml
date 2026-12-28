@@ -19,12 +19,19 @@ requirements:
       elements: [SoftwareSetup, INV-0201-CONSENT]
       contracts: [dnf と rpm]
   - id: REQ-0002-03-RPM
-    ears: "mergerfs を入れるとき、システムは公式の GitHub Releases から、2.41.0 以上で、Fedora のバージョンと CPU の種類の両方に合う RPM だけを選び、無ければ何も入れずに中止して伝えなければならない"
-    rationale: "人から聞いた（STORY-0001 の問い）：合う mergerfs の RPM が無ければ、入れずに止まって伝える"
+    ears: "mergerfs を入れるとき、システムは 2.41.0 以上で、Fedora のバージョンと CPU の種類の両方に合う RPM だけを、正式版のリリースから選ばなければならない。公式の GitHub Releases を先にし、その一覧を読めて、合うものが無いと確かめたときだけ、このアプリの GitHub Releases から選ぶ。同じバージョンの RPM が複数のリリースにあれば、公開がいちばん新しいリリースのものを選ぶ。どちらにも無いとき、一覧を読めないとき、取得した RPM のハッシュ値が GitHub の示す値と一致すると確かめられないときは、mergerfs も、一緒に了承されたほかのソフトも入れずに中止し、理由を伝える。mergerfs を選ばない導入は、mergerfs の RPM が見つからなくても妨げない"
+    rationale: "人から聞いた（STORY-0001 の問い）：構築で必要なソフトはアプリが入れる。公式に合う RPM が無ければ、このアプリのリリースに置いた、公式のソースから作った RPM を入れる。どちらにも無ければ、入れずに止まって伝える"
     touches:
       context: provisioning
       elements: [SoftwareSetup, INV-0202-MERGERFS]
-      contracts: [GitHub Releases, dnf と rpm]
+      contracts: [GitHub Releases, dnf と rpm, ENV-0001-MERGERFS-RPM]
+  - id: REQ-0002-05-SOURCE
+    ears: "mergerfs を入れてよいかを人に尋ねるとき、システムは RPM の取得元とファイル名を一緒に示し、導入のときに調べ直した取得元・ファイル名・ハッシュ値のどれかが、示したときと違えば、何も入れずに示し直さなければならない"
+    rationale: "AI が決めた：このアプリのリリースの RPM は mergerfs の開発者が作ったものではないので、人が取得元を知ったうえで了承できるようにする"
+    touches:
+      context: provisioning
+      elements: [SoftwareSetup, INV-0201-CONSENT, INV-0202-MERGERFS]
+      contracts: [GitHub Releases]
   - id: REQ-0002-04-UPGRADE
     ears: "RPM でこのアプリを更新したとき、システムは設定・対応表・停止の理由・履歴・タイマーの有効と無効を、更新の前と同じに保たなければならない"
     rationale: "人から聞いた（STORY-0001 の問い）：dnf install で入れ、更新も新しい RPM で行う。対応表と設定は消さずに残す"
@@ -60,14 +67,79 @@ acceptance:
     then: "2.42.0 の fc45 の aarch64 の RPM が選ばれる"
   - id: AC-0002-06-RPMNONE
     requirement: REQ-0002-03-RPM
-    given: "fc45 用の RPM がどのリリースにも無い"
+    given: "公式の一覧も、このアプリの一覧も読めて、どちらにも fc45 用の RPM が無い"
     when: "Fedora 45 で RPM を選ぶ"
-    then: "何も取得も導入もされず、合う RPM が無いことと、公式の手順でのビルドという別の方法が示される"
+    then: "何も取得も導入もされず、どちらにも合う RPM が無いことと、このアプリの新しいリリースを待って更新するか、公式の手順で RPM を作って入れるという、次にすることが示される"
   - id: AC-0002-07-RPMPRE
     requirement: REQ-0002-03-RPM
-    given: "正式版でない（prerelease）リリースだけに、合う RPM がある"
+    given: "公式のリリースでも、このアプリのリリースでも、正式版でない（prerelease）ものだけに、合う RPM がある"
     when: "RPM を選ぶ"
     then: "選ばれず、合う RPM が無いことが示される"
+  - id: AC-0002-10-RPMOWN
+    requirement: REQ-0002-03-RPM
+    given: "公式のリリースには fc44 用までしか無く、このアプリの正式版のリリース（タグは v0.0.2）に、mergerfs 2.42.0 の fc45 の aarch64 の RPM がある"
+    when: "Fedora 45 の aarch64 で、mergerfs を了承して導入を実行する"
+    then: "このアプリのリリースの RPM が取得され、dnf で入る"
+  - id: AC-0002-11-RPMOFFICIAL
+    requirement: REQ-0002-03-RPM
+    given: "公式のリリースに 2.41.0、このアプリのリリースに 2.42.0 の、合う RPM がある"
+    when: "RPM を選ぶ"
+    then: "公式のリリースの 2.41.0 の RPM が選ばれる"
+  - id: AC-0002-12-RPMHASH
+    requirement: REQ-0002-03-RPM
+    given: "取得した RPM のハッシュ値が GitHub の示す値と違うか、GitHub が値を示していない"
+    when: "公式のリリースと、このアプリのリリースのそれぞれから導入を実行する"
+    then: "どちらも dnf は実行されず、ハッシュ値を確かめられないことが示される"
+  - id: AC-0002-13-OFFICIALUNREAD
+    requirement: REQ-0002-03-RPM
+    given: "公式のリリースの一覧を読めず、このアプリのリリースには合う RPM がある"
+    when: "RPM を選ぶ"
+    then: "このアプリのリリースに切り替わらず、何も入らず、公式の一覧を読めなかったことが示される"
+  - id: AC-0002-14-OWNUNREAD
+    requirement: REQ-0002-03-RPM
+    given: "公式のリリースに合う RPM が無く、このアプリのリリースの一覧を読めない"
+    when: "RPM を選ぶ"
+    then: "何も入らず、合う RPM が無いとは言わずに、このアプリの一覧を読めなかったことが示される"
+  - id: AC-0002-15-OTHERFILES
+    requirement: REQ-0002-03-RPM
+    given: "公式のリリースに合う RPM が無く、このアプリの同じリリースに、kuramori の RPM、mergerfs のソースの RPM、mergerfs の fc45 の aarch64 の RPM がある"
+    when: "Fedora 45 の aarch64 で RPM を選ぶ"
+    then: "mergerfs の fc45 の aarch64 の RPM だけが選ばれる"
+  - id: AC-0002-16-SHOWSOURCE
+    requirement: REQ-0002-05-SOURCE
+    given: "mergerfs が無いか、古い 2.40.2 が入っていて、合う RPM はこのアプリのリリースにだけある"
+    when: "それぞれで構築の画面を開く"
+    then: "どちらでも、了承する前に、取得元がこのアプリのリリースであることと、RPM のファイル名が示される"
+  - id: AC-0002-17-SOURCECHANGED
+    requirement: REQ-0002-05-SOURCE
+    given: "公式のリリースの RPM を示した後に、合う RPM がこのアプリのリリースだけになった"
+    when: "示したものを了承して導入を実行する"
+    then: "何も取得も導入もされず、取得元が変わったことが示され、画面には新しい取得元が示される"
+  - id: AC-0002-18-SOURCEUNREAD
+    requirement: REQ-0002-05-SOURCE
+    given: "mergerfs と snapraid が無く、公式の一覧を読めないか、このアプリの一覧を読めないか、どちらにも合う RPM が無い"
+    when: "それぞれで構築の画面を開く"
+    then: "mergerfs は選べず理由が示され、snapraid は選んで入れられる"
+  - id: AC-0002-19-SAMESOURCE
+    requirement: REQ-0002-05-SOURCE
+    given: "公式の 2.42.0 の RPM を示した後に、公式に 2.43.0 が出たか、同じファイル名の RPM のハッシュ値が変わった"
+    when: "それぞれで、示したものを了承して導入を実行する"
+    then: "どちらも、何も取得も導入もされず、RPM が変わったことが示される"
+  - id: AC-0002-20-TOGETHER
+    requirement: REQ-0002-03-RPM
+    given: "mergerfs と snapraid の両方を了承した後に、公式のリリースの一覧を読めなくなった"
+    when: "導入を実行する"
+    then: "dnf は実行されず、snapraid も入らず、公式の一覧を読めなかったことが示される"
+  - id: AC-0002-21-OLDOFFICIAL
+    requirement: REQ-0002-03-RPM
+    given: "公式のリリースにある fc45 の aarch64 の RPM は 2.40.2 だけで、このアプリのリリースに 2.42.0 がある"
+    when: "Fedora 45 の aarch64 で RPM を選ぶ"
+    then: "このアプリのリリースの 2.42.0 の RPM が選ばれる"
+  - id: AC-0002-22-NEWESTRELEASE
+    requirement: REQ-0002-03-RPM
+    given: "公式のリリースに合う RPM が無く、このアプリの v0.0.2 と v0.0.3 のリリースに、同じファイル名の mergerfs 2.42.0 の RPM がある"
+    when: "RPM を選ぶ"
+    then: "後から公開した v0.0.3 のリリースの RPM が選ばれる"
   - id: AC-0002-08-UPGRADE
     requirement: REQ-0002-04-UPGRADE
     given: "削除の上限を 50 件に変え、復元中の停止があり、Webhook が設定され、タイマーが有効である"

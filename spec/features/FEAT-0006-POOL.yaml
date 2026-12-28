@@ -11,7 +11,7 @@ requirements:
       context: provisioning
       elements: [StoragePool, POL-0201-WATCH, INV-0215-READ-ONLY-ON-FAILURE, INV-0221-RECORD]
       flows: [FLOW-0005-LAYOUT]
-      contracts: [mergerfs, ディスクを初期化してマウントするコマンドと設定, findmnt]
+      contracts: [mergerfs, ディスクを初期化してマウントするコマンドと設定, findmnt, ENV-0005-DEVICE-UNPLUG]
   - id: REQ-0006-02-INTERVAL
     ears: "プールを作り終えていて、動作の試験が HDD をアンマウントしていないとき、システムは画面を提供するサービスが起動したときと 5 分ごとに、5 台が正しい UUID でマウントされていて読めることを点検しなければならない"
     rationale: "AI が決めた：夜の sync まで待つと、復元できないファイルが増えるため"

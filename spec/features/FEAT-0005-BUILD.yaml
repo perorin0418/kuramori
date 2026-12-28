@@ -19,7 +19,7 @@ requirements:
       context: provisioning
       elements: [StoragePool, INV-0214-ALL-DISKS, INV-0217-OWNER]
       flows: [FLOW-0005-LAYOUT]
-      contracts: [mergerfs, ディスクを初期化してマウントするコマンドと設定, findmnt]
+      contracts: [mergerfs, ディスクを初期化してマウントするコマンドと設定, findmnt, ENV-0003-DEVICE-SETUP]
   - id: REQ-0005-03-MINFREE
     ears: "プールを作るとき、システムは新しいファイルの保存先を、空きの多い HDD ほど選ばれやすい抽選（mergerfs の pfrd）で選び、空きが 50 GB を切った HDD に新しいファイルを入れない設定を既定にし、1 TB 未満のデータ用の HDD があれば注意を示して、値を変えられるようにしなければならない"
     rationale: "人から聞いた（STORY-0001 の問い）：50 GB。構築のときに変えられるようにする。抽選で選ぶのは AI が決めた。mergerfs の公式の推奨値で、1 台に集中しないため"

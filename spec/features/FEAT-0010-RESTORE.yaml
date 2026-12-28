@@ -27,7 +27,7 @@ requirements:
       context: recovery
       elements: [RecoveryRun, INV-0403-TARGET, INV-0404-VERIFY]
       flows: [FLOW-0003-CONFIRMED-RECOVERY, FLOW-0008-REPLACED-DISK]
-      contracts: [SnapRAID]
+      contracts: [SnapRAID, ENV-0002-SNAPRAID]
   - id: REQ-0010-04-MOUNTS
     ears: "復元を始めるとき、システムは構成の 5 台が正しい UUID でマウントされていて読めるときだけ始めなければならない"
     rationale: "AI が決めた：外れている HDD のファイルが、削除されたものに見えるため"
@@ -51,7 +51,7 @@ requirements:
       context: recovery
       elements: [RecoveryRun, INV-0405-UNRECOVERABLE, SyncHold, INV-0311-SWAP]
       flows: [FLOW-0003-CONFIRMED-RECOVERY, FLOW-0004-CONFIRMED-SYNC, FLOW-0006-RECOVERY-HOLD]
-      contracts: [SnapRAID]
+      contracts: [SnapRAID, ENV-0002-SNAPRAID]
   - id: REQ-0010-07-ONEWORK
     ears: "終わっていない復元か交換があるとき、システムは別の復元も交換も始めてはならない"
     rationale: "AI が決めた：別の復元が先に終わり、終わっていない復元の停止が解除されるのを防ぐ"

@@ -10,7 +10,7 @@ requirements:
     touches:
       context: protection
       elements: [POL-0301-SCHEDULE]
-      contracts: [systemd]
+      contracts: [systemd, ENV-0004-DEVICE-RUN]
   - id: REQ-0008-02-PRECHECK
     ears: "sync か scrub を始めるとき、システムは停止の理由、構成の 5 台のマウントと UUID、故障の兆候を点検し、1 つでも満たさなければ SnapRAID を実行してはならない"
     rationale: "ストーリー STORY-0001 から：1 台が外れたまま sync すると、復元できなくなる"
@@ -26,7 +26,7 @@ requirements:
       context: protection
       elements: [SyncRun, ChangeLimit, INV-0304-LIMIT]
       flows: [FLOW-0004-CONFIRMED-SYNC]
-      contracts: [SnapRAID]
+      contracts: [SnapRAID, ENV-0002-SNAPRAID]
   - id: REQ-0008-04-PASS
     ears: "人が確認コードで 1 回だけ通すことを確認したとき、システムはいまの削除と書き換えのすべてが、確認した一覧に含まれるときだけ sync しなければならない。確認コードは、動いている sync か scrub が終わるまで作らず、入力されたらすぐに 1 回実行する"
     rationale: "人から聞いた（STORY-0001 の問い）：通すと、消したファイルを復元できなくなるので確認コードを求める"
@@ -56,7 +56,7 @@ requirements:
     touches:
       context: protection
       elements: [SyncRun, INV-0307-NO-FORCE]
-      contracts: [SnapRAID]
+      contracts: [SnapRAID, ENV-0002-SNAPRAID]
   - id: REQ-0008-08-SCRUB
     ears: "scrub を実行するとき、システムは全体の 8% を、前の点検から 10 日以上のものを対象に点検し、破損があれば失敗として、ファイルの一覧と端末で直すコマンドを示さなければならない"
     rationale: "人から聞いた（STORY-0001 の問い）：壊れたファイルの一覧を画面に出して知らせ、直すコマンドを示す。人が端末で実行する"

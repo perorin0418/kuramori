@@ -40,7 +40,7 @@ requirements:
       context: provisioning
       elements: [DiskInitialization, INV-0211-ONE-AT-A-TIME, INV-0222-COMPLETE]
       flows: [FLOW-0001-DISK-IDENTITY, FLOW-0005-LAYOUT]
-      contracts: [ディスクを初期化してマウントするコマンドと設定, findmnt]
+      contracts: [ディスクを初期化してマウントするコマンドと設定, findmnt, ENV-0003-DEVICE-SETUP]
   - id: REQ-0004-06-FAIL
     ears: "初期化が途中で失敗したか電源が切れたとき、システムはその初期化を失敗とし、fstab を対応表の内容に復元し、新しい確認が無ければやり直してはならない"
     rationale: "人から聞いた（STORY-0001 の問い）：確認コードは 1 回限り"
