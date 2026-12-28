@@ -2,7 +2,7 @@
 
 use super::initialization::{self, slot_of};
 use crate::foundation::domain::problem::{Outcome, Problem};
-use crate::foundation::presentation::html::{Html, Press, Tone, aside, badge, button, commands, details, form, hidden, notice, submit};
+use crate::foundation::presentation::html::{Html, Press, Tone, aside, badge, button, commands, details, form, hidden, lines, notice, submit};
 use crate::foundation::presentation::screen::{Action, Desk};
 use crate::foundation::presentation::web::Form;
 use crate::html;
@@ -15,11 +15,13 @@ use crate::provisioning::application::pool::Pool;
 use crate::provisioning::application::software::Software;
 use crate::provisioning::domain::disk_initialization::{DiskInitialization, Purpose, describe_found};
 use crate::provisioning::domain::shared::{DiskIdentity, DiskSlot};
-use crate::provisioning::domain::software_setup::SoftwareStatus;
+use crate::provisioning::domain::software_setup::{RpmSource, SoftwareStatus};
 use crate::provisioning::domain::storage_build::{DEFAULT_MINFREE, StorageBuild};
 use std::collections::BTreeMap;
 
 const GB: u64 = 1_000_000_000;
+/// 人に示した mergerfs の RPM を、導入の依頼に添える欄の名前。
+const SHOWN: &str = "mergerfs-rpm";
 
 pub const ACTIONS: &[Action] = &[
     Action { path: "/software/install", page: "/build", done: "ソフトを入れ始めました。", run: install },
@@ -35,7 +37,8 @@ fn install(desk: &Desk, form: &Form) -> Outcome<()> {
         return Err(Problem::new("入れるソフトが選ばれていません。", "入れてよいソフトにチェックを付けて、もう一度押してください。"));
     }
     let software = Software::new(desk.env.clone());
-    desk.jobs.start("ソフトの導入", desk.env.now(), move || software.install(&agreed))
+    let shown = form.get(SHOWN).to_string();
+    desk.jobs.start("ソフトの導入", desk.env.now(), move || software.install(&agreed, &shown))
 }
 
 fn assign(desk: &Desk, form: &Form) -> Outcome<()> {
@@ -133,28 +136,54 @@ pub fn steps(desk: &Desk) -> Outcome<Html> {
 }
 
 fn software_step(desk: &Desk, _: &[DiskSlot]) -> Outcome<Html> {
-    let setup = Software::new(desk.env.clone()).check()?;
+    let software = Software::new(desk.env.clone());
+    let setup = software.check()?;
     let purpose = |name: &str| match name {
         "snapraid" => "パリティを作り、故障した HDD の中身を復元する",
-        "mergerfs" => "4 台を 1 つのフォルダに見せる（公式の配布元から、2.41.0 以上を入れる）",
+        "mergerfs" => "4 台を 1 つのフォルダに見せる（2.41.0 以上）",
         "xfsprogs" => "HDD を初期化する",
         "smartmontools" => "HDD の故障の兆候を調べる",
         "gdisk" => "HDD を区切る",
         _ => "",
     };
+    let mut choosable = false;
     let rows = Html::join(setup.items.iter().map(|i| {
         let version = i.version.clone().unwrap_or_default();
-        let (state, check) = match i.status {
-            SoftwareStatus::Installed => (badge(Tone::Good, &format!("{version} が入っています")), Html::none()),
-            SoftwareStatus::Missing => (badge(Tone::Warn, "入っていません"), html!(r#"<input type="checkbox" name="name" value="{}" checked>"#, i.name)),
-            SoftwareStatus::TooOld => (badge(Tone::Warn, &format!("{version} は古いので、新しくします")), html!(r#"<input type="checkbox" name="name" value="{}" checked>"#, i.name)),
+        let state = match i.status {
+            SoftwareStatus::Installed => badge(Tone::Good, &format!("{version} が入っています")),
+            SoftwareStatus::Missing => badge(Tone::Warn, "入っていません"),
+            SoftwareStatus::TooOld => badge(Tone::Warn, &format!("{version} は古いので、新しくします")),
         };
-        html!(r#"<li><label class="pick">{}<span><strong>{}</strong><small>{}</small></span></label>{}</li>"#, check, i.name, purpose(&i.name), state)
+        let needed = i.status != SoftwareStatus::Installed;
+        let (can, about) = if needed && i.name == "mergerfs" { mergerfs_source(&software) } else { (needed, Html::none()) };
+        let check = if can { html!(r#"<input type="checkbox" name="name" value="{}" checked>"#, i.name) } else { Html::none() };
+        choosable |= can;
+        html!(r#"<li><label class="pick">{}<span><strong>{}</strong><small>{}</small></span></label>{}{}</li>"#, check, i.name, purpose(&i.name), state, about)
     }));
+    let press = if choosable { submit(Press::Main, "選んだソフトを入れる") } else { Html::none() };
     Ok(html!(
         "<p>この Pi に足りないソフトだけを入れます。チェックを外したものは入れません。</p>{}",
-        form("/software/install", html!(r#"<ul class="picks">{}</ul>{}"#, rows, submit(Press::Main, "選んだソフトを入れる")))
+        form("/software/install", html!(r#"<ul class="picks">{}</ul>{}"#, rows, press))
     ))
+}
+
+/// mergerfs を選べるかと、了承の前に示す取得元。
+fn mergerfs_source(software: &Software) -> (bool, Html) {
+    match software.offer() {
+        None => (false, html!(r#"<p class="source">{}</p>"#, "取得元を調べています。数秒で表示します。")),
+        Some(Ok(rpm)) => {
+            let from = match rpm.source {
+                RpmSource::Official => "取得元：mergerfs の公式のリリース",
+                RpmSource::Own => "取得元：kuramori のリリース。公式にこの Fedora 用の RPM が無いので、公式のソースを変えずに作ったものを入れます",
+            };
+            let link = format!("https://github.com/{}/releases", rpm.source.repository());
+            (true, html!(
+                r#"<p class="source">{}（<a href="{}" rel="noreferrer">{}</a>）<br><code>{}</code></p>{}"#,
+                from, link, rpm.source.repository(), rpm.asset.name, hidden(SHOWN, &rpm.key())
+            ))
+        }
+        Some(Err(p)) => (false, notice(Tone::Warn, "いまは mergerfs を入れられません", html!("<p>{}</p><p>{}</p><p>5 分ごとに、自動で調べ直します。ほかのソフトは先に入れられます。</p>", lines(&p.cause), p.next))),
+    }
 }
 
 /// 調査の結果を見て、接続位置を登録し直す。

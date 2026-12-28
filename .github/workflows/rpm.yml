@@ -109,5 +109,22 @@ jobs:
       - name: Publish
         run: |
           test -f "out/kuramori-${TAG#v}-1.aarch64.rpm" # タグと Cargo.toml のバージョンが違えば、公開しない。
+          ls out/mergerfs-*.fc45.aarch64.rpm # Fedora 45 用の mergerfs が無ければ、公開しない（ENV-0001）。
           (cd out && sha256sum ./*.rpm > SHA256SUMS)
           gh release create "$TAG" out/* --title "kuramori ${TAG#v}" --generate-notes
+
+  # 公開したものを、アプリと同じ選び方で本物の GitHub から探して取得できるか（ENV-0001）。
+  published:
+    needs: release
+    runs-on: ubuntu-24.04
+    container: fedora:45
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - run: dnf install -y git gcc rustup tar gzip
+      - uses: actions/checkout@v7
+      - run: |
+          rustup-init -y --profile minimal
+          source "$HOME/.cargo/env"
+          cargo test --locked --test acceptance env_0001 -- --ignored --nocapture

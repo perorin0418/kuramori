@@ -297,6 +297,46 @@ fn ac_0008_22_no_force() {
     assert!(s.next().contains("sudo snapraid diff"));
 }
 
+/// ENV-0002-SNAPRAID：アプリが頼っている、本物の SnapRAID の動き。
+#[test]
+fn env_0002_snapraid_behaves_as_expected() {
+    let w = synced(8);
+    let run = |args: &[&str]| snapraid::run(&w.env(), &snapraid::args(args)).unwrap();
+    let same = run(&["diff"]).output.code;
+    fs::write(at(&w, 1), "changed").unwrap();
+    let changed = run(&["diff"]).output.code;
+    println!("実際: diff の終了コード 変更なし={same}、変更あり={changed}");
+    assert_eq!((same, changed), (0, 2));
+
+    // 同じ位置の 2 台を失うと復元できず、check が失敗する。
+    let w = synced(8);
+    let run = |args: &[&str]| snapraid::run(&w.env(), &snapraid::args(args)).unwrap();
+    fs::write(at(&w, 2), "changed").unwrap();
+    fs::write(at(&w, 3), "changed").unwrap();
+    fs::remove_file(at(&w, 1)).unwrap();
+    run(&["-m", "fix"]);
+    let check = run(&["-a", "-d", "d2", "check"]).output.code;
+    println!("実際: 復元できないファイルが残ったときの check の終了コード={check}");
+    assert_ne!(check, 0);
+
+    // ある HDD のファイルがすべて無くなると、何も書かずに中止する。
+    let w = synced(8);
+    let run = |args: &[&str]| snapraid::run(&w.env(), &snapraid::args(args)).unwrap();
+    let written = [
+        w.paths().disk("parity1").join("snapraid.parity"),
+        w.paths().at("/var/lib/snapraid/snapraid.content"),
+        w.paths().disk("d1").join(".snapraid.content"),
+    ];
+    let before: Vec<Vec<u8>> = written.iter().map(|p| fs::read(p).unwrap()).collect();
+    for e in fs::read_dir(w.paths().disk("d3")).unwrap().flatten() {
+        let _ = if e.path().is_dir() { fs::remove_dir_all(e.path()) } else { fs::remove_file(e.path()) };
+    }
+    let sync = run(&["sync"]);
+    println!("実際: 空の HDD があるときの sync の終了コード={}、出力の最後={}", sync.output.code, sync.output.tail(3));
+    assert!(!sync.ok() && sync.output.tail(20).contains("--force-empty"));
+    assert!(written.iter().zip(&before).all(|(p, b)| fs::read(p).unwrap() == *b));
+}
+
 #[test]
 fn ac_0008_23_scrub_arguments() {
     let w = synced(4);

@@ -169,6 +169,7 @@ details .inside { display: grid; gap: .8rem; padding-top: .8rem; }
 .rows > li:not(.opened) > div:first-child { display: flex; flex-wrap: wrap; gap: .1rem .9rem; flex: 1 1 18rem; min-width: 0; }
 .side { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .9rem; }
 .pick { display: flex; gap: .8rem; flex: 1 1 18rem; cursor: pointer; } .pick > span { display: grid; min-width: 0; }
+.picks .source, .picks .notice { flex: 1 1 100%; margin: 0; } .picks .source { font-size: .92rem; overflow-wrap: anywhere; }
 .signs { display: grid; gap: .7rem; } .signs > li { display: grid; border-left: 4px solid var(--warn); padding-left: .9rem; }
 .crumbs { display: flex; flex-wrap: wrap; gap: .3rem 1rem; }
 .files { padding: .5rem 1rem .5rem 2rem; max-height: 22rem; overflow: auto; background: var(--sunk); border-radius: 7px; font-size: .92rem; }

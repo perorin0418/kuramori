@@ -38,7 +38,7 @@
    sudo systemctl enable --now kuramori
    ```
 
-3. 同じ LAN の PC かスマートフォンで `http://<Pi のアドレス>:8470/` を開き、「構築」の順に進めます。必要なソフトも、画面で了承すると入ります。
+3. 同じ LAN の PC かスマートフォンで `http://<Pi のアドレス>:8470/` を開き、「構築」の順に進めます。必要なソフトも、画面で了承すると入ります。mergerfs は公式の Releases から入れ、公式にこの Fedora 用の RPM が無いときだけ、kuramori の Releases に置いた RPM（公式のソースを変えずに作ったもの）を入れます。どちらから入れるかは、了承の前に画面に出ます。
 
 画面にログインはありません。同じ LAN の機器だけが開けます。ルーターでインターネットに公開しないでください。
 
@@ -46,7 +46,7 @@
 
 - **更新**：新しい RPM を同じ手順で入れます。設定・HDD の対応表・履歴・タイマーの状態は変わりません。
 - **削除**：`sudo dnf remove kuramori` を実行します。HDD のデータ、`/etc/kuramori`、`/var/lib/kuramori`、`/etc/fstab` の行は残ります。
-- **Fedora のバージョンを上げたとき**：mergerfs は dnf では自動で更新されません。新しい Fedora 用の RPM が[公式の Releases](https://github.com/trapexit/mergerfs/releases)にあるかを確認してください。
+- **Fedora のバージョンを上げたとき**：mergerfs は dnf では自動で更新されません。上げる前に、新しい Fedora 用の RPM が[公式の Releases](https://github.com/trapexit/mergerfs/releases)か [kuramori の Releases](https://github.com/perorin0418/kuramori/releases) にあるかを確認してください。どちらにも無い間は、上げないでください。
 
 ## 端末のコマンド
 
@@ -76,7 +76,7 @@ cargo test
 RPMBUILD="tests/in-fedora.sh .tools/fedora.tar rpmbuild" packaging/build-rpm.sh aarch64
 ```
 
-`v` で始まるタグ（例：`v0.0.1`）をプッシュすると、GitHub Actions が試験をして、aarch64 の RPM を Releases に置きます。タグは `Cargo.toml` のバージョンに合わせます。
+`v` で始まるタグ（例：`v0.0.2`）をプッシュすると、GitHub Actions が試験をして、kuramori と mergerfs の aarch64 の RPM を Releases に置きます。mergerfs の RPM は `packaging/build-mergerfs.sh` で作ります。対象の Fedora を上げるときは、`.github/workflows/rpm.yml` の Fedora のバージョンと、試験 `env_0001_mergerfs_rpm_exists` の値も一緒に変えます。公開の後に、この試験が本物の GitHub から mergerfs の RPM を選んで取得します。手元で動かすときは `cargo test --test acceptance env_0001 -- --ignored --nocapture` です。タグは `Cargo.toml` のバージョンに合わせます。
 
 仕様は `spec/` にあります。
 

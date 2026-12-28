@@ -9,6 +9,7 @@ use kuramori::entry::web::Site;
 use kuramori::foundation::infrastructure::store;
 use kuramori::protection::domain::protection_setup::{ProtectionSetup, SetupState, TrialItem, TrialResult};
 use kuramori::provisioning::domain::disk_initialization::Purpose;
+use serde_json::json;
 use std::fs;
 use std::sync::Arc;
 
@@ -101,6 +102,16 @@ fn samples() -> Vec<(&'static str, World)> {
         s.installed.remove("mergerfs");
         s.installed.remove("snapraid");
     });
+    fresh.with(|s| {
+        s.own_releases = json!([{"tag_name": "v0.0.2", "prerelease": false, "draft": false, "published_at": "2026-12-28T00:00:00Z", "assets": [
+            {"name": "mergerfs-2.42.0-1.fc45.aarch64.rpm", "digest": "sha256:00", "browser_download_url": "https://github.com/perorin0418/kuramori/releases/download/v0.0.2/mergerfs-2.42.0-1.fc45.aarch64.rpm"}
+        ]}]);
+    });
+    let unlisted = disks();
+    unlisted.with(|s| {
+        s.installed.remove("mergerfs");
+        s.installed.remove("snapraid");
+    });
     let assign = disks();
     assign.fill("sdb", &[("昔の写真/a.jpg", "x"), ("書類/b.txt", "y")]);
     assign.fill("sdd", &[("バックアップ/c.txt", "z")]);
@@ -153,6 +164,7 @@ fn samples() -> Vec<(&'static str, World)> {
         ("sign", sign),
         ("incomplete", incomplete()),
         ("moved", moved()),
+        ("unlisted", unlisted),
     ]
 }
 

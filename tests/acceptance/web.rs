@@ -2,9 +2,10 @@
 
 use crate::replace::{begin_missing, registered, signs};
 use crate::restore::incomplete;
+use crate::software::settle;
 use crate::steps::{slot, text_of};
 use crate::sync::{at, corrupt, delete, synced};
-use crate::world::{GB, TB, World};
+use crate::world::{GB, TB, World, fail};
 use kuramori::confirmation::domain::confirmed_operation::{ConfirmedOperation, GuardedOperation};
 use kuramori::entry::startup::Ticker;
 use kuramori::entry::web::{Site, actions};
@@ -20,6 +21,7 @@ use kuramori::provisioning::domain::disk_initialization::Purpose;
 use kuramori::provisioning::domain::shared::DiskSlot;
 use kuramori::recovery::domain::disk_replacement::ReplacementState;
 use kuramori::recovery::domain::recovery_run::RecoveryState;
+use serde_json::json;
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
 
@@ -1074,4 +1076,88 @@ fn only_one_job_starts() {
         .sum();
     println!("実際: 始まった処理={started}");
     assert_eq!(started, 1);
+}
+
+fn missing_software(official: &[&str], own: &[&str]) -> World {
+    let w = World::new();
+    let list = |repo: &str, names: &[&str]| {
+        let assets: Vec<_> = names
+            .iter()
+            .map(|n| json!({"name": n, "digest": "sha256:00", "browser_download_url": format!("https://github.com/{repo}/releases/download/v1/{n}")}))
+            .collect();
+        json!([{"tag_name": "v1", "prerelease": false, "draft": false, "published_at": "2026-12-01T00:00:00Z", "assets": assets}])
+    };
+    w.with(|s| {
+        s.installed.remove("mergerfs");
+        s.installed.remove("snapraid");
+        s.releases = list("trapexit/mergerfs", official);
+        s.own_releases = list("perorin0418/kuramori", own);
+    });
+    w
+}
+
+#[test]
+fn ac_0002_16_shows_source_before_consent() {
+    const RPM: &str = "mergerfs-2.42.0-1.fc45.aarch64.rpm";
+    for old in [false, true] {
+        let w = missing_software(&["mergerfs-2.42.0-1.fc44.aarch64.rpm"], &[RPM]);
+        if old {
+            w.with(|s| s.installed.insert("mergerfs".into(), "2.40.2".into()));
+        }
+        let b = Browser::new(&w);
+        b.get("/build");
+        settle(&w);
+        let page = b.get("/build");
+        let text = seen(&page);
+        println!("実際: 古い mergerfs がある={old}、画面={}", text.split_once("mergerfs").unwrap().1.chars().take(260).collect::<String>());
+        assert!(text.contains("kuramori のリリース") && text.contains(RPM) && text.contains("2.41.0 以上"));
+        assert_eq!(text.contains("2.40.2 は古い"), old);
+        assert!(page.contains(r#"name="name" value="mergerfs""#) && page.contains(r#"name="mergerfs-rpm""#));
+    }
+}
+
+#[test]
+fn ac_0002_18_cannot_choose_without_source() {
+    let blocked = |repo: &'static str| {
+        let w = missing_software(&[], &["mergerfs-2.42.0-1.fc45.aarch64.rpm"]);
+        w.on(&format!("/repos/{repo}/"), 99, |_| Some(fail(22, "curl: (22)")));
+        w
+    };
+    for (w, why) in [
+        (blocked("trapexit/mergerfs"), "公式の mergerfs のリリースの一覧を読めません"),
+        (blocked("perorin0418/kuramori"), "kuramori のリリースの一覧を読めません"),
+        (missing_software(&[], &[]), "kuramori のリリースにもありません"),
+    ] {
+        let b = Browser::new(&w);
+        b.get("/build");
+        settle(&w);
+        let page = b.get("/build");
+        println!("実際: 理由={why}、示された={}", seen(&page).contains(why));
+        assert!(seen(&page).contains(why));
+        assert!(!page.contains(r#"name="name" value="mergerfs""#) && page.contains(r#"name="name" value="snapraid""#));
+        b.ok("/software/install", &[("name", "snapraid")]);
+        assert_eq!(w.commands().iter().filter(|c| *c == "dnf install --assumeyes snapraid").count(), 1);
+    }
+}
+
+/// 通信が詰まっていても、画面は待たずに返り、調べるのは 1 回だけ。
+#[test]
+fn build_page_does_not_wait_for_github() {
+    let w = missing_software(&[], &["mergerfs-2.42.0-1.fc45.aarch64.rpm"]);
+    let (open, gate) = std::sync::mpsc::channel::<()>();
+    let gate = std::sync::Mutex::new(gate);
+    w.on("/repos/trapexit/mergerfs/", 1, move |_| {
+        let _ = gate.lock().unwrap().recv_timeout(std::time::Duration::from_secs(30));
+        None
+    });
+    let b = Browser::new(&w);
+    let started = std::time::Instant::now();
+    let pages: Vec<String> = (0..6).map(|_| b.see("/build")).collect();
+    let took = started.elapsed();
+    println!("実際: 6 回開いた時間={took:?}、調べた回数={}", w.ran("/repos/trapexit/mergerfs/"));
+    assert!(pages.iter().all(|p| p.contains("取得元を調べています")) && took.as_secs() < 15);
+    assert!(w.ran("/repos/trapexit/mergerfs/") <= 1);
+    open.send(()).unwrap();
+    settle(&w);
+    assert!(b.see("/build").contains("kuramori のリリース"));
 }

@@ -80,7 +80,10 @@ pub struct State {
     kernel: Vec<Value>,
     boot: u32,
     pub installed: BTreeMap<String, String>,
+    /// 公式の mergerfs のリリースの一覧。
     pub releases: Value,
+    /// このアプリのリリースの一覧。
+    pub own_releases: Value,
     pub webhook_status: String,
     pub users: BTreeMap<String, u32>,
     pub avc: String,
@@ -164,6 +167,7 @@ impl World {
             boot: 1,
             installed: installed.iter().map(|(a, b)| (a.to_string(), b.to_string())).collect(),
             releases: json!([]),
+            own_releases: json!([]),
             webhook_status: "204".into(),
             users: [("alice".to_string(), 1000), ("root".to_string(), 0)].into(),
             avc: String::new(),
@@ -816,6 +820,7 @@ impl World {
                 fs::write(last, b"rpm").unwrap();
                 ok("")
             }
+            "curl" if last.contains("/repos/perorin0418/kuramori/") => ok(self.state().own_releases.to_string()),
             "curl" => ok(self.state().releases.to_string()),
             "ausearch" => {
                 let avc = self.state().avc.clone();
