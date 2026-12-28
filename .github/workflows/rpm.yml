@@ -70,10 +70,8 @@ jobs:
       - run: dnf install -y git rpm-build gcc-c++ make which libatomic util-linux
       - uses: actions/checkout@v7
       - name: Build the RPM from the official source
-        run: |
-          useradd --create-home tester
-          chown -R tester: .
-          runuser -u tester -- packaging/build-mergerfs.sh target/mergerfs
+        # 公式の Makefile が、できたファイルの所有者を root に変えるので、root で作る。
+        run: packaging/build-mergerfs.sh target/mergerfs
       - name: Install it and mount two folders as one
         run: |
           dnf install -y target/mergerfs/mergerfs-*."$(uname -m)".rpm
