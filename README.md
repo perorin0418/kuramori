@@ -76,7 +76,7 @@ cargo test
 RPMBUILD="tests/in-fedora.sh .tools/fedora.tar rpmbuild" packaging/build-rpm.sh aarch64
 ```
 
-`v` で始まるタグ（例：`v0.1.0`）をプッシュすると、GitHub Actions が試験をして、aarch64 の RPM を Releases に置きます。タグは `Cargo.toml` のバージョンに合わせます。
+`v` で始まるタグ（例：`v0.0.1`）をプッシュすると、GitHub Actions が試験をして、aarch64 の RPM を Releases に置きます。タグは `Cargo.toml` のバージョンに合わせます。
 
 仕様は `spec/` にあります。
 
