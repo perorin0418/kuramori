@@ -5,6 +5,7 @@ use crate::foundation::domain::port::Cmd;
 use crate::foundation::domain::problem::{Outcome, Problem};
 use crate::foundation::infrastructure::env::{Env, text};
 use crate::foundation::infrastructure::mounts::{self, Mount};
+use crate::inventory::domain::disk_survey::SurveyedDisk;
 use crate::inventory::infrastructure::probe;
 use crate::provisioning::domain::shared::DiskSlot;
 use crate::provisioning::domain::storage_layout::{DiskState, LayoutEntry, StorageLayout};
@@ -121,17 +122,33 @@ pub fn set_owner(env: &Env, layout: &StorageLayout, owner: &str) -> Outcome<()> 
     Ok(())
 }
 
+/// 書き込む直前に、その名前がまだ確認した HDD を指していることを確かめる。
+/// USB が切れてつながり直すと、sdb などの名前は別の HDD に付くことがある（INV-0210）。
+fn same_disk(env: &Env, disk: &SurveyedDisk) -> Outcome<probe::Block> {
+    let i = &disk.identity;
+    let same = |b: &probe::Block| {
+        (&b.serial, &b.model, b.size) == (&i.serial, &i.model, i.capacity.0) && probe::port(env, &b.name) == i.port && b.all_mounts().is_empty()
+    };
+    probe::blocks(env)?.into_iter().find(|b| b.path == disk.device).filter(same).ok_or_else(|| {
+        Problem::new(
+            format!("{} が、確認した HDD ではなくなったので、書き込みを止めました。", disk.device),
+            "USB の接続と電源を確認し、HDD を調べ直してから、初期化の依頼からやり直してください。",
+        )
+    })
+}
+
 /// GPT のパーティションを 1 つ作り、割り当て名をラベルにした XFS にする。
-pub fn format(env: &Env, device: &str, slot: DiskSlot, uuid: &str) -> Outcome<()> {
+pub fn format(env: &Env, disk: &SurveyedDisk, slot: DiskSlot, uuid: &str) -> Outcome<()> {
+    let device = disk.device.as_str();
+    same_disk(env, disk)?;
     env.must(Cmd::new("sgdisk", &["--zap-all", device]))?;
+    same_disk(env, disk)?;
     env.must(Cmd::new("wipefs", &["--all", device]))?;
+    same_disk(env, disk)?;
     let name = format!("--change-name=1:{slot}");
     env.must(Cmd::new("sgdisk", &["--new=1:0:0", "--typecode=1:8300", &name, device]))?;
     env.must(Cmd::new("udevadm", &["settle"]))?;
-    let blocks = probe::blocks(env)?;
-    let part = blocks
-        .iter()
-        .find(|b| b.path == device)
+    let part = Some(same_disk(env, disk)?)
         .filter(|b| b.parts.len() == 1)
         .map(|b| b.parts[0].path.clone())
         .ok_or_else(|| Problem::new("作ったパーティションが見つかりません。", "HDD の接続を確認して、もう一度依頼してください。"))?;

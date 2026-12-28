@@ -118,6 +118,11 @@ pub struct RecoveryRun {
     pub started: bool,
     /// 停止の解除まで済んだか。
     pub settled: bool,
+    /// 検証を最後まで終えたか。
+    #[serde(default)]
+    pub checked: bool,
+    #[serde(default)]
+    pub ended_at: Option<Timestamp>,
     /// 動作の試験の復元か。
     pub for_trial: bool,
     pub reason: String,

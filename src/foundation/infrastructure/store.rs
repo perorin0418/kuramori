@@ -54,10 +54,12 @@ pub fn broken(path: &Path, detail: &str) -> Problem {
     if register {
         steps.insert(1, format!("sudo cp <データ用の HDD のマウント先>/.kuramori-register.json {}", path.display()));
     }
+    let trial = path.file_name().is_some_and(|n| n == "trial.json");
+    let after = if trial { " その後、動作の試験を最初からやり直してください。合格するまで、毎晩の sync は動きません。" } else { "" };
     Problem::new(
         format!("状態のファイルを読めません: {}（{detail}）", path.display()),
         format!(
-            "Pi の端末で、次の順に実行してください。{} 終わっていない復元か交換があれば、sync の停止とプールの読み取り専用は、起動したときに自動で付け直されます。",
+            "Pi の端末で、次の順に実行してください。{} 終わっていない復元か交換があれば、sync の停止とプールの読み取り専用は、起動したときに自動で付け直されます。{after}",
             steps.iter().enumerate().map(|(i, s)| format!("({}) {s}", i + 1)).collect::<Vec<_>>().join(" ")
         ),
     )

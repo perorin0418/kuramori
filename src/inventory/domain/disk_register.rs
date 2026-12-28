@@ -14,6 +14,16 @@ pub struct RegisteredDisk {
     /// 登録したときの、カーネルのログの位置。これより後の記録だけを、この HDD の兆候として数える。
     pub log_position: String,
     pub smart_readable: bool,
+    /// 登録し直す前の接続位置。そこで起きた切断を、見落とさないために残す。
+    #[serde(default)]
+    pub former_ports: Vec<FormerPort>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FormerPort {
+    pub port: String,
+    /// 登録し直したときの、カーネルのログの位置。これより後のこの端子の記録は、別の HDD のもの。
+    pub until: String,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -82,6 +92,11 @@ impl DiskRegister {
 
     pub fn shares_uuid(&self, other: &DiskRegister) -> bool {
         other.disks.values().any(|d| self.slot_of_uuid(&d.uuid).is_some())
+    }
+
+    /// 最後に HDD を登録したのが、`other` より後か。
+    pub fn is_newer_than(&self, other: &DiskRegister) -> bool {
+        self.disks.values().any(|d| other.disks.values().all(|o| d.registered_at.millis_since(&o.registered_at) > 0))
     }
 
     pub fn is_complete(&self) -> bool {

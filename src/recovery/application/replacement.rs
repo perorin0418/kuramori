@@ -99,8 +99,13 @@ impl Replacement {
 
     pub fn begin(&self, slot: DiskSlot) -> Outcome<()> {
         let _lock = self.lock()?;
-        if self.current()?.is_some_and(|r| r.is_open()) {
-            return Err(Problem::new("別の交換が終わっていません。", "その交換を最後まで進めるか、取りやめてください。"));
+        match self.current()? {
+            Some(r) if r.is_open() => {
+                return Err(Problem::new("別の交換が終わっていません。", "その交換を最後まで進めるか、取りやめてください。"));
+            }
+            // 前の停止を解除できていなければ、上書きする前に済ませる（INV-0416）。
+            Some(r) => self.settle(r)?,
+            None => {}
         }
         if let Some(run) = self.restore.current()?.filter(|r| r.is_open()) {
             return Err(Problem::new(format!("復元が終わっていません：{}。", run.title()), "その復元を再開するか、受け入れてください。"));
@@ -149,7 +154,8 @@ impl Replacement {
         let _lock = self.lock()?;
         match self.current()? {
             Some(r) if r.is_open() => self.step(r),
-            _ => Ok(()),
+            Some(r) => self.settle(r),
+            None => Ok(()),
         }
     }
 
@@ -179,6 +185,9 @@ impl Replacement {
             ReplacementState::Holding if !r.can_unplug => {
                 // 動いている sync と scrub が無いことを、実行権を取って確かめる。
                 let Some(_idle) = snapraid::attempt(&self.env)? else { return Ok(()) };
+                // 始めたときに保存できていなくても、停止と読み取り専用の無いまま、取り外しを案内しない（INV-0409）。
+                self.hold.raise_recovering(&r.id)?;
+                self.pool.begin_replacing(r.slot, &r.id)?;
                 if !r.slot.is_parity() && snapraid::has_content(&self.env) {
                     // 読み取れなければ、元の HDD と同じ容量を求める。
                     r.file_bytes =
@@ -406,9 +415,12 @@ impl Replacement {
     /// 1 台だけを接続したことで生じた欠けと USB の切断を、1 回で確認する。
     pub fn confirm_returned(&self, observation_id: &str) -> Outcome<()> {
         let replacing = self.current()?.filter(DiskReplacement::is_open).map(|r| r.slot);
-        self.health.acknowledge(observation_id)?;
+        self.health.check_shown(observation_id)?;
         let back: Vec<DiskSlot> = self.pool.reasons()?.missing().into_iter().filter(|s| Some(*s) != replacing).collect();
-        if back.is_empty() { Ok(()) } else { self.pool.confirm_return(&back) }
+        if !back.is_empty() {
+            self.pool.confirm_return(&back)?;
+        }
+        self.health.acknowledge_disconnects(observation_id)
     }
 
     /// 起動したとき。停止と読み取り専用を付け直し、済んだ段階の次から続ける。
@@ -421,7 +433,8 @@ impl Replacement {
         if self.hold.released_by(&r.id)?.is_none() {
             self.hold.raise_recovering(&r.id)?;
             self.pool.begin_replacing(r.slot, &r.id)?;
-            if r.can_unplug && !r.registered {
+            // もう一度替えている間も、外すように案内した HDD をマウントしたままにしない。
+            if r.can_unplug && matches!(r.state, ReplacementState::Holding | ReplacementState::Initializing) {
                 self.pool.detach(r.slot)?;
             }
         }

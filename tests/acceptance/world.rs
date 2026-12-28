@@ -747,10 +747,27 @@ impl World {
             "umount" => {
                 if self.detach_mount(last) { ok("") } else { fail(32, format!("umount: {last}: not mounted.")) }
             }
-            "findmnt" if a.contains(&"--verify") => match self.state().findmnt_verify_error.clone() {
-                Some(e) => fail(1, e),
-                None => ok("Success, no errors or warnings detected"),
-            },
+            "findmnt" if a.contains(&"--verify") => {
+                let error = self.state().findmnt_verify_error.clone();
+                if let Some(e) = error {
+                    fail(1, e)
+                } else {
+                    // 本物は、nofail を付けていても、つながっていない HDD を誤りとする（util-linux 2.42.4 で確認）。
+                    let tab = fs::read_to_string(last).unwrap_or_default();
+                    let here: Vec<String> = self.state().disks.iter().filter(|d| d.connected).map(|d| d.uuid.clone()).collect();
+                    let lost: Vec<String> = tab
+                        .lines()
+                        .filter_map(|l| l.strip_prefix("UUID=")?.split_whitespace().next())
+                        .filter(|u| !here.iter().any(|h| h == u))
+                        .map(|u| format!("   [E] unreachable on boot required source: UUID={u}\n"))
+                        .collect();
+                    if lost.is_empty() {
+                        ok("Success, no errors or warnings detected")
+                    } else {
+                        Ok(Output { code: 1, stdout: format!("{}\n0 parse errors, {} errors, 0 warnings\n", lost.concat(), lost.len()), stderr: String::new() })
+                    }
+                }
+            }
             "findmnt" => {
                 let row = |m: &Mounted| {
                     json!({"target": m.target, "source": m.source, "fstype": m.fstype,

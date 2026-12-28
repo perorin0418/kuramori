@@ -127,25 +127,47 @@ impl Health {
 
     /// 人が、画面に示した兆候を確認した。示したものだけを確認済みにして、兆候の停止を解除する。
     pub fn acknowledge(&self, observation_id: &str) -> Outcome<()> {
-        let _lock = self.lock()?;
-        let shown = self.last().filter(|o| o.id == observation_id).ok_or_else(|| {
+        self.acknowledge_kinds(observation_id, |_| true)
+    }
+
+    /// HDD が戻ったことを人が確認した。外したことによる USB の切断だけを確認済みにし、ほかの兆候の停止は残す。
+    /// 構築が済むまでは調べた結果が無いので、確認するものも無い。
+    pub fn acknowledge_disconnects(&self, observation_id: &str) -> Outcome<()> {
+        if self.last().is_none() {
+            return Ok(());
+        }
+        self.acknowledge_kinds(observation_id, |k| k == SignKind::UsbDisconnect)
+    }
+
+    fn shown(&self, observation_id: &str) -> Outcome<Observation> {
+        self.last().filter(|o| o.id == observation_id).ok_or_else(|| {
             Problem::new("画面を開いた後に、HDD を調べ直しています。", "画面を開き直して、新しい内容を確認してください。")
-        })?;
+        })
+    }
+
+    /// 画面に示した内容が、いまも最新か。
+    pub fn check_shown(&self, observation_id: &str) -> Outcome<()> {
+        if self.last().is_none() { Ok(()) } else { self.shown(observation_id).map(|_| ()) }
+    }
+
+    fn acknowledge_kinds(&self, observation_id: &str, which: impl Fn(SignKind) -> bool) -> Outcome<()> {
+        let _lock = self.lock()?;
+        let shown = self.shown(observation_id)?;
         let mut book = self.book()?;
         for d in &shown.disks {
             if let Some(entry) = book.get_mut(&d.uuid) {
-                d.signs.iter().for_each(|s| entry.acknowledge(s));
+                d.signs.iter().filter(|s| which(s.kind)).for_each(|s| entry.acknowledge(s));
             }
         }
         for r in self.hold.load()?.reasons {
             if let HoldReason::DiskSign { uuid, signs, .. } = r
                 && let Some(entry) = book.get_mut(&uuid)
             {
-                signs.iter().for_each(|s| entry.acknowledge(s));
+                signs.iter().filter(|s| which(s.kind)).for_each(|s| entry.acknowledge(s));
             }
         }
         store::save(&self.book_path(), &book)?;
-        self.hold.release_signs()
+        self.hold.release_signs(which)
     }
 
     /// 画面に出し続ける注意。

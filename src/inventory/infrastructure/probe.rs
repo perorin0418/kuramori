@@ -142,7 +142,13 @@ fn read_contents(env: &Env, at: &Path) -> Option<Contents> {
     folders.sort();
     let used = env.run(Cmd::new("df", &["--block-size=1", "--output=used"]).arg(text(at))).ok()?;
     let used_bytes = used.stdout.lines().last().and_then(|l| l.trim().parse().ok())?;
-    Some(Contents { folders, used_bytes, register_copy: fs::read_to_string(at.join(REGISTER_COPY)).ok() })
+    let register_copy = match fs::read_to_string(at.join(REGISTER_COPY)) {
+        Ok(text) => Some(text),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
+        // あるが読めない。無いものとはせず、壊れたコピーとして扱わせる。
+        Err(_) => Some(String::new()),
+    };
+    Some(Contents { folders, used_bytes, register_copy })
 }
 
 /// 読み取り専用で一時的にマウントして、中を読む。ジャーナルの再生も止めて、HDD に何も書き込まない（INV-0101）。
@@ -177,7 +183,7 @@ pub fn parse_smart(out: &Output) -> Option<SmartValues> {
     let passed = v["smart_status"]["passed"].as_bool()?;
     let table = v["ata_smart_attributes"]["table"].as_array().filter(|t| !t.is_empty())?;
     let raw = |id: u64| table.iter().find(|a| a["id"].as_u64() == Some(id)).and_then(|a| a["raw"]["value"].as_u64()).unwrap_or(0);
-    Some(SmartValues { failed: !passed, reallocated: raw(5), pending: raw(197), uncorrectable: raw(198) })
+    Some(SmartValues { failed: !passed, reallocated: raw(5), pending: raw(197), uncorrectable: raw(198), verdict_only: false })
 }
 
 fn says_failed(out: &Output) -> bool {
@@ -192,7 +198,7 @@ pub fn smart(env: &Env, device: &str) -> Outcome<Option<SmartValues>> {
     }
     let sat = env.run(Cmd::new("smartctl", &["--json", "--all", "-d", "sat", device]))?;
     // 属性を読めなくても、総合判定の不合格は見逃さない。
-    let failed = || (says_failed(&plain) || says_failed(&sat)).then(|| SmartValues { failed: true, ..Default::default() });
+    let failed = || (says_failed(&plain) || says_failed(&sat)).then(|| SmartValues { failed: true, verdict_only: true, ..Default::default() });
     Ok(parse_smart(&sat).or_else(failed))
 }
 

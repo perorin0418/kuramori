@@ -20,6 +20,10 @@ impl Exec for Memo {
         self.seen.lock().unwrap_or_else(|e| e.into_inner()).insert(line, result.clone());
         result
     }
+
+    fn say(&self, line: &str, warning: bool) {
+        self.inner.say(line, warning);
+    }
 }
 
 /// 表示だけに使う環境。何かを変える処理には使わない。

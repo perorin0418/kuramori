@@ -5,7 +5,7 @@ use crate::confirmation::domain::confirmed_operation::GuardedOperation;
 use crate::foundation::domain::problem::{Outcome, Problem};
 use crate::foundation::infrastructure::env::Env;
 use crate::foundation::infrastructure::store::{self, Lock};
-use crate::protection::domain::shared::{ConfirmedOperation, DiskSlot, Sign};
+use crate::protection::domain::shared::{ConfirmedOperation, DiskSlot, Sign, SignKind};
 use crate::protection::domain::sync_hold::{HoldReason, ReleasedBy, SyncHold};
 use std::path::PathBuf;
 
@@ -53,9 +53,10 @@ impl Hold {
         })
     }
 
-    pub fn release_signs(&self) -> Outcome<()> {
+    /// `which` に当たる種類の兆候だけを、停止の理由から取り除く。
+    pub fn release_signs(&self, which: impl Fn(SignKind) -> bool) -> Outcome<()> {
         self.change(|h| {
-            h.release_signs();
+            h.release_signs(which);
             Ok(())
         })
     }

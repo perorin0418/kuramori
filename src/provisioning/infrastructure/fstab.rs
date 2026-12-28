@@ -1,6 +1,6 @@
 //! /etc/fstab のうち、kuramori が書く部分。対応表から毎回作り直す（INV-0220）。
 
-use crate::foundation::domain::port::Cmd;
+use crate::foundation::domain::port::{Cmd, Output};
 use crate::foundation::domain::problem::{Outcome, Problem};
 use crate::foundation::infrastructure::env::{Env, text};
 use crate::foundation::infrastructure::store;
@@ -78,6 +78,13 @@ pub fn replace_block(current: &str, block: &str) -> String {
     kept + block
 }
 
+/// 誤りが「デバイスが見つからない」だけか。findmnt は、nofail を付けた HDD でも、つながっていなければ誤りとする。
+/// HDD が欠けたときこそ書き換えるので、これは誤りとしない。
+fn only_unreachable(out: &Output) -> bool {
+    let mut lines = out.stdout.lines().chain(out.stderr.lines()).filter(|l| l.contains("[E]") || l.contains(": parse error at line ")).peekable();
+    lines.peek().is_some() && lines.all(|l| l.contains("[E] unreachable on boot required source:"))
+}
+
 /// 書き換えて検査する。誤りがあれば元の内容に戻す。
 pub fn write(env: &Env, layout: &StorageLayout, pool: Option<PoolRow>) -> Outcome<()> {
     let path = env.paths.fstab();
@@ -91,7 +98,7 @@ pub fn write(env: &Env, layout: &StorageLayout, pool: Option<PoolRow>) -> Outcom
     store::write_atomic(&path, new.as_bytes(), 0o644)?;
     let check = env.run(Cmd::new("findmnt", &["--verify", "--tab-file"]).arg(text(&path)));
     if let Err(detail) = match check {
-        Ok(o) if o.ok() => Ok(()),
+        Ok(o) if o.ok() || only_unreachable(&o) => Ok(()),
         Ok(o) => Err(o.tail(20)),
         Err(p) => Err(p.to_string()),
     } {

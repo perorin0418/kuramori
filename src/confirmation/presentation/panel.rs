@@ -15,7 +15,7 @@ pub const ACTIONS: &[Action] = &[Action {
 }];
 
 fn cancel(desk: &Desk, form: &Form) -> Outcome<()> {
-    Confirmation::new(desk.env.clone()).cancel(form.get("id"), "人が取り消しました。")
+    Confirmation::new(desk.env.clone()).cancel_waiting(form.get("id"))
 }
 
 /// 確認コードを入れる欄。`extra` は、コードのほかに求める入力。

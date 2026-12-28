@@ -45,6 +45,8 @@ pub struct ConfirmationRequest {
     /// 終わった理由。
     #[serde(default)]
     pub reason: String,
+    #[serde(default)]
+    pub ended_at: Option<Timestamp>,
 }
 
 impl ConfirmationState {
@@ -56,7 +58,7 @@ impl ConfirmationState {
 
 impl ConfirmationRequest {
     pub fn new(id: String, run_id: String, operation: ConfirmedOperation, code: ConfirmationCode, now: Timestamp) -> Self {
-        Self { id, run_id, operation, code, created_at: now, mistakes: 0, state: ConfirmationState::Waiting, reason: String::new() }
+        Self { id, run_id, operation, code, created_at: now, mistakes: 0, state: ConfirmationState::Waiting, reason: String::new(), ended_at: None }
     }
 
     pub fn is_confirmed(&self) -> bool {

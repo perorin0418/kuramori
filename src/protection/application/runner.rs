@@ -170,10 +170,46 @@ impl Runner {
         if let Some(state) = self.check()? {
             return Ok(state);
         }
+        let mut compared = self.compare(mode)?;
+        let unfinished = parity_state::is_unfinished(&self.env);
+        if unfinished && compared.is_ok() {
+            let rebuilt = parity_state::rebuild(&self.env)?;
+            // 作り直しには長い時間がかかる。その間に変わったかもしれないので、点検も件数の判定もやり直す。
+            // HDD が外れて失敗したときに本当の理由を示すため、点検を先に行う。
+            if let Some(state) = self.check()? {
+                return Ok(state);
+            }
+            if !rebuilt.is_complete() {
+                return Ok(rebuilt.failure("fix").into());
+            }
+            compared = self.compare(mode)?;
+        }
+        let unchanged = match compared {
+            Ok(unchanged) => unchanged,
+            Err(state) => return Ok(state),
+        };
+        let report = snapraid::run(&self.env, &snapraid::args(&["sync"]))?;
+        if !report.ok() {
+            return Ok(report.failure("sync").into());
+        }
+        if unfinished {
+            let checked = parity_state::check(&self.env)?;
+            if !checked.ok() {
+                let p = checked.failure("check");
+                return Ok(Problem::new(format!("パリティを作り直しましたが、検証が通りませんでした。{}", p.cause), p.next).into());
+            }
+            parity_state::mark_finished(&self.env)?;
+        }
+        store::remove(&self.skipped_path())?;
+        Ok(RunState::Succeeded { unchanged })
+    }
+
+    /// 最後の sync と比べる。sync してよければ変更が無いかどうかを、だめなら終わり方を返す。
+    fn compare(&self, mode: &SyncMode) -> Outcome<Result<bool, RunState>> {
         let found = snapraid::diff(&self.env);
         // 比べている間に HDD が外れると、その HDD のファイルがすべて消えたように見える。件数より先に確かめる。
         if let Some(state) = self.check_again()? {
-            return Ok(state);
+            return Ok(Err(state));
         }
         let snapraid::Diff { changes: found, unchanged } = found?;
         let changes = ChangeSet::new(&found);
@@ -200,26 +236,9 @@ impl Runner {
             if *mode != SyncMode::TrialLimit {
                 store::save(&self.skipped_path(), &SkippedChanges { id: random_hex(8), at: self.env.now(), changes })?;
             }
-            return Ok(RunState::Skipped(skip));
+            return Ok(Err(RunState::Skipped(skip)));
         }
-        let unfinished = parity_state::is_unfinished(&self.env);
-        if unfinished {
-            parity_state::rebuild(&self.env)?;
-        }
-        let report = snapraid::run(&self.env, &snapraid::args(&["sync"]))?;
-        if !report.ok() {
-            return Ok(report.failure("sync").into());
-        }
-        if unfinished {
-            let checked = parity_state::check(&self.env)?;
-            if !checked.ok() {
-                let p = checked.failure("check");
-                return Ok(Problem::new(format!("パリティを作り直しましたが、検証が通りませんでした。{}", p.cause), p.next).into());
-            }
-            parity_state::mark_finished(&self.env)?;
-        }
-        store::remove(&self.skipped_path())?;
-        Ok(RunState::Succeeded { unchanged })
+        Ok(Ok(unchanged))
     }
 
     fn try_scrub(&self, full: bool) -> Outcome<RunState> {

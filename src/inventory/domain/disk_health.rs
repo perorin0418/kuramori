@@ -93,6 +93,8 @@ pub struct SmartValues {
     pub reallocated: u64,
     pub pending: u64,
     pub uncorrectable: u64,
+    /// 総合判定だけが分かり、セクターの数を読めなかった。
+    pub verdict_only: bool,
 }
 
 impl DiskHealth {
@@ -112,11 +114,12 @@ impl DiskHealth {
             }
         }
         signs.extend(events);
-        let status = match (signs.is_empty(), smart.is_some()) {
+        let readable = smart.is_some_and(|s| !s.verdict_only);
+        let status = match (signs.is_empty(), readable) {
             (false, _) => HealthStatus::Sign,
             (true, true) => HealthStatus::Normal,
             (true, false) => HealthStatus::Unreadable,
         };
-        Self { status, signs, smart_readable: smart.is_some() }
+        Self { status, signs, smart_readable: readable }
     }
 }

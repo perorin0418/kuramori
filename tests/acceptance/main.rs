@@ -2,6 +2,7 @@
 
 mod build;
 mod confirm;
+mod hardening;
 mod health;
 mod history;
 mod initialize;

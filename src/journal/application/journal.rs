@@ -175,6 +175,14 @@ impl Journal {
         self.close(owner, &run.id)
     }
 
+    /// 終わり方だけを保存できていた実行を、いま記録する。
+    pub fn finish_ended(&self, owner: &str, run: &OpenRun) -> Outcome<()> {
+        match &run.ended {
+            Some(e) => self.finish(owner, run, e.outcome, e.ending.clone()),
+            None => Ok(()),
+        }
+    }
+
     /// 終わりを記録した実行を、終わっていないものの一覧から外す。
     pub fn close(&self, owner: &str, run_id: &str) -> Outcome<()> {
         store::remove(&self.runs(owner).join(format!("{run_id}.json")))
@@ -223,25 +231,34 @@ impl Journal {
         }
         let url = webhook::url(&self.env);
         for notice in due {
+            // 送る前に回数を保存する。結果を保存できないときに、同じ通知を送り続けないため（INV-0605）。
+            if !matches!(url, Ok(None)) {
+                self.change_notice(&notice.record.id, |n| n.miss(&self.env.now()))?;
+            }
             // URL を読めないときは、設定が無いとみなさず、送れなかったものとする。
             let sent = match &url {
                 Ok(None) => Ok(()),
                 Ok(Some(u)) => webhook::send(&self.env, u, &Notification::message(&notice.record)),
                 Err(p) => Err(p.to_string()),
             };
-            let _lock = self.lock()?;
-            let mut all = self.notifications()?;
-            if let Some(n) = all.iter_mut().find(|n| n.record.id == notice.record.id) {
-                match sent {
-                    Ok(()) => n.deliver(),
-                    Err(e) => {
-                        n.miss(&self.env.now());
-                        if n.state == NotificationState::Undelivered {
-                            self.env.warn(format!("Discord に送信できませんでした（{} 回）: {e}", n.attempts));
-                        }
+            match sent {
+                Ok(()) => self.change_notice(&notice.record.id, Notification::deliver)?,
+                Err(e) => {
+                    let after = self.notifications()?.into_iter().find(|n| n.record.id == notice.record.id);
+                    if let Some(n) = after.filter(|n| n.state == NotificationState::Undelivered) {
+                        self.env.warn(format!("Discord に送信できませんでした（{} 回）: {e}", n.attempts));
                     }
                 }
             }
+        }
+        Ok(())
+    }
+
+    fn change_notice(&self, id: &str, how: impl FnOnce(&mut Notification)) -> Outcome<()> {
+        let _lock = self.lock()?;
+        let mut all = self.notifications()?;
+        if let Some(n) = all.iter_mut().find(|n| n.record.id == id) {
+            how(n);
             store::save(&self.notices_path(), &all)?;
         }
         Ok(())

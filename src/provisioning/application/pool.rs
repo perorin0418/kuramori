@@ -197,7 +197,7 @@ impl Pool {
         // 先に fstab を変える。切り替えの途中で電源が切れても、書き込みできる状態で起動しない（INV-0218）。
         let keep_read_only = pool.is_none_or(|p| !p.reasons.is_empty());
         let before = fstab::saved(&self.env)?.map(|(_, row)| row.minfree);
-        fstab::write(&self.env, layout, Some(fstab::PoolRow { minfree: plan.minfree, read_only: keep_read_only }))?;
+        let written = fstab::write(&self.env, layout, Some(fstab::PoolRow { minfree: plan.minfree, read_only: keep_read_only }));
 
         let branches: Vec<String> = DiskSlot::DATA
             .iter()
@@ -219,19 +219,24 @@ impl Pool {
             None => branches.len() == DiskSlot::DATA.len() && before == Some(plan.minfree),
         };
         if now == wanted && (now == PoolState::Unmounted || same) {
-            return Ok(());
+            return written;
+        }
+        // fstab を書けなくても、書き込みを止めるところまでは進める。
+        if wanted == PoolState::ReadWrite {
+            written.clone()?;
         }
         disks::unmount_pool(&self.env, wanted != PoolState::ReadWrite)?;
         store::remove(&record)?;
         match wanted {
-            PoolState::Unmounted => return Ok(()),
+            PoolState::Unmounted => return written,
             PoolState::ReadWrite => {
                 disks::mount_pool(&self.env)?;
                 disks::set_owner(&self.env, layout, &plan.owner)?;
             }
             PoolState::ReadOnly => disks::mount_pool_degraded(&self.env, &branches, plan.minfree)?,
         }
-        store::save(&record, &Mounted { branches, minfree: plan.minfree })
+        store::save(&record, &Mounted { branches, minfree: plan.minfree })?;
+        written
     }
 
     /// 理由を変えて、プールを合わせる。書き込みできる状態に戻ったら記録する。
@@ -366,20 +371,27 @@ impl Pool {
         disks::unmount(&self.env, &self.layout()?.entries[&slot].mount)
     }
 
+    fn mount_all(&self) -> Outcome<()> {
+        let mounted = mounts::list(&self.env)?;
+        for e in self.layout()?.entries.values() {
+            if mounts::at(&mounted, &e.mount).is_none() {
+                let _ = disks::mount_disk(&self.env, e);
+            }
+        }
+        Ok(())
+    }
+
     /// 試験でアンマウントした HDD を戻す。戻らなければ、点検が欠けとして扱う。
     pub fn remount_after_trial(&self) -> Outcome<()> {
-        {
+        let back = {
             let _lock = self.lock()?;
-            let layout = self.layout()?;
-            let mounted = mounts::list(&self.env)?;
-            for e in layout.entries.values() {
-                if mounts::at(&mounted, &e.mount).is_none() {
-                    let _ = disks::mount_disk(&self.env, e);
-                }
-            }
+            let back = self.mount_all();
+            // 戻せなくても、点検は必ず再開する。
             self.resume_watch()?;
-        }
-        self.inspect().map(|_| ())
+            back
+        };
+        let inspected = self.inspect().map(|_| ());
+        back.and(inspected)
     }
 
     pub fn owner(&self) -> Outcome<String> {

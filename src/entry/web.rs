@@ -173,7 +173,8 @@ fn banners(desk: &Desk, path: &str, body: &Html) -> Html {
                 button("/confirmation/cancel", Press::Plain, "この依頼を取り消す", &[("id", &w.id)])
             ),
         ),
-        _ => Html::none(),
+        Ok(_) => Html::none(),
+        Err(p) => html::problem(&p),
     };
     html!("{}{}{}{}", running, failed, overdue, waiting)
 }

@@ -90,6 +90,8 @@ impl Trial {
             return Err(Problem::new("/srv/pool に書き込めません。", "画面の「状態」で、読み取り専用になっている理由を確認してください。"));
         }
         let denied = system::selinux_denials(&self.env)?;
+        // trial.json を失った後のやり直しでは、前に有効にしたタイマーが残っている。試験の間は動かさない（INV-0301）。
+        system::disable_timers(&self.env)?;
         let run = self.journal.begin(OWNER, OperationKind::Trial, "", "")?;
         setup.start(self.env.now(), run.id, format!("kuramori-trial-{}", random_hex(4)), denied);
         self.save(&setup)

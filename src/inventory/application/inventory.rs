@@ -6,7 +6,7 @@ use crate::foundation::infrastructure::store::Lock;
 use crate::foundation::infrastructure::{mounts, store};
 use crate::inventory::domain::disk_health::{DiskHealth, SignKind};
 use crate::inventory::domain::disk_identity::{DiskCapacity, DiskIdentity, DiskSlot};
-use crate::inventory::domain::disk_register::{DiskRegister, RegisteredDisk};
+use crate::inventory::domain::disk_register::{DiskRegister, FormerPort, RegisteredDisk};
 use crate::inventory::domain::disk_survey::{DiskSurvey, Found, Mark, SurveyedDisk};
 use crate::inventory::infrastructure::device_names::DeviceNames;
 use crate::inventory::infrastructure::probe::{self, Block, Since};
@@ -65,7 +65,9 @@ impl Inventory {
             if let RegisterCopy::Read(c) = &copy {
                 copies.push(c.clone());
             }
-            let smart = probe::smart(env, &b.path).ok().flatten();
+            let smart = probe::smart(env, &b.path);
+            let smart_unknown = smart.is_err();
+            let smart = smart.ok().flatten();
             let events = probe::events_for(&log, &port, |_, name| name == b.name);
             disks.push((
                 SurveyedDisk {
@@ -85,13 +87,15 @@ impl Inventory {
                     serial_clash: b.serial.is_empty() || candidates.iter().filter(|o| o.serial == b.serial).count() > 1,
                     mark: None,
                     has_register_copy: matches!(copy, RegisterCopy::Read(_)),
+                    smart_unknown,
                 },
                 copy,
             ));
         }
 
         let current = register.as_ref().ok().and_then(|r| r.as_ref());
-        let old: Vec<&DiskRegister> = copies.iter().filter(|c| current.is_none_or(|r| !r.shares_uuid(c))).collect();
+        // microSD を古いバックアップに戻すと、対応表よりコピーが新しくなる。そのコピーにある HDD は、いまも使っている。
+        let old: Vec<&DiskRegister> = copies.iter().filter(|c| current.is_none_or(|r| !r.shares_uuid(c) || c.is_newer_than(r))).collect();
         for (disk, copy) in &mut disks {
             disk.mark = mark(disk, copy, current, &old);
         }
@@ -161,10 +165,18 @@ impl Inventory {
             }
             let here = blocks.iter().find(|b| b.filesystems().iter().any(|f| f.uuid == disk.uuid));
             let port = here.map(|b| probe::port(env, &b.name)).filter(|p| !p.is_empty()).unwrap_or(disk.identity.port.clone());
-            let mut events = probe::events_for(&logs[&position], &port, |boot, name| names.may_be(boot, name, &disk.uuid));
+            let mut events = probe::events_for(&logs[&position], &port, |boot, name| names.may_be(boot, name, disk));
             if port != disk.identity.port {
                 let before = probe::events_for(&logs[&position], &disk.identity.port, |_, _| false);
                 events.extend(before.into_iter().filter(|e| e.kind == SignKind::UsbDisconnect));
+            }
+            for f in &disk.former_ports {
+                // ログの順に並んでいるので、登録し直したところまでを見る。
+                let lines = &logs[&position];
+                let Some(end) = lines.iter().position(|l| l.position == f.until) else { continue };
+                let known: Vec<String> = events.iter().map(|e| e.position.clone()).collect();
+                let before = probe::events_for(&lines[..=end], &f.port, |_, _| false);
+                events.extend(before.into_iter().filter(|e| e.kind == SignKind::UsbDisconnect && !known.contains(&e.position)));
             }
             let smart = match here {
                 Some(b) => probe::smart(env, &b.path)?,
@@ -186,7 +198,9 @@ impl Inventory {
             uuid: uuid.to_lowercase(),
             registered_at: self.env.now(),
             log_position: probe::last_position(&self.env)?,
-            smart_readable: disk.health.smart_readable,
+            // 調べられなかっただけなら、読めるはずの HDD とする。後で読めなければ、停止して知らせる。
+            smart_readable: disk.health.smart_readable || disk.smart_unknown,
+            former_ports: vec![],
         })
     }
 
@@ -212,8 +226,12 @@ impl Inventory {
     /// HDD に書き込むので、調査では行わず、人が選んだときに行う。割り当て名と UUID は変えない。
     pub fn update_ports(&self, survey: &DiskSurvey) -> Outcome<CopyReport> {
         let mut register = self.register()?.ok_or_else(|| Problem::new("対応表がまだありません。", "先に構築を進めてください。"))?;
+        let until = probe::last_position(&self.env)?;
         for disk in register.disks.values_mut() {
             if let Some(now) = survey.disks.iter().find(|d| d.uuids.contains(&disk.uuid)) {
+                if now.identity.port != disk.identity.port {
+                    disk.former_ports.push(FormerPort { port: disk.identity.port.clone(), until: until.clone() });
+                }
                 disk.identity.port = now.identity.port.clone();
                 disk.identity.by_id = now.identity.by_id.clone();
             }

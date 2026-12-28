@@ -371,6 +371,51 @@ fn unreadable_state_is_not_safe() {
     let b = Browser::new(&w);
     println!("実際: 見出し={}", b.verdict());
     assert_eq!(b.verdict(), "安全ではありません");
+
+    let w = safe(4);
+    fs::write(w.paths().var("signs.json"), "{").unwrap();
+    let verdict = Browser::new(&w).verdict();
+    println!("実際: signs.json が壊れたときの見出し={verdict}");
+    assert_eq!(verdict, "安全ではありません");
+
+    let w = safe(4);
+    fs::write(w.paths().var("confirmation.json"), "{").unwrap();
+    let page = Browser::new(&w).see("/restore");
+    println!("実際: confirmation.json が壊れたときの画面={page}");
+    assert!(page.contains("confirmation.json") && w.confirmation().recover().is_err());
+}
+
+/// 送れなかった通知と、Webhook の設定の有無を、画面に示す（AC-0012-07・AC-0012-09）。
+#[test]
+fn ac_0012_07_undelivered_is_shown() {
+    let w = World::new();
+    w.with(|s| s.webhook_status = "500".into());
+    let b = Browser::new(&w);
+    b.ok("/webhook/set", &[("url", HOOK)]);
+    let run = w.journal().begin("test", OperationKind::Sync, "", "").unwrap();
+    w.journal().finish("test", &run, OperationOutcome::Failed, Ending::because("失敗")).unwrap();
+    for _ in 0..200 {
+        w.journal().deliver_due().unwrap();
+        w.advance(5);
+    }
+    let page = b.see("/settings");
+    println!("実際: 画面={page}");
+    assert!(page.contains("送れなかった通知") && page.contains("設定済み"));
+}
+
+/// 使い終わった依頼を取り消しても、取り消せたとは答えない。
+#[test]
+fn ended_confirmation_cannot_be_cancelled() {
+    let w = safe(4);
+    delete(&w, 1..2);
+    let b = Browser::new(&w);
+    b.ok("/restore/search", &[]);
+    b.ok("/restore/request", &[("path", "photos/0001.jpg")]);
+    let id = w.restore().current().unwrap().unwrap().confirmation_id;
+    b.ok("/confirmation/cancel", &[("id", &id)]);
+    let r = b.post("/confirmation/cancel", &[("id", &id)]);
+    println!("実際: 2 回目={} {}", r.status, seen(&body(&r)));
+    assert!(r.status == 400 && body(&r).contains("もう取り消せません"));
 }
 
 /// 画面だけで、構築から動作の試験の合格までを進める。

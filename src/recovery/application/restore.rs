@@ -15,6 +15,7 @@ use crate::protection::domain::change_set::ChangeKind;
 use crate::protection::domain::sync_hold::{HoldReason, ReleasedBy};
 use crate::protection::infrastructure::snapraid;
 use crate::provisioning::application::pool::Pool;
+use crate::recovery::domain::disk_replacement::DiskReplacement;
 use crate::recovery::domain::recovery_run::{RecoveryRun, RecoveryState, Scope, Target, TargetState};
 use crate::recovery::domain::shared::{ConfirmedOperation, DiskSlot, OperationRecord};
 use crate::recovery::infrastructure::rescue;
@@ -209,6 +210,11 @@ impl Restore {
         {
             return Err(Problem::new("終わっていない復元か交換があります。", "画面の「交換」を開き、続きを行ってください。"));
         }
+        // 停止を解除した直後で、交換がまだ終わりを保存していないこともある（INV-0411）。
+        let replacing: Option<DiskReplacement> = store::load(&self.env.paths.var("replacement.json"))?;
+        if scope == Scope::Files && replacing.is_some_and(|r| r.is_open()) {
+            return Err(Problem::new("終わっていない交換があります。", "画面の「交換」を開き、続きを行ってください。"));
+        }
         let (synced_run, synced_at) = self.last_sync()?;
         let run = RecoveryRun {
             id,
@@ -225,6 +231,8 @@ impl Restore {
             synced_at,
             started: false,
             settled: false,
+            checked: false,
+            ended_at: None,
             for_trial,
             reason: String::new(),
             next: String::new(),
@@ -243,7 +251,11 @@ impl Restore {
     }
 
     fn refresh(&self) -> Outcome<()> {
-        let Some(mut run) = self.open()? else { return Ok(()) };
+        let Some(mut run) = self.load()? else { return Ok(()) };
+        if !run.is_open() {
+            // 前の後始末が失敗していれば、もう一度行う（INV-0416）。
+            return self.settle(run);
+        }
         // 停止は解除したが、受け入れ済みと保存する前に終わった（INV-0405）。
         if run.state == RecoveryState::Incomplete && self.hold.released_by(&run.work_id)? == Some(ReleasedBy::Code) {
             return self.accepted(run);
@@ -269,7 +281,12 @@ impl Restore {
     fn ask_when_idle(&self) -> Outcome<()> {
         let Some(mut run) = self.open()? else { return Ok(()) };
         let asks = matches!(run.state, RecoveryState::Requested | RecoveryState::Reconfirmed) && run.confirmation_id.is_empty();
-        if !asks || snapraid::attempt(&self.env)?.is_none() {
+        if !asks {
+            return Ok(());
+        }
+        // 依頼したときに停止を保存できていなくても、停止の無いまま進めない（INV-0401）。
+        self.hold.raise_recovering(&run.work_id)?;
+        if snapraid::attempt(&self.env)?.is_none() {
             return Ok(());
         }
         // 待っていた sync が成功すると、消したファイルは復元できなくなる。
@@ -297,7 +314,7 @@ impl Restore {
             id: id.into(),
             kind: if matches!(run.scope, Scope::Parity(_)) { OperationKind::ParityRebuild } else { OperationKind::Restore },
             outcome,
-            at: self.env.now(),
+            at: run.ended_at.unwrap_or_else(|| self.env.now()),
             target: run.title(),
             reason: run.reason.clone(),
             next: run.next.clone(),
@@ -310,6 +327,7 @@ impl Restore {
     fn close_cancelled(&self, mut run: RecoveryRun, why: &str) -> Outcome<()> {
         self.confirmation.cancel(&run.confirmation_id, why)?;
         run.state = RecoveryState::Cancelled;
+        run.ended_at = Some(self.env.now());
         run.reason = why.into();
         self.save(&run)?;
         self.settle(run)
@@ -340,9 +358,12 @@ impl Restore {
                 self.record(&run, &run.run_id, OperationOutcome::Cancelled, vec![])?;
                 trial = Err(Problem::new(format!("復元の試験を取り消しました。{}", run.reason), "もう一度試験してください。"));
             }
+            RecoveryState::Superseded => {
+                self.record(&run, &format!("{}-superseded", run.id), OperationOutcome::Cancelled, vec![])?;
+            }
             _ => return Ok(()),
         }
-        if let Some(slot) = slot.filter(|_| run.state != RecoveryState::Cancelled) {
+        if let Some(slot) = slot.filter(|_| matches!(run.state, RecoveryState::Verified | RecoveryState::Accepted)) {
             self.pool.finish_replacing(slot, &run.work_id)?;
         }
         run.settled = true;
@@ -389,7 +410,10 @@ impl Restore {
         }
         let result = self.work(&mut run);
         let _lock = self.lock()?;
-        if result.is_ok() && matches!(run.scope, Scope::Parity(_)) {
+        run.ended_at = Some(self.env.now());
+        run.checked = result.is_ok();
+        // 計算できなかった部分が残っていれば、次の sync で作り直して検証する。
+        if result.is_ok() && run.lost.is_empty() && matches!(run.scope, Scope::Parity(_)) {
             parity_state::mark_finished(&self.env)?;
         }
         match result {
@@ -412,6 +436,7 @@ impl Restore {
     /// 書き込みの直前に、マウントと対象を確かめる。
     fn prepare(&self, run: &mut RecoveryRun) -> Outcome<()> {
         self.check_mounts()?;
+        self.hold.raise_recovering(&run.work_id)?;
         let expected = match &run.scope {
             Scope::Files => None,
             Scope::Disk { slot, uuid } => Some((*slot, uuid.clone())),
@@ -426,6 +451,7 @@ impl Restore {
         self.confirmation.consume(&run.confirmation_id, operation, &run.key())?;
         run.confirmation_id.clear();
         run.lost.clear();
+        run.checked = false;
         run.reason.clear();
         run.next.clear();
         if matches!(run.scope, Scope::Parity(_)) {
@@ -443,6 +469,8 @@ impl Restore {
         match run.scope.clone() {
             Scope::Files => {
                 rescue::restore_files(&self.env, &mut run.targets)?;
+                // 所有者を変えると、復元したファイルを自分のものと見分けられなくなる。結果を先に保存する。
+                self.save(run)?;
                 let files = run.targets.iter().filter(|t| t.state == TargetState::Verified).map(|t| (&t.disk, &t.path));
                 let folders = run.new_folders.iter().map(|(d, p)| (d, p));
                 let paths: Vec<PathBuf> =
@@ -471,6 +499,7 @@ impl Restore {
             rescue::note_partials(&self.env, &mut run.targets);
         }
         run.state = RecoveryState::Interrupted;
+        run.ended_at = Some(self.env.now());
         run.confirmation_id.clear();
         run.reason = why.cause.clone();
         run.next = "画面の「復元」か「交換」で、再開するか、復元できないファイルを受け入れるかを選んでください。".into();
@@ -481,14 +510,15 @@ impl Restore {
     /// 復元できないファイルが残った。一覧を保存してから、停止を置き換える（INV-0405）。
     fn leave(&self, mut run: RecoveryRun) -> Outcome<()> {
         run.state = RecoveryState::Incomplete;
+        run.ended_at = Some(self.env.now());
         (run.reason, run.next) = match run.scope {
-            Scope::Parity(_) if parity_state::is_unfinished(&self.env) => (
+            Scope::Parity(_) if !run.checked => (
                 "パリティの再作成が済んでいません。ファイルは失われていませんが、いまは HDD の故障に備えられません。".into(),
                 "もう一度試すか、確認コードで受け入れるかを選んでください。受け入れると、次の sync でパリティを作り直します。".into(),
             ),
             Scope::Parity(_) => (
-                format!("最後の sync より後に変わったファイル {} 件の部分は、パリティを計算できませんでした。ファイルは失われていません。", run.unrecovered().len()),
-                "受け入れて sync すると、いまの内容で守れるようになります。".into(),
+                format!("ファイル {} 件の部分は、パリティを計算できませんでした。最後の sync より後に変えたファイルなら、失われていません。", run.unrecovered().len()),
+                "受け入れて sync すると、いまの内容で守れるようになります。変えた覚えの無いファイルは、中身が壊れていないかを先に確認してください。".into(),
             ),
             _ => (
                 format!("復元できないファイルが {} 件あります。", run.unrecovered().len()),
@@ -609,6 +639,7 @@ impl Restore {
 
     fn accepted(&self, mut run: RecoveryRun) -> Outcome<()> {
         run.state = RecoveryState::Accepted;
+        run.ended_at = Some(self.env.now());
         run.accept_id.clear();
         run.next.clear();
         self.save(&run)?;
@@ -627,7 +658,7 @@ impl Restore {
                     self.confirmation.cancel(id, "復元をあきらめました。")?;
                 }
                 let id = open.id.clone();
-                self.leave(RecoveryRun { lost, confirmation_id: String::new(), accept_id: String::new(), ..open })?;
+                self.leave(RecoveryRun { lost, checked: false, confirmation_id: String::new(), accept_id: String::new(), ..open })?;
                 return Ok(id);
             }
             if open.work_id != work_id || open.started {
@@ -652,6 +683,8 @@ impl Restore {
             synced_at,
             started: true,
             settled: false,
+            checked: false,
+            ended_at: None,
             for_trial: false,
             reason: String::new(),
             next: String::new(),
@@ -677,10 +710,11 @@ impl Restore {
             self.confirmation.cancel(id, "交換用の HDD を、もう一度替えることにしました。")?;
         }
         run.state = RecoveryState::Superseded;
+        run.ended_at = Some(self.env.now());
         run.reason = "交換用の HDD を、もう一度替えることにしました。".into();
         run.next.clear();
         self.save(&run)?;
-        self.record(&run, &format!("{}-superseded", run.id), OperationOutcome::Cancelled, vec![])
+        self.settle(run)
     }
 
     /// 起動したとき。中断した復元と、済んでいない停止の解除を片付ける。
@@ -703,7 +737,12 @@ impl Restore {
             RecoveryState::Requested if run.for_trial && self.trial.current()?.restoring.is_none() => {
                 self.close_cancelled(run, "動作の試験が中断しました。")?
             }
-            RecoveryState::Incomplete => self.hold.replace_with_unrecoverable(&run.work_id)?,
+            // 結果を保存した直後に電源が切れていれば、記録が残っていない。同じ ID なので、2 件にはならない。
+            RecoveryState::Interrupted => self.record(&run, &run.run_id, OperationOutcome::Interrupted, vec![])?,
+            RecoveryState::Incomplete => {
+                self.hold.replace_with_unrecoverable(&run.work_id)?;
+                self.record(&run, &run.run_id, OperationOutcome::Incomplete, run.unrecovered())?;
+            }
             _ => {}
         }
         self.refresh()

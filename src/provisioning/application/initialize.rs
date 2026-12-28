@@ -50,9 +50,24 @@ impl Initialize {
 
     /// いちばん新しい初期化。確認の期限が切れていれば、取り消しにする。
     pub fn current(&self) -> Outcome<Option<DiskInitialization>> {
-        let Some(mut i) = store::load::<DiskInitialization>(&self.path())? else { return Ok(None) };
+        match store::load::<DiskInitialization>(&self.path())? {
+            Some(i) if self.has_lost_confirmation(&i)? => {
+                let _lock = self.lock()?;
+                self.refreshed()
+            }
+            other => Ok(other),
+        }
+    }
+
+    fn has_lost_confirmation(&self, i: &DiskInitialization) -> Outcome<bool> {
         let asked = matches!(i.state, InitializationState::Requested | InitializationState::Acknowledged) && !i.confirmation_id.is_empty();
-        if asked && !self.confirmation.is_waiting(&i.confirmation_id)? {
+        Ok(asked && !self.confirmation.is_waiting(&i.confirmation_id)?)
+    }
+
+    /// ロックを取ってから呼ぶ。
+    fn refreshed(&self) -> Outcome<Option<DiskInitialization>> {
+        let Some(mut i) = store::load::<DiskInitialization>(&self.path())? else { return Ok(None) };
+        if self.has_lost_confirmation(&i)? {
             self.close(&mut i, InitializationState::Cancelled, &Problem::new("確認が取り消されたか、期限が切れました。", "初期化の依頼からやり直してください。"))?;
         }
         Ok(Some(i))
@@ -63,15 +78,16 @@ impl Initialize {
         i.reason = why.cause.clone();
         i.next = why.next.clone();
         self.save(i)?;
-        let outcome = match state {
+        self.record(i)
+    }
+
+    /// 終わった初期化を、状態のとおりに記録する。
+    fn record(&self, i: &DiskInitialization) -> Outcome<()> {
+        let outcome = match i.state {
             InitializationState::Mounted => OperationOutcome::Succeeded,
             InitializationState::Cancelled => OperationOutcome::Cancelled,
             _ => OperationOutcome::Failed,
         };
-        self.record(i, outcome, why)
-    }
-
-    fn record(&self, i: &DiskInitialization, outcome: OperationOutcome, why: &Problem) -> Outcome<()> {
         let run = OpenRun {
             id: i.run_id.clone(),
             kind: OperationKind::Initialization,
@@ -83,7 +99,7 @@ impl Initialize {
             started_at: self.env.now(),
             ended: None,
         };
-        self.journal.finish(OWNER, &run, outcome, Ending::from(why))
+        self.journal.finish(OWNER, &run, outcome, Ending::because(i.reason.clone()).next(i.next.clone()))
     }
 
     /// 依頼は 1 つだけなので、依頼と確認を同時に受け付けない。
@@ -94,7 +110,7 @@ impl Initialize {
     /// 初期化を依頼する。調べ直した結果から、確認の内容を作る。
     pub fn request(&self, slot: DiskSlot, disk_key: &str, purpose: Purpose) -> Outcome<DiskInitialization> {
         let _lock = self.lock()?;
-        if let Some(open) = self.current()?.filter(DiskInitialization::is_open) {
+        if let Some(open) = self.refreshed()?.filter(DiskInitialization::is_open) {
             let doing = if open.is_running() { "動いています" } else { "確認を待っています" };
             return Err(Problem::new(format!("{} の初期化が{doing}。", open.slot), "終わるのを待つか、取り消してから依頼してください。"));
         }
@@ -159,8 +175,9 @@ impl Initialize {
         }
     }
 
+    /// ロックを取ってから呼ぶ。
     fn open(&self, id: &str) -> Outcome<DiskInitialization> {
-        self.current()?.filter(|i| i.id == id && i.is_open()).ok_or_else(|| {
+        self.refreshed()?.filter(|i| i.id == id && i.is_open()).ok_or_else(|| {
             Problem::new("この初期化の依頼は、もう使えません。", "画面を開き直して、依頼からやり直してください。")
         })
     }
@@ -195,27 +212,40 @@ impl Initialize {
             i.state = InitializationState::Confirmed;
             return self.save(&i);
         }
-        self.current()?;
+        self.refreshed()?;
         result
     }
 
     pub fn cancel(&self, id: &str) -> Outcome<()> {
-        if self.open(id)?.is_running() {
+        let _lock = self.lock()?;
+        let i = self.open(id)?;
+        if i.is_running() {
             return Err(Problem::new("初期化が動いているので、取り消せません。", "終わるのを待ってください。"));
         }
-        self.abandon(id, &Problem::new("人が取り消しました。", ""))
+        self.close_unused(i, &Problem::new("人が取り消しました。", ""))
     }
 
     /// 確認が済んだ後に、続けられない理由が見つかった。書き込まずに取り消す。
     pub fn abandon(&self, id: &str, why: &Problem) -> Outcome<()> {
-        let mut i = self.open(id)?;
+        let _lock = self.lock()?;
+        let i = self.open(id)?;
+        if i.state == InitializationState::Formatting {
+            return Err(Problem::new("初期化が動いているので、取り消せません。", "終わるのを待ってください。"));
+        }
+        self.close_unused(i, why)
+    }
+
+    fn close_unused(&self, mut i: DiskInitialization, why: &Problem) -> Outcome<()> {
         self.confirmation.cancel(&i.confirmation_id, &why.cause)?;
         self.close(&mut i, InitializationState::Cancelled, why)
     }
 
     /// 確認した 1 台を初期化する。失敗したら、設定を元に戻してから失敗を保存する。
     pub fn run(&self, id: &str) -> Outcome<()> {
-        let mut i = self.open(id)?;
+        let mut i = {
+            let _lock = self.lock()?;
+            self.open(id)?
+        };
         if i.state != InitializationState::Confirmed {
             return Err(Problem::new("確認コードでの確認が済んでいません。", "確認コードを入れてください。"));
         }
@@ -248,11 +278,12 @@ impl Initialize {
         i.uuid = new_uuid();
         i.state = InitializationState::Formatting;
         self.save(i)?;
-        disks::format(&self.env, &disk.device, i.slot, &i.uuid)?;
+        disks::format(&self.env, disk, i.slot, &i.uuid)?;
 
         // 点検と同時に、fstab とマウントを変えない。
         let _lock = self.pool.lock()?;
-        let mut layout = StorageLayout::from_register(&register, &disks_root(&self.env));
+        // 初期化の間に対応表が変わっていることがあるので、読み直す。
+        let mut layout = self.pool.layout()?;
         let entry = LayoutEntry { uuid: i.uuid.clone(), mount: format!("{}/{}", disks_root(&self.env), i.slot) };
         disks::unmount(&self.env, &entry.mount)?;
         disks::prepare_mountpoint(&self.env, Path::new(&entry.mount))?;
@@ -317,6 +348,10 @@ impl Initialize {
                     let why = Problem::new("初期化の途中で、電源が切れたかサービスが終わりました。", "初期化の依頼からやり直してください。");
                     self.close(&mut i, InitializationState::Failed, &why)?;
                 }
+            }
+            // 終わりを保存した直後に電源が切れていれば、記録が残っていない。
+            if !i.is_open() && self.journal.open_runs(OWNER).iter().any(|r| r.id == i.run_id) {
+                self.record(&i)?;
             }
             let open = i.is_open().then_some(i.run_id);
             self.close_strays(open)?;

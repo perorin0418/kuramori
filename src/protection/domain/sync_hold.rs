@@ -1,6 +1,6 @@
 //! sync の停止。理由が 1 つでも残っていれば、sync も scrub も始めない。
 
-use super::shared::{DiskSlot, Sign};
+use super::shared::{DiskSlot, Sign, SignKind};
 use crate::foundation::domain::problem::{Outcome, Problem};
 use serde::{Deserialize, Serialize};
 
@@ -113,8 +113,14 @@ impl SyncHold {
         }
     }
 
-    pub fn release_signs(&mut self) {
-        self.reasons.retain(|r| !matches!(r, HoldReason::DiskSign { .. }));
+    pub fn release_signs(&mut self, which: impl Fn(SignKind) -> bool) {
+        self.reasons.retain_mut(|r| match r {
+            HoldReason::DiskSign { signs, .. } => {
+                signs.retain(|s| !which(s.kind));
+                !signs.is_empty()
+            }
+            _ => true,
+        });
     }
 
     /// 復元中と、復元できないファイルありを置き換える。同じ ID の停止が無ければ始めない（INV-0311）。

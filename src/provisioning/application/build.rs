@@ -48,7 +48,13 @@ impl Build {
 
     /// 終わりを記録していない構築の実行。無ければ始める（再開は、新しい実行の ID になる）。
     fn ensure_run(&self, build: &StorageBuild) -> Outcome<()> {
-        if !self.journal.open_runs(OWNER).iter().any(|r| r.kind == OperationKind::Build) {
+        let (ended, open): (Vec<_>, Vec<_>) =
+            self.journal.open_runs(OWNER).into_iter().filter(|r| r.kind == OperationKind::Build).partition(|r| r.ended.is_some());
+        // 中断したことを記録できていない実行は、続きに使わない。
+        for run in &ended {
+            self.journal.finish_ended(OWNER, run)?;
+        }
+        if open.is_empty() {
             self.journal.begin(OWNER, OperationKind::Build, "NAS の構築", &build.id)?;
         }
         Ok(())
@@ -100,11 +106,12 @@ impl Build {
     /// OS を入れ直した Pi で、前の NAS の設定に戻す端末のコマンド。`survey` で見つかった HDD から作る。
     pub fn readopt_commands(&self, survey: &DiskSurvey) -> Vec<String> {
         use crate::inventory::domain::disk_survey::Mark;
-        let source = survey
-            .disks
-            .iter()
-            .filter(|d| d.mark == Some(Mark::OldNas))
-            .find(|d| d.has_register_copy);
+        if !survey.disks.iter().any(|d| d.mark == Some(Mark::OldNas)) {
+            return vec![];
+        }
+        // パリティ用の HDD にはコピーが無いので、そのときは、いま使っている HDD のコピーから戻す。
+        let has_copy = |old: bool| survey.disks.iter().find(|d| d.has_register_copy && (d.mark == Some(Mark::OldNas)) == old);
+        let source = has_copy(true).or_else(|| has_copy(false));
         let Some(uuid) = source.and_then(|d| d.uuids.first()) else { return vec![] };
         let (at, register) = (text(&self.env.paths.run("old")), text(&self.env.paths.var("register.json")));
         vec![
@@ -138,13 +145,21 @@ impl Build {
         Ok(register.disks.into_iter().map(|(s, d)| (s, d.identity)).collect())
     }
 
+    fn refuse_while_initializing(&self) -> Outcome<()> {
+        let initializing: Option<DiskInitialization> = store::load(&self.env.paths.var("initialization.json"))?;
+        match initializing.filter(DiskInitialization::is_open) {
+            Some(i) => Err(Problem::new(
+                format!("{} の初期化が終わっていないので、割り当てを変えられません。", i.slot),
+                "終わるのを待つか、取り消してから変えてください。",
+            )),
+            None => Ok(()),
+        }
+    }
+
     /// 割り当てを決める。初期化が済んでいて故障していない割り当て名は、変えられない（INV-0219）。
     pub fn assign(&self, wanted: &BTreeMap<DiskSlot, DiskIdentity>) -> Outcome<()> {
         let mut build = self.open()?;
-        let initializing: Option<DiskInitialization> = store::load(&self.env.paths.var("initialization.json"))?;
-        if let Some(i) = initializing.filter(DiskInitialization::is_open) {
-            return Err(Problem::new(format!("{} の初期化が終わっていないので、割り当てを変えられません。", i.slot), "終わるのを待つか、取り消してから変えてください。"));
-        }
+        self.refuse_while_initializing()?;
         let setup = Software::new(self.env.clone()).check()?;
         if !setup.is_ready() {
             let names: Vec<String> = setup.needed().iter().map(|i| i.name.clone()).collect();
@@ -187,6 +202,7 @@ impl Build {
     pub fn drop_failed(&self, slot: DiskSlot) -> Outcome<()> {
         let _lock = self.pool.lock()?;
         let mut build = self.open()?;
+        self.refuse_while_initializing()?;
         let register = self.inventory.register()?.unwrap_or_default();
         if !register.disks.contains_key(&slot) {
             return Err(Problem::new(format!("{slot} は、まだ登録されていません。"), "割り当てを選び直してください。"));
@@ -196,13 +212,15 @@ impl Build {
         if !gone && !sign {
             return Err(Problem::new(format!("{slot} は故障していないので、割り当てを変えられません。"), "このまま構築を続けてください。"));
         }
-        let layout = self.pool.layout()?;
+        let mut layout = self.pool.layout()?;
+        let entry = layout.entries.remove(&slot).expect("登録されている割り当て名");
+        // 先に fstab から消す。この後のどこで電源が切れても、故障した HDD を含むプールで起動しない。
+        fstab::write(&self.env, &layout, None)?;
         disks::unmount_pool(&self.env, true)?;
-        disks::unmount(&self.env, &layout.entries[&slot].mount)?;
+        disks::unmount(&self.env, &entry.mount)?;
         build.replace_failed(slot);
         self.save(&build)?;
-        self.inventory.unregister(slot)?;
-        fstab::write(&self.env, &self.pool.layout()?, None)
+        self.inventory.unregister(slot).map(|_| ())
     }
 
     /// 1 台の登録が済んだ。5 台そろっていれば、次の段階に進める。
@@ -275,7 +293,10 @@ impl Build {
         // マウントの途中で電源が切れて、OS がマウントしたときも、残す空きと所有者を必ず設定する。
         self.pool.apply()?;
         if self.pool.state()? != PoolState::ReadWrite {
-            return Err(Problem::new("/srv/pool に書き込めません。", "5 台の HDD の接続を確認してから、もう一度進めてください。"));
+            return Err(Problem::new(
+                format!("/srv/pool に書き込めません。{}", self.pool.reasons()?.describe()),
+                "5 台の HDD の接続を確認し、画面の「交換」に確認のボタンがあれば、戻ったことを確認してから、もう一度進めてください。",
+            ));
         }
         disks::set_owner(&self.env, &self.pool.layout()?, &build.owner)?;
         for slot in DiskSlot::DATA {
@@ -301,7 +322,7 @@ impl Build {
         if let (Some(b), Some(r)) = (&current, self.inventory.register()?)
             && !b.is_configured()
             && r.is_complete()
-            && !b.is_assigned_as(&r.disks.iter().map(|(s, d)| (*s, d.identity.clone())).collect())
+            && !b.owns(&r.disks.iter().map(|(s, d)| (*s, d.identity.clone())).collect())
         {
             self.finish_run(OperationOutcome::Interrupted, Ending::because("前の NAS の対応表が戻されたので、途中の構築をやめました。"))?;
             return self.readopt();

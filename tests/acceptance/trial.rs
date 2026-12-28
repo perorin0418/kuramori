@@ -398,4 +398,8 @@ fn ac_0007_13_remount_fails() {
     let r = w.trial().recover();
     println!("実際: 結果={r:?}");
     assert!(r.is_err() && show(&w).state == SetupState::Untested);
+    // 戻せなくても点検は再開し、次の点検で元に戻る。
+    assert!(!w.pool().is_watch_suspended());
+    w.pool().inspect().unwrap();
+    assert!(w.is_mounted(&w.mount_point("d1")));
 }

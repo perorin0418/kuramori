@@ -141,7 +141,7 @@ pub fn settings(desk: &Desk) -> Html {
         Ok(on) => (on, Html::none()),
         Err(p) => (true, problem(&p)),
     };
-    let state = if !broken.is_empty() { badge(Tone::Bad, "設定を読めません") } else if on { badge(Tone::Good, "通知する") } else { badge(Tone::Quiet, "通知しない") };
+    let state = if !broken.is_empty() { badge(Tone::Bad, "設定を読めません") } else if on { badge(Tone::Good, "設定済み") } else { badge(Tone::Quiet, "通知しない") };
     let missed = match j.notifications() {
         Ok(all) => all.iter().filter(|n| n.state == NotificationState::Undelivered).count(),
         Err(p) => return problem(&p),

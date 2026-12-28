@@ -47,6 +47,9 @@ pub struct SurveyedDisk {
     /// 読み取れる対応表のコピーがある。
     #[serde(default)]
     pub has_register_copy: bool,
+    /// smartctl を起動できなかったか、時間切れになった。SMART を読める HDD かは、まだ分からない。
+    #[serde(default)]
+    pub smart_unknown: bool,
 }
 
 impl SurveyedDisk {
@@ -110,11 +113,13 @@ impl DiskSurvey {
         if let Some(reason) = &self.blocked {
             return Err(reason.clone());
         }
-        let mut usable: Vec<&DiskIdentity> =
-            self.disks.iter().filter(|d| d.mark != Some(Mark::OldNas)).map(|d| &d.identity).collect();
-        if usable.len() != DiskSlot::ALL.len() {
-            return Err(format!("割り当て案を作るには、HDD がちょうど 5 台必要です。いまは {} 台です。", usable.len()));
+        if self.disks.len() != DiskSlot::ALL.len() {
+            return Err(format!("割り当て案を作るには、HDD がちょうど 5 台必要です。いまは {} 台です。", self.disks.len()));
         }
+        if self.disks.iter().any(|d| d.mark == Some(Mark::OldNas)) {
+            return Err("この NAS で使っていた HDD があるので、割り当て案を作れません。".into());
+        }
+        let mut usable: Vec<&DiskIdentity> = self.disks.iter().map(|d| &d.identity).collect();
         usable.sort_by(|a, b| b.capacity.cmp(&a.capacity).then_with(|| (&a.serial, &a.port).cmp(&(&b.serial, &b.port))));
         let slots = [DiskSlot::Parity1, DiskSlot::D1, DiskSlot::D2, DiskSlot::D3, DiskSlot::D4];
         Ok(SlotProposal(slots.into_iter().zip(usable.into_iter().cloned()).collect()))

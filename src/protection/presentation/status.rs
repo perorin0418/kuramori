@@ -49,6 +49,8 @@ pub fn advice(desk: &Desk) -> Outcome<Vec<Advice>> {
         return Ok(vec![]);
     }
     let mut all = vec![];
+    // 確認した兆候の記録を読めなければ、兆候が無いとは言えない。
+    Health::new(desk.env.clone()).cautions()?;
     let synced = last_sync(desk)?;
     let kept = match &synced {
         Some(at) => format!("パリティは、最後の sync（{at}）の時点のまま残しています。"),

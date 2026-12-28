@@ -54,7 +54,11 @@ impl Confirmation {
 
     /// 終わった依頼を片付ける。使えなくなったことを先に保存し、途中で失敗しても、もう一度使われないようにする（INV-0501）。
     fn end(&self, request: &ConfirmationRequest) -> Outcome<()> {
-        store::save(&self.path(), request)?;
+        // 記録が後になっても、終わった時刻で残す。
+        let at = request.ended_at.unwrap_or_else(|| self.env.now());
+        let mut ended = request.clone();
+        ended.ended_at = Some(at);
+        store::save(&self.path(), &ended)?;
         self.journal.append(OperationRecord {
             id: request.run_id.clone(),
             kind: OperationKind::Confirmation,
@@ -63,7 +67,7 @@ impl Confirmation {
                 ConfirmationState::Expired => OperationOutcome::Expired,
                 _ => OperationOutcome::Cancelled,
             },
-            at: self.env.now(),
+            at,
             target: format!("{}：{}", request.operation.operation.label(), request.operation.display),
             reason: request.reason.clone(),
             next: String::new(),
@@ -167,10 +171,22 @@ impl Confirmation {
         }
     }
 
+    /// 人が画面で取り消す。もう終わっていれば、取り消せたとは答えない。
+    pub fn cancel_waiting(&self, id: &str) -> Outcome<()> {
+        if !self.is_waiting(id)? {
+            return Err(Problem::new(
+                "この依頼は、もう取り消せません（使用済み・期限切れ・取り消し済みのどれか）。",
+                "画面を開き直して、いまの状態を確認してください。",
+            ));
+        }
+        self.cancel(id, "人が取り消しました。")
+    }
+
     /// 起動したときに、依頼のファイルが無いのに終わりが記録されていないものを、取り消しとして記録する。
     pub fn recover(&self) -> Outcome<()> {
         let _lock = self.lock()?;
-        let alive = self.current().ok().flatten().map(|r| r.run_id);
+        // 読めなければ、途中で終わったとは決めず、誤りを返す。
+        let alive = self.current()?.map(|r| r.run_id);
         for run in self.journal.open_runs(OWNER) {
             if alive.as_ref() != Some(&run.id) {
                 self.journal.finish(OWNER, &run, OperationOutcome::Cancelled, Ending::because("途中で電源が切れたか、サービスが終わりました。"))?;
