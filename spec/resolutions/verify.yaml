@@ -1,0 +1,19 @@
+format: sdh/resolutions@1
+bundle: verify
+entries:
+    - key: V9:verify-receipt
+      rule: V9
+      title: 静的解析の指摘が 96 件あります（error 0・warning 96）。直さないままでよいですか。
+      how: accepted
+      note: V9（verify-receipt、静的解析の指摘 96 件）：そのままでよい。target/clippy.json を自分で調べ、全 57 行は compiler-artifact 48 行・build-script-executed 8 行・build-finished 1 行で、警告を表す compiler-message は 0 行だった。96 は 48×2 と合い、sdh の読み違いという説明と矛盾しないので、コードに直すものは無い（sdh 側の不具合として別に伝えるとよい）。
+      by: ai-panel
+      at: "2026-12-28T07:19:38Z"
+      via: panel
+    - key: V4:verify-review
+      rule: V4
+      title: AI レビューの指摘のうち、直さずに残したものが 6 件あります。直さないままでよいですか。
+      how: accepted
+      note: V4（verify-review、直さずに残した指摘 6 件）：そのままでよい。1 件目は構築の途中のバックアップへの復元・時計の逆行・人による消去の確認が重なったときだけ、2 件目は書き込みが止まり画面に出たうえで記録と通知が欠けるだけで、残る 4 件は動作に影響しない。ただし 1 件目は大事なデータを入れる前に、2 件目は次の修正で直すことを勧め、どちらも最後の報告で人に伝えること。
+      by: ai-panel
+      at: "2026-12-28T07:19:38Z"
+      via: panel
