@@ -132,6 +132,57 @@ external_contracts:
     check: テスト用の HTTP サーバーを相手にしたテストと、実際の Webhook への試し送信
     items:
       - { name: Webhook の実行, description: 失敗の通知を POST で送信する }
+environment_contracts:
+  - id: ENV-0001-MERGERFS-RPM
+    statement: Fedora 45（.github/workflows/rpm.yml で試験と RPM の作成に使うバージョン）の aarch64 に合う mergerfs 2.41.0 以上の RPM が、公式の GitHub Releases か、このアプリの GitHub Releases の正式版にあり、取得できる
+    used_in: [runtime, release]
+    contexts: [provisioning]
+    environments: [github]
+    breaks: 構築がソフトの導入で止まり、画面だけで NAS を作れない
+    verify: { by: test }
+  - id: ENV-0002-SNAPRAID
+    statement: snapraid の diff は、変更が無ければ終了コード 0、あれば 2 を返す。データ用の HDD のどれかでファイルがすべて無くなっていると、sync は何も書かずに中止する。fix の後の check は、復元できていないファイルがあれば失敗する
+    used_in: [runtime, test]
+    contexts: [protection, recovery]
+    environments: [fedora]
+    breaks: 大量の削除を見逃して sync し、復元できなくなるか、復元できていないのに復元できたと表示する
+    verify: { by: test }
+  - id: ENV-0003-DEVICE-SETUP
+    statement: Raspberry Pi 4 の Fedora 45 で、選んだ 1 台だけが初期化され、5 台と /srv/pool がマウントされ、動作の試験の 7 項目が合格する。HDD の交換では、新しい HDD だけが初期化される
+    used_in: [runtime]
+    contexts: [inventory, provisioning, recovery]
+    environments: [pi4]
+    breaks: 試験に合格していても、実機で構築や交換が止まるか、別の HDD のデータが消える
+    verify: { by: manual, procedure: docs/device-check.md の「構築」と、「異常のとき」の HDD の交換を、消してよい HDD だけをつないだ実機で行い、結果を書く。HDD の中身が消えるので、データを入れた後は繰り返さない }
+    max_age_days: 3650
+  - id: ENV-0004-DEVICE-RUN
+    statement: Raspberry Pi 4 の Fedora 45 で、再起動の後に 5 台と /srv/pool がマウントされ、sync と scrub のタイマーに次の予定があり、5 台の SMART を読めるか、読めない HDD に注意が出て、SELinux の拒否が無い
+    used_in: [runtime]
+    contexts: [inventory, provisioning, protection, journal, foundation]
+    environments: [pi4]
+    breaks: 更新や再起動の後に、プールが使えないか、毎晩の sync が動かない
+    verify: { by: manual, procedure: docs/device-check.md の「消さずに繰り返せる確認」を実機で行い、結果を書く }
+  - id: ENV-0005-DEVICE-UNPLUG
+    statement: Raspberry Pi 4 で、書き込み中に USB を抜くと、カーネルのログに切断の記録が出て、プールが読み取り専用になり、microSD に書き込まれない
+    used_in: [runtime]
+    contexts: [inventory, protection]
+    environments: [pi4]
+    breaks: HDD が欠けても気づかず、書き込みと sync を続ける
+    verify: { by: manual, procedure: docs/device-check.md の「異常のとき」を、試験用のファイルだけで行い、結果を書く }
+    max_age_days: 3650
+  - id: ENV-0006-KERNEL-FAULT
+    statement: カーネルは、電圧不足と HDD の I/O エラーを、src/inventory/infrastructure/probe.rs が探す文でログに書く
+    used_in: [runtime]
+    contexts: [inventory]
+    environments: [pi4]
+    breaks: カーネルの更新で文が変わると、エラーにならないまま故障の兆候を見逃し、止めるべき sync が動く
+    verify: { by: none, reason: 電圧不足と I/O エラーは、実機で安全に起こせない。ログの実例を使う試験だけで確認している }
+  - id: ENV-0007-MERGERFS-BUILD
+    statement: 公式の mergerfs のタグのソースが、Fedora 45 の aarch64 のコンパイラーで、変更なしに RPM になり、入れて 2 つのフォルダを 1 つにマウントできる
+    used_in: [build, release]
+    environments: [github]
+    breaks: このアプリのリリースに mergerfs の RPM を置けず、リリースが失敗する
+    verify: { by: manual, procedure: GitHub Actions の mergerfs のジョブが、RPM の作成・導入・マウントまで成功したことを実行の記録で確認する }
 out_of_field:
   - item: SnapRAID・mergerfs・XFS・カーネルの内部の振る舞い
     reason: 外部のソフトなので sdh はコードを読まない。容量の違うループデバイスを使う結合テストで、ファイルが各 HDD に分散すること、1 台を取り外して空の 1 台へ復元すると全ファイルのハッシュ値が元と一致することを確認する

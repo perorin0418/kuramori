@@ -2,8 +2,8 @@ format: sdh/signoff@1
 kind: approval
 bundle: model
 by: ai-panel
-at: "2026-12-27T15:43:26Z"
-tool_version: 0.10.0
+at: "2026-12-28T13:09:23Z"
+tool_version: 0.12.0
 files:
     - path: spec/contexts/confirmation/model.yaml
       blob: 9d50bfced9d8d4dc5194bab766f1bd3bcd374333
@@ -16,11 +16,11 @@ files:
     - path: spec/contexts/protection/model.yaml
       blob: 688c7aad83528f2497de275e1aa1f218c7fcd0e7
     - path: spec/contexts/provisioning/model.yaml
-      blob: 09009ede1375195aa455ef16ec04eafcb49965ca
+      blob: f038c16d1934898a262481513500258b32b93507
     - path: spec/contexts/recovery/model.yaml
       blob: ea095884475b7ad6583b17408235c9c489fdfd4a
     - path: spec/field.yaml
-      blob: 29adf572c37b2fd596224634dd4ff2ab13af03c8
+      blob: e1645ad721fdf66dce25dae153f36aaa5b11be79
     - path: spec/flows/FLOW-0001-DISK-IDENTITY.yaml
       blob: 9b8e053586d8a568b5a636ad1e71e9cc46631a35
     - path: spec/flows/FLOW-0002-CONFIRMED-TARGET.yaml
@@ -44,7 +44,7 @@ files:
     - path: spec/flows/FLOW-0011-SYNC-RECORD.yaml
       blob: 81e8c977130478498cf4a7c3e2947db668ae7dae
     - path: spec/strategic/context-map.yaml
-      blob: b31c2cec7f1d370062aea81f2b1ab9cb3c49ec00
+      blob: 19c39a5b1816d6e7d3e86bd61dc8a62e8e935f90
     - path: spec/strategic/glossary.yaml
       blob: 13af97f74d911b1a4654cd3e6b6a25c953ac75bd
     - path: spec/strategic/quality.yaml
