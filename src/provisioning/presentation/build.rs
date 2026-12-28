@@ -170,7 +170,7 @@ fn software_step(desk: &Desk, _: &[DiskSlot]) -> Outcome<Html> {
 /// mergerfs を選べるかと、了承の前に示す取得元。
 fn mergerfs_source(software: &Software) -> (bool, Html) {
     match software.offer() {
-        None => (false, html!(r#"<p class="source">{}</p>"#, "取得元を調べています。数秒で表示します。")),
+        None => (false, html!(r#"<p class="source">{}</p>"#, "取得元を調べています。1 分たっても変わらなければ、ページを読み直してください。")),
         Some(Ok(rpm)) => {
             let from = match rpm.source {
                 RpmSource::Official => "取得元：mergerfs の公式のリリース",

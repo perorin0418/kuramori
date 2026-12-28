@@ -122,9 +122,14 @@ jobs:
       run:
         shell: bash
     steps:
-      - run: dnf install -y git gcc rustup tar gzip
+      - run: dnf install -y git gcc rustup tar gzip curl
       - uses: actions/checkout@v7
       - run: |
           rustup-init -y --profile minimal
           source "$HOME/.cargo/env"
-          cargo test --locked --test acceptance env_0001 -- --ignored --nocapture
+          # アプリと同じく認証なしで読むので、共有の IP アドレスの回数の上限に当たることがある。間隔を空けてやり直す。
+          for wait in 0 300 900 1800; do
+            sleep "$wait"
+            if cargo test --locked --test acceptance env_0001 -- --ignored --nocapture; then exit 0; fi
+          done
+          exit 1
