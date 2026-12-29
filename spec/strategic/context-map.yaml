@@ -27,6 +27,9 @@ contexts:
   - name: foundation
     title: 共通の基盤
     layers: [domain, infrastructure, presentation]
+  - name: sharing
+    title: ファイル共有
+    layers: [domain, application, infrastructure, presentation]
 relations:
   - id: REL-0001-BASE-INVENTORY
     upstream: foundation

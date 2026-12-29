@@ -1,5 +1,5 @@
 format: sdh/field@1
-contexts: [inventory, provisioning, protection, recovery, confirmation, journal, foundation]
+contexts: [inventory, provisioning, protection, recovery, confirmation, journal, foundation, sharing]
 laws: [builtin/*, project/*]
 flows: [FLOW-*]
 code:
@@ -36,6 +36,10 @@ code:
     - { match: "src/foundation/domain/**", context: foundation, layer: domain }
     - { match: "src/foundation/infrastructure/**", context: foundation, layer: infrastructure }
     - { match: "src/foundation/presentation/**", context: foundation, layer: presentation }
+    - { match: "src/sharing/domain/**", context: sharing, layer: domain }
+    - { match: "src/sharing/application/**", context: sharing, layer: application }
+    - { match: "src/sharing/infrastructure/**", context: sharing, layer: infrastructure }
+    - { match: "src/sharing/presentation/**", context: sharing, layer: presentation }
 external_contracts:
   - name: ディスクを読み取り専用で調べるコマンド
     kind: コマンド
@@ -86,11 +90,33 @@ external_contracts:
     kind: ファイルシステム（FUSE）とマウントのオプション
     provider: trapexit（mergerfs の開発者）
     version: 2.41.0 以上
-    contexts: [provisioning]
+    contexts: [provisioning, sharing]
     check: ループデバイスを使う結合テスト
     document: https://trapexit.github.io/mergerfs/
     items:
       - { name: fstab のマウントのオプション, description: 複数の HDD を 1 つのフォルダとしてマウントする }
+  - name: Samba
+    kind: コマンドと設定ファイル
+    provider: Fedora（samba・samba-client・shadow-utils）
+    version: 動かしている Fedora の標準パッケージ
+    contexts: [sharing]
+    check: 本物の smbd と smbclient を使うテストと、Raspberry Pi 4 の実機で、iPhone・Android・Windows からの確認
+    document: https://www.samba.org/samba/docs/current/man-html/smb.conf.5.html
+    items:
+      - { name: /etc/samba/smb.conf, description: "バックアップを取ってから、/srv/pool の共有とごみ箱（vfs_recycle）の設定を書く" }
+      - { name: testparm, description: 書いた smb.conf の誤りを調べる }
+      - { name: smbpasswd・pdbedit, description: 共有フォルダのユーザーのパスワードを設定し、設定済みかを調べる }
+      - { name: useradd, description: 共有フォルダだけに使う、ログインできないユーザーを作る }
+      - { name: smbcontrol, description: プールをマウントし直した後に、接続中の端末をいったん切断する }
+  - name: SELinux の設定
+    kind: コマンド
+    provider: Fedora（policycoreutils・audit）
+    version: 動かしている Fedora の標準パッケージ
+    contexts: [protection, sharing]
+    check: Raspberry Pi 4 の実機での確認
+    items:
+      - { name: ausearch, description: SELinux の拒否の記録を読む }
+      - { name: setsebool, description: Samba が FUSE のフォルダ（/srv/pool）を読み書きすることを許可する }
   - name: GitHub Releases
     kind: Web API とファイルの配布
     provider: GitHub
@@ -102,7 +128,7 @@ external_contracts:
     kind: コマンド
     provider: Fedora
     version: 動かしている Fedora の標準パッケージ
-    contexts: [provisioning]
+    contexts: [provisioning, sharing]
     check: Raspberry Pi 4 の実機での確認
     items:
       - { name: rpm -q, description: 入っているソフトとバージョンを調べる }
@@ -111,19 +137,20 @@ external_contracts:
     kind: コマンド
     provider: Fedora
     version: 動かしている Fedora の標準パッケージ
-    contexts: [provisioning]
-    check: Raspberry Pi 4 の実機で、LAN の別の機器から画面を開いて確認する
+    contexts: [provisioning, sharing]
+    check: Raspberry Pi 4 の実機で、LAN の別の機器から画面と共有フォルダを開いて確認する
     items:
-      - { name: firewall-cmd, description: LAN から画面を開くためのポートを許可する }
+      - { name: firewall-cmd, description: LAN から画面と共有フォルダを開くためのポートを許可する }
   - name: systemd
     kind: OS のサービス管理
     provider: Fedora
     version: 動かしている Fedora の標準パッケージ
-    contexts: [provisioning, protection, recovery, journal]
+    contexts: [provisioning, protection, journal, sharing]
     check: ユニットの内容の検査と、Raspberry Pi 4 の実機での確認
     items:
-      - { name: systemctl, description: 設定の再読み込みと、タイマーの有効化・停止・状態の確認を行う }
-      - { name: timer・service, description: 毎晩の sync と毎週の scrub を決まった時刻に実行する }
+      - { name: systemctl, description: 設定の再読み込み、タイマーの有効化・停止・状態の確認、Samba のサービスの有効化を行う }
+      - { name: systemd-run, description: マウントを、呼び出し元のサービスから独立したスコープで実行する }
+      - { name: timer・service, description: 毎晩の sync と毎週の scrub と、ごみ箱の古いファイルの削除を、決まった時刻に実行する }
       - { name: journald, description: 失敗をログに残す }
   - name: Discord の Webhook
     kind: Web API
@@ -165,7 +192,7 @@ environment_contracts:
   - id: ENV-0005-DEVICE-UNPLUG
     statement: Raspberry Pi 4 で、書き込み中に USB を抜くと、カーネルのログに切断の記録が出て、プールが読み取り専用になり、microSD に書き込まれない
     used_in: [runtime]
-    contexts: [inventory, protection]
+    contexts: [inventory, provisioning, protection]
     environments: [pi4]
     breaks: HDD が欠けても気づかず、書き込みと sync を続ける
     verify: { by: manual, procedure: docs/device-check.md の「異常のとき」を、試験用のファイルだけで行い、結果を書く }
@@ -183,9 +210,46 @@ environment_contracts:
     environments: [github]
     breaks: このアプリのリリースに mergerfs の RPM を置けず、リリースが失敗する
     verify: { by: manual, procedure: GitHub Actions の mergerfs のジョブが、RPM の作成・導入・マウントまで成功したことを実行の記録で確認する }
+  - id: ENV-0008-SAMBA
+    statement: testparm はアプリが書いた smb.conf を受け付け、smbd は、設定したパスワードでだけ接続を許す。共有からは、プールの持ち主のファイルを削除でき、保存したファイルの持ち主はプールの持ち主になる。消したファイルは、フォルダの階層と中身と更新時刻を保ったまま共有の中のごみ箱へ移り、アクセス時刻に消した日時が残る。同じ場所の同じ名前を 2 回消しても、両方が残る
+    used_in: [runtime, test]
+    contexts: [sharing]
+    environments: [fedora]
+    breaks: パスワード無しで開けるか、消したファイルがごみ箱に残らず、元に戻せない
+    verify: { by: test }
+  - id: ENV-0009-SNAPRAID-MOVE
+    statement: snapraid の diff は、同じ HDD の中で移動したファイルを、削除ではなく、移動元と移動先のパスを持つ移動として出力する
+    used_in: [runtime, test]
+    contexts: [protection]
+    environments: [fedora]
+    breaks: ごみ箱へ移したファイルを sync を止める件数に数えられず、大量に消しても sync が動く
+    verify: { by: test }
+  - id: ENV-0010-DEVICE-SHARE
+    statement: Raspberry Pi 4 の Fedora 45 で、SELinux が有効なまま、iPhone か Android と Windows の PC から、共有フォルダを開き、ファイルを保存・削除できて、消したファイルがごみ箱に残る。再起動の後も、Samba が自動で起動し、SELinux と firewalld の許可が残り、同じように使えて、SELinux の拒否が無い
+    used_in: [runtime]
+    contexts: [sharing]
+    environments: [pi4]
+    breaks: 自動の試験に合格していても、家の端末から開けないか、保存できない
+    verify: { by: manual, procedure: docs/device-check.md の「ファイル共有」を実機で行い、結果を書く }
+  - id: ENV-0011-TRASH-MERGERFS
+    statement: 構築で使うオプションの mergerfs の上では、空きが下限（minfreespace）を切った HDD ばかりでも、ごみ箱へ移したファイルは消えずに、同じ HDD の中のごみ箱に残る
+    used_in: [runtime]
+    contexts: [sharing, protection]
+    environments: [github]
+    breaks: 空きが少ないときに共有から消すと、ごみ箱に残らず完全に消える
+    verify: { by: manual, procedure: GitHub Actions の mergerfs のジョブで、空きの下限を超える値を指定してマウントし、smbd で消したファイルが同じ HDD のごみ箱に残ることを実行の記録で確認する }
+  - id: ENV-0012-REMOUNT
+    statement: プールを読み取り専用にしたときと、書き込みを再開したときに、接続していた端末はいったん切断され、つなぎ直すと新しい状態が見える
+    used_in: [runtime]
+    contexts: [sharing, provisioning]
+    environments: [pi4]
+    breaks: 端末から、古いマウントを見続けるか、書き込みを再開しても保存できない
+    verify: { by: manual, procedure: docs/device-check.md の「ファイル共有」で、端末がつながったままプールを読み取り専用にして戻し、端末から保存できることを確認する }
 out_of_field:
   - item: SnapRAID・mergerfs・XFS・カーネルの内部の振る舞い
     reason: 外部のソフトなので sdh はコードを読まない。容量の違うループデバイスを使う結合テストで、ファイルが各 HDD に分散すること、1 台を取り外して空の 1 台へ復元すると全ファイルのハッシュ値が元と一致することを確認する
+  - item: Samba と SELinux の内部の振る舞いと、家の PC・スマートフォンのアプリの振る舞い
+    reason: 相手のソースを検査しない。本物の smbd と smbclient を使うテストと、実機の端末から開いて確認する
   - item: dnf・systemd・firewalld・GitHub・Discord と、外部のクレートの内部の振る舞い
     reason: 相手のソースを検査しない。使っている操作だけを、応答の実例を使うテストと実機で確認する
   - item: HDD・USB ケース・電源の実物の振る舞いと、aarch64 での動作
