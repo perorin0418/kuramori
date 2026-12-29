@@ -22,6 +22,17 @@ impl TrashPurge {
 
     /// 毎日の 1 回。条件を 1 つでも満たさなければ、記録だけをして、何も消さない（INV-0318）。
     pub fn run(&self) -> Outcome<Purged> {
+        let result = self.try_run();
+        // 毎日同じ所で失敗し続けても、画面で分かるようにする。
+        if let Err(p) = &result {
+            let journal = Journal::new(self.env.clone());
+            let run = journal.begin(OWNER, OperationKind::TrashPurge, "", "")?;
+            journal.finish(OWNER, &run, OperationOutcome::Failed, Ending::from(p))?;
+        }
+        result
+    }
+
+    fn try_run(&self) -> Outcome<Purged> {
         let trash = Trash::new(self.env.clone());
         // 消し終わるまで実行権を持ち、sync・scrub・復元を始めさせない。
         let Some(_lock) = snapraid::attempt(&self.env)? else { return trash.purge(None) };

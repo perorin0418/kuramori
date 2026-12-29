@@ -310,9 +310,14 @@ fn ac_0014_30_restart_drops_the_request() {
 fn ac_0014_10_owner_of_saved_files() {
     let (_w, share) = real();
     put(&share, "mae.txt", "owner");
-    let code = client(&share, PASSWORD, "put /etc/group mae.txt; del mae.txt; put /etc/group atarashii.txt; mkdir shashin; put /etc/group shashin/a.txt");
-    assert_eq!(code, 0);
+    // smbclient の終了コードは最後のコマンドのものだけなので、1 つずつ実行する。
     let pool = share.with(|s| s.pool());
+    assert_eq!(client(&share, PASSWORD, "put /etc/group mae.txt"), 0);
+    assert_ne!(fs::read_to_string(pool.join("mae.txt")).unwrap(), "owner", "上書き");
+    for command in ["del mae.txt", "put /etc/group atarashii.txt", "mkdir shashin", "put /etc/group shashin/a.txt"] {
+        assert_eq!(client(&share, PASSWORD, command), 0, "{command}");
+    }
+    assert!(!pool.join("mae.txt").exists(), "削除");
     let owner = fs::metadata(&pool).unwrap().uid();
     let owners = ["atarashii.txt", "shashin", "shashin/a.txt"].map(|p| fs::metadata(pool.join(p)).unwrap().uid());
     println!("実際: プールの所有者={owner}、保存したもの={owners:?}");
@@ -525,7 +530,10 @@ fn ac_0014_22_tells_the_state_after_a_failure() {
 fn ac_0014_23_failure_of_follow_is_logged() {
     let w = shared();
     w.on("testparm", 1, |_| Some(fail(1, "Error loading services.")));
+    w.clear_log();
     degrade(&w);
+    // 書き換えられなくても、接続中の端末は切断する。
+    assert!(w.ran("systemctl restart smb") >= 1);
     let said = w.state().said.join("\n");
     println!("実際: プール={}", w.pool_mode());
     assert!(said.contains("ファイル共有に反映できませんでした"));
@@ -613,4 +621,36 @@ fn env_0008_samba_behaves_as_assumed() {
     assert!(checked.code == 0 && wrong != 0 && codes == [0, 0] && kept.len() == 2);
     assert_eq!((first.mtime(), first.uid()), (before.mtime(), before.uid()));
     assert!(first.atime() >= before.mtime());
+}
+
+/// ごみ箱が使えないときは始めない。使えないまま始めると、削除したファイルが完全に消える（INV-0713）。
+#[test]
+fn refuses_to_start_with_unusable_trash() {
+    let file = ready();
+    file.disk_write("d2", "ごみ箱", "フォルダではない");
+    let link = ready();
+    std::os::unix::fs::symlink(link.paths().disk("d1"), link.paths().disk("d2").join("ごみ箱")).unwrap();
+    let missing = ready();
+    missing.unplug(&missing.name_of("d3"));
+    missing.tick();
+    let global = ready();
+    let conf_path = global.paths().at("/etc/samba/smb.conf");
+    let written = format!("[global]\n  Hosts Allow = 0.0.0.0/0\n{}", conf(&global));
+    fs::write(&conf_path, written).unwrap();
+    for (w, word) in [(&file, "ごみ箱に使えません"), (&link, "ごみ箱に使えません"), (&missing, "d3"), (&global, "hosts allow")] {
+        let e = set_password(w, PASSWORD).err().unwrap_or_default();
+        println!("実際: {e}");
+        assert!(e.contains(word), "{e}");
+        assert!(!sharing(w).state().unwrap().enabled && !conf(w).contains("[pool]"));
+    }
+}
+
+/// 開始が途中で失敗したら、共有を公開したままにしない。
+#[test]
+fn failed_start_is_not_published() {
+    let w = ready();
+    w.on("systemctl restart smb", 1, |_| Some(fail(1, "Failed to restart smb.service")));
+    let e = set_password(&w, PASSWORD).err().unwrap_or_default();
+    println!("実際: {e}、smb.conf に pool={}", conf(&w).contains("[pool]"));
+    assert!(!e.is_empty() && !conf(&w).contains("[pool]") && !sharing(&w).state().unwrap().enabled);
 }

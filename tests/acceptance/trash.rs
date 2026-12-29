@@ -407,8 +407,12 @@ fn ac_0015_21_records_only_deletions() {
 #[test]
 fn ac_0015_22_unknown_dates() {
     let (w, old) = due();
-    let fresh = trashed(&w, "kiroku-nashi");
+    // 読めないファイルは、先に記録しておく。読めれば、30 日を過ぎて消えるはずのもの。
     let hidden = trashed(&w, "yomenai/b.txt");
+    record(&w);
+    later(&w);
+    assert!(w.sync().is_success());
+    let fresh = trashed(&w, "kiroku-nashi");
     let folder = hidden.parent().unwrap().to_path_buf();
     fs::set_permissions(&folder, fs::Permissions::from_mode(0o600)).unwrap();
     purge(&w);
@@ -512,4 +516,53 @@ fn env_0009_snapraid_reports_moves() {
     let fields: Vec<&str> = moved[0].split(':').collect();
     assert!(matches!((fields[1], fields.len()), ("relocate", 6) | ("move", 5)));
     assert!(!lines.lines().any(|l| l.starts_with("scan:remove:")));
+}
+
+/// ごみ箱と名前の先頭が同じだけのものも、ごみ箱へ移る。
+#[test]
+fn ac_0015_01_names_beginning_like_the_trash() {
+    let (_w, share) = real();
+    put(&share, "ごみ箱メモ.txt", "x");
+    put(&share, "ごみ箱2/a.jpg", "y");
+    assert_eq!(client(&share, "del ごみ箱メモ.txt"), 0);
+    assert_eq!(client(&share, "del ごみ箱2/a.jpg"), 0);
+    assert_eq!(listing(&share), ["ごみ箱/ごみ箱2/a.jpg", "ごみ箱/ごみ箱メモ.txt"]);
+}
+
+/// ごみ箱に入った後で、開いた日時が新しくなったファイルは、まだ残す（INV-0711）。
+#[test]
+fn purge_keeps_recently_accessed_files() {
+    let (w, old) = due();
+    let touched = trashed(&w, "hiraita.txt");
+    record(&w);
+    later(&w);
+    assert!(w.sync().is_success());
+    // 仮想の時計は実時刻より 800 日先なので、実時刻も同じだけ先にする。
+    let now = std::time::SystemTime::now() + std::time::Duration::from_secs(800 * DAY as u64);
+    fs::File::options().write(true).open(&touched).unwrap().set_times(fs::FileTimes::new().set_accessed(now)).unwrap();
+    purge(&w);
+    println!("実際: 開いていない={}、開いた={}", old.exists(), touched.exists());
+    assert!(!old.exists() && touched.exists());
+}
+
+/// 自動削除は、消して空になったフォルダだけを消す。ほかの空のフォルダは残す。
+#[test]
+fn purge_keeps_other_empty_folders() {
+    let (w, old) = due();
+    let empty = w.paths().disk("d1").join("ごみ箱/karappo");
+    fs::create_dir_all(&empty).unwrap();
+    purge(&w);
+    println!("実際: 古いファイル={}、空のフォルダ={}", old.exists(), empty.exists());
+    assert!(!old.exists() && empty.exists());
+}
+
+/// 同じ失敗が続いても、履歴に残る（REQ-0015-07）。
+#[test]
+fn purge_failure_is_recorded() {
+    let (w, _old) = due();
+    fs::write(w.paths().var("trash.json"), "{ 途中まで").unwrap();
+    let result = TrashPurge::new(w.env()).run();
+    let records = w.records(OperationKind::TrashPurge);
+    println!("実際: 成功={}、履歴={:?}", result.is_ok(), records.iter().map(|r| r.outcome).collect::<Vec<_>>());
+    assert!(result.is_err() && records.last().is_some_and(|r| r.outcome == OperationOutcome::Failed));
 }

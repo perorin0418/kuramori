@@ -45,6 +45,20 @@ impl SharedFolder {
         }
     }
 
+    /// 人が書いた [global] に接続元の制限があるか。あると、pool の制限より優先される。
+    pub fn has_global_hosts(conf: &str) -> bool {
+        let mut global = true;
+        conf.lines().map(str::trim).any(|line| {
+            if let Some(section) = line.strip_prefix('[') {
+                global = section.trim_end_matches(']').trim().eq_ignore_ascii_case("global");
+                return false;
+            }
+            let Some((key, _)) = line.split_once('=') else { return false };
+            let key = key.split_whitespace().collect::<String>().to_ascii_lowercase();
+            global && !line.starts_with(['#', ';']) && ["hostsallow", "hostsdeny", "allowhosts", "denyhosts"].contains(&key.as_str())
+        })
+    }
+
     /// smb.conf に書く範囲。`path` はプールのフォルダ。
     pub fn block(self, path: &str, owner: &str) -> String {
         let (available, read_only) = match self {
@@ -73,7 +87,11 @@ impl SharedFolder {
             format!("   veto files = {HIDDEN}"),
             "   delete veto files = no".into(),
             "   vfs objects = recycle".into(),
-            format!("   recycle:repository = {FOLDER}"),
+            // Samba は、パスが repository の文字列で始まるものを「ごみ箱の中」とみなして完全に消す。
+            // ./ を付けないと「ごみ箱メモ.txt」も消える。./ を付けると自動では判定されなくなるので、
+            // ごみ箱の中の削除は exclude_dir（フォルダー名の完全一致）で指定する。
+            format!("   recycle:repository = ./{FOLDER}"),
+            format!("   recycle:exclude_dir = {FOLDER}"),
             "   recycle:keeptree = yes".into(),
             "   recycle:versions = yes".into(),
             "   recycle:touch = yes".into(),

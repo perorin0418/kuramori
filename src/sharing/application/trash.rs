@@ -60,9 +60,11 @@ impl Walk<'_> {
                 continue;
             };
             if meta.is_dir() {
+                let deleted = self.done.deleted.len();
                 self.folder(&path, &name);
-                // 中身を消して空になったフォルダは消す。空でなければ、消せずに残る。
-                if self.basis.is_some() {
+                // 中身を消して空になったフォルダだけを消す。空でなければ、消せずに残る。
+                // ほかの空のフォルダは消さない。Samba が移し先に作った直後に消すと、移せずに完全に消える。
+                if self.done.deleted.len() > deleted {
                     let _ = fs::remove_dir(&path);
                 }
                 continue;
@@ -133,8 +135,9 @@ impl Trash {
             done.deleted.extend(walk.done.deleted);
             done.failed.extend(walk.done.failed);
         }
-        store::save(&path, &records)?;
+        // 消した後の保存に失敗しても、何を消したかは残るように、先に記録する。
         self.record(&done)?;
+        store::save(&path, &records)?;
         Ok(done)
     }
 

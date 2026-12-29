@@ -4,6 +4,7 @@ use crate::foundation::domain::port::Cmd;
 use crate::foundation::domain::problem::{Outcome, Problem};
 use crate::foundation::infrastructure::env::{Env, text};
 use crate::foundation::infrastructure::store;
+use std::os::unix::fs::PermissionsExt;
 use std::path::PathBuf;
 
 const SERVICE: &str = "smb";
@@ -23,14 +24,27 @@ pub fn read_conf(env: &Env) -> Outcome<String> {
 pub fn write_conf(env: &Env, before: &str, after: &str) -> Outcome<()> {
     let path = conf(env);
     store::backup(&path, &env.now())?;
-    store::write_atomic(&path, after.as_bytes(), 0o644)?;
+    put_conf(env, after)?;
     let checked = env.must(Cmd::new("testparm", &["-s"]).arg(text(&path)));
     let Err(p) = checked else { return Ok(()) };
-    store::write_atomic(&path, before.as_bytes(), 0o644)?;
+    put_conf(env, before)?;
     Err(Problem::new(
         format!("書き換えた smb.conf が検査に通らないので、元の内容に戻しました。\n{}", p.cause),
         "/etc/samba/smb.conf の内容を確認してください。",
     ))
+}
+
+/// 前に読んだ内容へ戻す。
+pub fn restore_conf(env: &Env, before: &str) -> Outcome<()> {
+    put_conf(env, before)
+}
+
+/// 端末の smbclient なども読めるように、サービスの UMask に関係なく 0644 にする。
+fn put_conf(env: &Env, content: &str) -> Outcome<()> {
+    let path = conf(env);
+    store::write_atomic(&path, content.as_bytes(), 0o644)?;
+    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o644))
+        .map_err(|e| Problem::new(format!("smb.conf の権限を変えられませんでした：{e}"), "/etc/samba を確認してください。"))
 }
 
 pub fn ensure_user(env: &Env, user: &str) -> Outcome<()> {

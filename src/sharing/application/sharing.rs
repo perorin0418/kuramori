@@ -9,6 +9,7 @@ use crate::journal::application::journal::{Ending, Journal};
 use crate::journal::domain::operation_record::{OperationKind, OperationOutcome};
 use crate::provisioning::application::pool::Pool;
 use crate::provisioning::application::software::Software;
+use crate::provisioning::domain::shared::DiskSlot;
 use crate::provisioning::domain::storage_pool::PoolState;
 use crate::sharing::domain::share_account::{ShareAccount, USER};
 use crate::sharing::domain::shared::{ConfirmedOperation, PoolAccess};
@@ -16,6 +17,8 @@ use crate::sharing::domain::shared_folder::SharedFolder;
 use crate::sharing::domain::trash_bin::FOLDER;
 use crate::sharing::infrastructure::samba;
 use serde::{Deserialize, Serialize};
+use std::fs;
+use std::os::unix::fs::MetadataExt;
 use std::path::PathBuf;
 
 /// 終わりを記録していない実行を保存するフォルダの名前。
@@ -114,7 +117,11 @@ impl Sharing {
     /// 確認を待っている、パスワードの依頼。
     pub fn pending(&self) -> Outcome<Option<WaitingView>> {
         let waiting = Confirmation::new(self.env.clone()).waiting()?;
-        Ok(waiting.filter(|w| w.operation.operation == GuardedOperation::SharePassword))
+        let waiting = waiting.filter(|w| w.operation.operation == GuardedOperation::SharePassword);
+        if waiting.is_none() {
+            self.env.secrets.forget();
+        }
+        Ok(waiting)
     }
 
     /// 確認コードを照合する。通れば、依頼したときのパスワードを返す。設定は `set_password` で行う。
@@ -143,10 +150,12 @@ impl Sharing {
     fn apply_password(&self, password: &str) -> Outcome<()> {
         let _lock = self.lock()?;
         samba::ensure_user(&self.env, USER)?;
-        samba::set_password(&self.env, USER, password)?;
+        // 変えた直後に電源が切れても、前のパスワードの接続を切れるように、先に残す。
         let mut state = self.state()?;
-        state.password_set = true;
         state.unapplied = state.enabled;
+        self.save(&state)?;
+        samba::set_password(&self.env, USER, password)?;
+        state.password_set = true;
         self.save(&state)?;
         self.apply(&mut state)
     }
@@ -168,31 +177,78 @@ impl Sharing {
     }
 
     fn try_enable(&self) -> Outcome<()> {
-        let access = self.require_pool()?;
+        self.require_pool()?;
         self.require_software()?;
-        let _lock = self.lock()?;
-        let mut state = self.state()?;
-        if !state.password_set {
+        if !self.state()?.password_set {
             return Err(Problem::new("共有のパスワードが決まっていません。", "画面の「共有」で、パスワードを設定してください。"));
         }
-        let trash = self.env.paths.pool().join(FOLDER);
-        if !state.enabled && std::fs::read_dir(&trash).is_ok_and(|mut entries| entries.next().is_some()) {
+        // 時間がかかるので、ロックの外で行う。ロックを持つ間は、プールの切り替えの通知が待たされる。
+        samba::allow(&self.env)?;
+        let _lock = self.lock()?;
+        let access = self.require_pool()?;
+        let mut state = self.state()?;
+        if !state.enabled {
+            self.require_usable_trash()?;
+        }
+        let before = samba::read_conf(&self.env)?;
+        if SharedFolder::has_global_hosts(&before) {
             return Err(Problem::new(
-                format!("/srv/pool/{FOLDER} に、既にファイルがあります。このまま始めると、30 日後に消えます。"),
-                "フォルダの名前を変えるか、中を空にしてから、もう一度始めてください。",
+                "/etc/samba/smb.conf の [global] に、接続元の制限（hosts allow か hosts deny）があります。このままだと、共有を家の中だけに限れません。",
+                "その行を消してから、もう一度始めてください。",
             ));
         }
-        samba::allow(&self.env)?;
-        let before = samba::read_conf(&self.env)?;
         let after = SharedFolder::replace(&before, &self.block(&access));
         if before != after {
             samba::write_conf(&self.env, &before, &after)?;
         }
-        samba::enable(&self.env)?;
-        samba::restart(&self.env)?;
+        if let Err(p) = samba::enable(&self.env).and_then(|()| samba::restart(&self.env)) {
+            // 始まっていないのに共有が公開されたまま残らないように、設定を戻す。
+            if !state.enabled && before != after {
+                samba::restore_conf(&self.env, &before)?;
+                let _ = samba::restart(&self.env);
+            }
+            return Err(p);
+        }
         state.enabled = true;
         state.unapplied = false;
         self.save(&state)
+    }
+
+    /// ごみ箱へ移せないと、削除したファイルは完全に消える。前からあったファイルは、30 日後に消える。
+    /// どちらも起きないと確かめられるときだけ、共有を始める（INV-0713）。
+    fn require_usable_trash(&self) -> Outcome<()> {
+        let states = self.pool.states()?;
+        for slot in DiskSlot::DATA {
+            let name = slot.name();
+            if !states.iter().any(|(s, st)| *s == slot && st.is_ready()) {
+                return Err(Problem::new(
+                    format!("{name} の HDD が使えないので、ごみ箱の中を確かめられません。"),
+                    "画面の「状態」で HDD を確認してから、もう一度始めてください。",
+                ));
+            }
+            let disk = self.env.paths.disk(name);
+            let trash = disk.join(FOLDER);
+            let unusable = |why: &str| {
+                Problem::new(
+                    format!("{name} の {FOLDER}（/srv/pool/{FOLDER}）{why}"),
+                    "フォルダの名前を変えるか、中を空にしてから、もう一度始めてください。",
+                )
+            };
+            let meta = match fs::symlink_metadata(&trash) {
+                Ok(meta) => meta,
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => continue,
+                Err(e) => return Err(unusable(&format!("を確かめられません：{e}"))),
+            };
+            let top = fs::metadata(&disk).map_err(|e| unusable(&format!("を確かめられません：{e}")))?;
+            if !meta.is_dir() || meta.uid() != top.uid() || meta.mode() & 0o300 != 0o300 {
+                return Err(unusable("は、ごみ箱に使えません（フォルダでないか、持ち主が書けません）。"));
+            }
+            let mut entries = fs::read_dir(&trash).map_err(|e| unusable(&format!("を読めません：{e}")))?;
+            if entries.next().is_some() {
+                return Err(unusable("に、既にファイルがあります。このまま始めると、30 日後に消えます。"));
+            }
+        }
+        Ok(())
     }
 
     fn block(&self, access: &PoolAccess) -> String {
@@ -211,21 +267,31 @@ impl Sharing {
     /// プールの状態に合わせる。`remounted` は、マウントが変わったと知らされたとき。
     pub fn follow(&self, access: &PoolAccess, remounted: bool) -> Outcome<()> {
         let _lock = self.lock()?;
+        self.follow_locked(access, remounted)
+    }
+
+    fn follow_locked(&self, access: &PoolAccess, remounted: bool) -> Outcome<()> {
         let mut state = self.state()?;
         if !state.enabled {
             return Ok(());
         }
-        let before = samba::read_conf(&self.env)?;
-        let after = SharedFolder::replace(&before, &self.block(access));
-        if remounted || before != after {
-            // 書き換えや切断に失敗しても、次の回にやり直せるように、先に残す。
+        // 読み込み・書き換え・切断に失敗しても、次の回にやり直せるように、先に残す。
+        if remounted {
             state.unapplied = true;
             self.save(&state)?;
         }
-        if before != after {
-            samba::write_conf(&self.env, &before, &after)?;
-        }
-        self.apply(&mut state)
+        let before = samba::read_conf(&self.env)?;
+        let after = SharedFolder::replace(&before, &self.block(access));
+        let written = if before == after {
+            Ok(())
+        } else {
+            state.unapplied = true;
+            self.save(&state)?;
+            samba::write_conf(&self.env, &before, &after)
+        };
+        // 書き換えに失敗しても、接続中の端末は切断する。
+        self.apply(&mut state)?;
+        written
     }
 
     /// 起動したとき。途中で終わった実行を、失敗として記録する。
@@ -239,10 +305,13 @@ impl Sharing {
 
     /// 起動したときと 5 分ごと。通知が届かなくても、いまの状態に合わせる。
     pub fn check(&self) -> Outcome<()> {
+        // 期限が切れた依頼のパスワードを、メモリに残さない。
+        self.pending()?;
         if !self.state()?.enabled {
             return Ok(());
         }
-        self.follow(&self.pool.access()?, false)
+        let _lock = self.lock()?;
+        self.follow_locked(&self.pool.access()?, false)
     }
 }
 
