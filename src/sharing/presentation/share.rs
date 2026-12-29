@@ -1,6 +1,6 @@
 //! 「共有」の画面。
 
-use crate::confirmation::presentation::panel::{CANCEL, Panel};
+use crate::confirmation::presentation::panel::Panel;
 use crate::foundation::domain::problem::{Outcome, Problem};
 use crate::foundation::presentation::html::{Html, Press, Tone, button, details, form, notice, section, submit, working};
 use crate::foundation::presentation::screen::{Action, Desk};
@@ -72,14 +72,19 @@ pub fn page(desk: &Desk) -> Outcome<Html> {
     }
     let missing = sharing.missing_software()?;
     if !missing.is_empty() {
-        return Ok(section(
-            "1. ソフトを入れる",
+        let role = |name: &str| match name {
+            "samba" => "PC やスマートフォンと、ファイルをやり取りするソフト",
+            _ => "Pi の安全機能（SELinux）に、共有を許可するツール",
+        };
+        let list = section(
+            "ソフトを入れる",
             html!(
                 "<p>共有には、次のソフトを使います。Fedora の公式の配布元から、インターネットで取得します。</p><ul>{}</ul>{}",
-                Html::join(missing.iter().map(|m| html!("<li>{}</li>", m))),
-                button("/share/install", Press::Main, "この内容で入れる", &[])
+                Html::join(missing.iter().map(|m| html!("<li><code>{}</code>：{}</li>", m, role(m)))),
+                button("/share/install", Press::Main, "ソフトを入れる", &[])
             ),
-        ));
+        );
+        return Ok(html!("{}{}{}", steps(0), list, outside()));
     }
     let state = sharing.state()?;
     let folder = SharedFolder::for_pool(&access);
@@ -92,8 +97,9 @@ pub fn page(desk: &Desk) -> Outcome<Html> {
         section(
             "つなぎ方",
             html!(
-                r#"{}<dl class="facts"><div><dt>接続先</dt><dd><code>smb://{}/{}</code></dd></div><div><dt>Windows では</dt><dd><code>\\{}\{}</code></dd></div><div><dt>ユーザー名</dt><dd><code>{}</code></dd></div><div><dt>パスワード</dt><dd>この画面で設定したもの</dd></div></dl>{}{}{}{}"#,
+                r#"{}{}<dl class="facts"><div><dt>接続先</dt><dd><code>smb://{}/{}</code></dd></div><div><dt>Windows</dt><dd><code>\\{}\{}</code></dd></div><div><dt>ユーザー名</dt><dd><code>{}</code></dd></div><div><dt>パスワード</dt><dd>この画面で設定したもの</dd></div></dl><div class="howto">{}{}{}{}</div>"#,
                 notice(tone, folder.label(), Html::none()),
+                outside(),
                 desk.host,
                 NAME,
                 desk.host,
@@ -101,7 +107,7 @@ pub fn page(desk: &Desk) -> Outcome<Html> {
                 USER,
                 details("how-iphone", "iPhone・iPad", html!("<ol><li>「ファイル」アプリを開きます。</li><li>右上の「…」から「サーバへ接続」を選びます。</li><li>接続先を入力し、「登録ユーザ」を選んで、ユーザー名とパスワードを入力します。</li></ol>")),
                 details("how-android", "Android", html!("<ol><li>SMB に対応したファイル管理アプリ（CX ファイルエクスプローラーなど）を入れます。</li><li>ネットワークの場所として SMB を追加し、接続先の IP アドレス、ユーザー名、パスワードを入力します。</li><li>pool という名前のフォルダを開きます。</li></ol>")),
-                details("how-windows", "Windows", html!("<ol><li>エクスプローラーのアドレス欄に、上の「Windows では」の接続先を入力します。</li><li>ユーザー名とパスワードを入力し、「資格情報を記憶する」にチェックを付けます。</li></ol>")),
+                details("how-windows", "Windows", html!("<ol><li>エクスプローラーのアドレス欄に、上の「Windows」の接続先を入力します。</li><li>ユーザー名とパスワードを入力し、「資格情報を記憶する」にチェックを付けます。</li></ol>")),
                 details("how-mac", "Mac", html!("<ol><li>Finder の「移動」から「サーバへ接続」を選びます。</li><li>接続先を入力し、ユーザー名とパスワードを入力します。</li></ol>")),
             ),
         )
@@ -117,15 +123,44 @@ pub fn page(desk: &Desk) -> Outcome<Html> {
     let notes = section(
         "消したファイル",
         html!(
-            "<ul><li>共有から削除したファイルは、pool の中の「ごみ箱」フォルダに移り、30 日が過ぎると自動で消えます。元のフォルダへ移せば戻せます。</li><li>「ごみ箱」の中のファイルを削除すると、その場で完全に消えます。自分で作った「ごみ箱」という名前のフォルダの中で削除しても、同じです。</li><li>HDD がほぼ満杯のときなど、ごみ箱へ移せないと、削除したファイルは完全に消えます。</li><li>夜の sync が止まっている間は、30 日を過ぎても自動では消しません。</li><li>Pi の端末で、プールの所有者ではないユーザーが作ったファイルは、共有から削除できないことがあります。</li></ul>"
+            r#"<p class="strong">削除したファイルは、「ごみ箱」に 30 日残ります。</p><p>戻すときは、共有の中の「ごみ箱」フォルダから、元のフォルダへ移します。</p><h3>すぐに完全に消える場合</h3><ul><li>「ごみ箱」の中のファイルを削除したとき。自分で作った「ごみ箱」という名前のフォルダの中でも、同じです。</li><li>HDD がほぼ満杯のときなど、ごみ箱へ移せないとき。</li></ul>{}"#,
+            details(
+                "share-trash-more",
+                "くわしく",
+                html!("<p>30 日が過ぎたファイルは、毎朝 5:00 に自動で消します。夜のバックアップ処理（sync）が止まっている間は、消しません。</p><p>Pi の端末で、/srv/pool の持ち主ではないユーザーが作ったファイルは、共有から削除できないことがあります。</p>"),
+            ),
         ),
     );
-    let outside = html!("<p>使えるのは、家の中のネットワークからだけです。インターネットには公開しないでください。</p>");
-    Ok(html!("{}{}{}{}{}", low_space(desk)?, now, password, notes, outside))
+    if state.enabled {
+        return Ok(html!("{}{}{}{}", low_space(desk)?, now, password, notes));
+    }
+    Ok(html!("{}{}{}{}{}{}", steps(1), low_space(desk)?, now, password, notes, outside()))
+}
+
+/// 始めるまでの流れ。
+fn steps(here: usize) -> Html {
+    let item = |i: usize, label: &str| {
+        let class = match i.cmp(&here) {
+            std::cmp::Ordering::Less => "past",
+            std::cmp::Ordering::Equal => "here",
+            std::cmp::Ordering::Greater => "",
+        };
+        html!(r#"<li class="{}">{}. {}</li>"#, class, (i + 1).to_string(), label)
+    };
+    html!(
+        r#"<ol class="track three">{}{}{}</ol>"#,
+        item(0, "ソフトを入れる"),
+        item(1, "パスワード"),
+        item(2, "端末でつなぐ")
+    )
+}
+
+fn outside() -> Html {
+    html!(r#"<p class="note">使えるのは、家の中のネットワークからだけです。インターネットには公開しないでください。</p>"#)
 }
 
 fn password(desk: &Desk, set: bool) -> Outcome<Html> {
-    let title = if set { "パスワードを変える" } else { "パスワードを決めて、共有を始める" };
+    let title = if set { "パスワードを変える" } else { "パスワードを決める" };
     if let Some(waiting) = sharing(desk).pending()? {
         let panel = Panel {
             action: "/share/password/confirm",
@@ -137,9 +172,9 @@ fn password(desk: &Desk, set: bool) -> Outcome<Html> {
             },
             extra: Html::none(),
             about: None,
-            cancel: CANCEL,
+            cancel: "やめる",
         }
-        .show(desk, &waiting.id)?;
+        .show_calm(desk, &waiting.id)?;
         if let Some(panel) = panel {
             return Ok(section(title, panel));
         }
@@ -148,9 +183,14 @@ fn password(desk: &Desk, set: bool) -> Outcome<Html> {
         return Ok(section(title, working("ほかの処理が終わるのを待っています")));
     }
     let fields = html!(
-        r#"<label class="field"><span>パスワード（{}）</span><input type="password" name="password" autocomplete="new-password" minlength="8" maxlength="64" required></label><label class="field"><span>もう一度</span><input type="password" name="again" autocomplete="new-password" minlength="8" maxlength="64" required></label>{}"#,
+        r#"<label class="field"><span>新しいパスワード</span><input type="password" name="password" autocomplete="new-password" minlength="8" maxlength="64" required><small>{}</small></label><label class="field"><span>パスワード（確認）</span><input type="password" name="again" autocomplete="new-password" minlength="8" maxlength="64" required></label>{}"#,
         RULE,
         submit(Press::Main, "確認コードを求める"),
     );
-    Ok(section(title, html!("<p>ユーザー名は {} です。家の全員で、同じパスワードを使います。</p>{}", USER, form("/share/password", fields))))
+    let body = html!("<p>ユーザー名は {} です。家の全員で、同じパスワードを使います。</p>{}", USER, form("/share/password", fields));
+    if !set {
+        return Ok(section(title, body));
+    }
+    let body = html!("<p>変えると、接続中の端末は切断されます。各端末で、新しいパスワードを入れ直してください。</p>{}", body);
+    Ok(section("パスワード", details("share-password", title, body)))
 }

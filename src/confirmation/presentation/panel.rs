@@ -37,14 +37,20 @@ impl Panel<'_> {
     /// 確認を待っている依頼 `id` の入力欄。もう待っていなければ None。
     pub fn show(&self, desk: &Desk, id: &str) -> Outcome<Option<Html>> {
         let waiting = Confirmation::new(desk.env.clone()).waiting()?.filter(|w| w.id == id);
-        Ok(waiting.map(|w| self.render(&w)))
+        Ok(waiting.map(|w| self.render(&w, false)))
     }
 
-    fn render(&self, w: &WaitingView) -> Html {
+    /// データを失わない操作の入力欄。赤は、消える操作や戻せない操作だけに使う。
+    pub fn show_calm(&self, desk: &Desk, id: &str) -> Outcome<Option<Html>> {
+        let waiting = Confirmation::new(desk.env.clone()).waiting()?.filter(|w| w.id == id);
+        Ok(waiting.map(|w| self.render(&w, true)))
+    }
+
+    fn render(&self, w: &WaitingView, calm: bool) -> Html {
         let fields = html!(
             r#"{}<label class="field code"><span>確認コード（8 桁の数字）</span><input name="code" inputmode="numeric" autocomplete="off" maxlength="20" required></label>{}"#,
             self.extra,
-            submit(Press::Danger, self.button),
+            submit(if calm { Press::Main } else { Press::Danger }, self.button),
         );
         let (title, target) = match &self.about {
             Some((title, target)) => (title.clone(), target.clone()),
@@ -54,12 +60,13 @@ impl Panel<'_> {
             ),
         };
         html!(
-            r#"<div class="confirm"><h3>{}<span>{}</span></h3>{}
+            r#"<div class="confirm{}"><h3>{}<span>{}</span></h3>{}
 <dl class="facts"><div><dt>実行すると</dt><dd>{}</dd></div><div><dt>期限</dt><dd>{} まで。あと {} 回間違えると取り消し</dd></div></dl>
 <ol class="how"><li>Pi の端末で、次のコマンドを実行します。{}</li><li>端末に出た操作と対象が、上の内容と同じことを確かめます。</li><li>端末に出た確認コードを入力します。</li></ol>
 {}
 <form method="post" action="/confirmation/cancel" class="inline">{}{}</form></div>"#,
-            icon(Tone::Bad),
+            Html::join(calm.then(|| html!(" calm"))),
+            icon(if calm { Tone::Info } else { Tone::Bad }),
             title,
             target,
             self.effect,
