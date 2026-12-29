@@ -1,14 +1,14 @@
 format: sdh/panel@1
 bundle: model
-story: STORY-0001
-delegation: "2026-12-28T12:48:20Z"
+story: STORY-0002-SHARE
+delegation: "2026-12-29T13:57:24Z"
 round: 1
 result: approved
-at: "2026-12-28T13:09:23Z"
-tool_version: 0.12.0
+at: "2026-12-29T14:26:22Z"
+tool_version: 0.12.6
 files:
     - path: spec/contexts/confirmation/model.yaml
-      blob: 9d50bfced9d8d4dc5194bab766f1bd3bcd374333
+      blob: e2f01ab29e8e6a2544632f86b1b13aad09ed40fd
     - path: spec/contexts/foundation/model.yaml
       blob: 35f0af738b3e52cf9bdcfb659ef7e6e2e2cfa36c
     - path: spec/contexts/inventory/model.yaml
@@ -16,13 +16,15 @@ files:
     - path: spec/contexts/journal/model.yaml
       blob: 48269b850503c5c4b68a27caa250cc30a876928c
     - path: spec/contexts/protection/model.yaml
-      blob: 688c7aad83528f2497de275e1aa1f218c7fcd0e7
+      blob: 32259686e83554ca41d377685e50548104425135
     - path: spec/contexts/provisioning/model.yaml
-      blob: f038c16d1934898a262481513500258b32b93507
+      blob: db095176efb57cf065dace05dcaf656b14bc69dc
     - path: spec/contexts/recovery/model.yaml
       blob: ea095884475b7ad6583b17408235c9c489fdfd4a
+    - path: spec/contexts/sharing/model.yaml
+      blob: 9844d3fbaf7817a63698802fdd70f8a0f7a5f147
     - path: spec/field.yaml
-      blob: e1645ad721fdf66dce25dae153f36aaa5b11be79
+      blob: 9a1214b6f01e10b4e7152a7792f770abcdc0e5bd
     - path: spec/flows/FLOW-0001-DISK-IDENTITY.yaml
       blob: 9b8e053586d8a568b5a636ad1e71e9cc46631a35
     - path: spec/flows/FLOW-0002-CONFIRMED-TARGET.yaml
@@ -45,43 +47,53 @@ files:
       blob: 51d6159a1145820c62a6cd0fa43cb5fd02cd0ae7
     - path: spec/flows/FLOW-0011-SYNC-RECORD.yaml
       blob: 81e8c977130478498cf4a7c3e2947db668ae7dae
+    - path: spec/flows/FLOW-0012-CONFIRMED-PASSWORD.yaml
+      blob: fdefaf1d8fc9a678934fbb30d7a6e4b38d728b93
+    - path: spec/flows/FLOW-0013-TRASH-COUNT.yaml
+      blob: 140d06ed722a2daaa1cfee486c5c5ccf1860edee
+    - path: spec/flows/FLOW-0014-SHARE-REMOUNT.yaml
+      blob: f6a5625a31afee9174069a41f0d3fd69fb3b71f5
     - path: spec/strategic/context-map.yaml
-      blob: 19c39a5b1816d6e7d3e86bd61dc8a62e8e935f90
+      blob: 15e3c452ee0e7f83964c24c6995f5925cf4a253b
     - path: spec/strategic/glossary.yaml
-      blob: 13af97f74d911b1a4654cd3e6b6a25c953ac75bd
+      blob: cde8f863996fb0a2ae81d20e15ef5ac520264f65
     - path: spec/strategic/quality.yaml
       blob: 740f838e7a99f6503412526104abcb69ac7f189c
 votes:
     - panelist: advocate-1
       stance: advocate
       vote: approve
-      reason: INV-0202-MERGERFS は、公式を先にし、合うものが無いと確かめたときだけこのアプリのリリースから入れ、どちらにも無ければ入れずに中止して伝えるので、STORY-0001 の最後の答え「なおして」と、前の答え「了承を得てから入れる」「無ければ止まって伝える」の両方を満たす。
+      reason: STORY-0002-SHARE の開く・保存・削除は SharedFolder の始める条件・所有者・マウントへの追従で、不便の解消に必要な形が決まり、ユーザー名の固定・パスワードの決まりと確認コード・30 日のごみ箱と件数への算入・見送りや停止の間は消さないこと・完全に消える限界の警告という人の答えがすべて不変条件に反映されているので、次の工程へ進めてよい。
       concerns:
-          - 機能仕様の FEAT-0002-SOFTWARE の REQ-0002-03-RPM は「公式の GitHub Releases から」だけのままで INV-0202 と食い違うので、次の工程で必ず直す。
-          - 受入基準に、公式に無くこのアプリのリリースにあるとき、了承の前に取得元を示すこと、一覧を読めないときに切り替えずに中止することを足す。今の AC-0002-05〜07 は、この 3 つを確かめていない。
+          - 共有からは管理用のファイルや対応表のコピーも見えて消せる可能性があるので（INV-0223 はアプリからの削除だけを禁じる）、次の工程で共有から隠すか消せないようにするかを確かめる。
+          - ごみ箱への移動が mergerfs の上で失敗すると Samba は完全に消すので（INV-0710）、実装と検証では、ファイルと別の HDD にごみ箱のフォルダがある場合も移せることを実機の構成で確かめる。
+          - 移した日時にアクセス時刻を使うと（INV-0711）、ごみ箱を開く端末のサムネイル作成などで自動削除が延びることがあるので、早く消える側ではないが説明と試験で扱いを確かめる。
     - panelist: advocate-2
       stance: advocate
       vote: approve
-      reason: INV-0202-MERGERFS は公式を先にし、無いと確かめたときだけこのアプリの RPM に切り替えるので、「なおして」という答えに応えて構築を進められる。取得元を了承の前に示し、どちらにも無ければ入れずに止まって伝えるので、前の答えとも食い違わない。
+      reason: STORY-0002-SHARE の「PC とスマホから開き、保存・削除できる」は SharedFolder と ShareAccount が、困りごとに直結する答え（kuramori 固定と 8〜64 文字のパスワード・確認コード・ごみ箱 30 日・件数への算入・停止中は消さない・完全削除の注意）は INV-0701〜0712・0318〜0320 と POL-0501・0304 が受けている。次の工程が迷うほどの欠けは見つからないので、進めてよい。
       concerns:
-          - src/provisioning/infrastructure/packages.rs の取得先の定数 DOWNLOAD は、まだ公式の URL だけに見える。実装の工程で、このアプリのリリースからの取得、取得元の表示、一覧を読めないときの中止を、受入基準のテストと一緒に確かめる。
+          - INV-0711 はアクセス時刻も起点に使うので、端末がごみ箱を開いてサムネイルを作ると時刻が進み、30 日を過ぎても消えない可能性がある（早く消える方向ではない）。実装と検証の工程で、一覧や閲覧だけで起点が延び続けないかを実機で確かめる。
+          - INV-0710 の警告は「データ用のすべての HDD の空きが 50 GB 未満」のときだけなので、1 台だけが満杯でもごみ箱へ移せず完全に消えることがないかを、ENV-0011 の確かめ方で確認し、起きるなら警告の条件を合わせる。
     - panelist: neutral-1
       stance: neutral
       vote: approve
-      reason: INV-0202-MERGERFS は、公式を先にし、無いと確かめたときだけこのアプリの RPM を使い、了承の前に取得元を示し、どちらにも無ければ止まって伝えるので、STORY-0001 の「了承を得てから入れる」「無ければ入れずに止まる」「なおして」の 3 つの答えをすべて満たす。
+      reason: sharing の不変条件が、家の端末からの開く・保存・削除、kuramori 固定と 8〜64 文字のパスワードと確認コード、ごみ箱の 30 日保存、移せないときの限界の注意に応えている。protection も件数への算入と「止まっている間は消さない」を INV-0320・INV-0319・INV-0318 で決めていて、次の工程へ進める。
       concerns:
-          - （機能仕様で必ず直す）前の票のときに見た FEAT-0002-SOFTWARE の REQ-0002-03-RPM と AC-0002-06・07 は、公式に無ければ中止する前提で、INV-0202 と食い違っていた。切り替え・取得元の表示・一覧を読めないときの中止の受入基準が要る。
+          - context-map.yaml の公開契約の「利用者が決めた 1 組のユーザー名とパスワード」は、ユーザー名を kuramori に固定した答え(INV-0706)と食い違うので、そろえるとよい。
+          - ごみ箱フォルダの実際の名前は公開契約に影響するので、機能仕様で確定し、snapraid_conf.rs の除外指定に当たらないことをテストで確かめる。
+          - 空きの警告は「すべてのデータ用 HDD が 50 GB 未満」が条件なので、一部の HDD だけが満杯のときに mergerfs 上で完全に消えないことを実装と検証で確かめる。
     - panelist: skeptic-1
       stance: skeptic
       vote: approve
-      reason: INV-0202-MERGERFS は、公式を先にし、合うものが無いと確かめたときだけこのアプリのリリースを使い、了承の前に取得元を示し、どちらにも無いか一覧を読めなければ止まって伝えるとしていて、STORY-0001 の最後の答えと、前の答え「無ければ、入れずに止まって伝える」の両方に合う。
+      reason: STORY-0002-SHARE の開く・保存・削除、ユーザー名を固定した 1 組のパスワードと確認コード、30 日のごみ箱、移せないときの注意が sharing に決まっています。件数への算入と、sync が止まっている間は消さない答えも INV-0318 から 0320 にそろっていて、次の工程へ進めます。
       concerns:
-          - spec/features/FEAT-0002-SOFTWARE.yaml の REQ-0002-03-RPM は、まだ公式のリリースだけから選び、無ければ中止するという内容で INV-0202 と食い違うので、次の工程で、切り替え・取得元の表示・一覧を読めないときの中止を要件と受入基準に入れる。
-          - 今の packages.rs は公式の一覧だけを読み、公式以外の URL からの取得を断るので、実装を直すまで利用者の困りごとは解消していない。
+          - 次の工程向け：INV-0711 の「初めて見た日時」がパスで残ると、同じパスのフォルダを後でごみ箱へドラッグしたとき、古い日時で 30 日より早く消えるおそれがあります（中のファイルの時刻は変わらないため）。ごみ箱から無くなった記録は毎回捨てる、またはファイルの同一性も照合することを仕様とテストで決めてください。
+          - 次の工程向け：INV-0318 の消す直前の点検で新しい兆候を見つけたとき、sync の直前と同じように停止を始めて通知するのか、消さないだけなのかを仕様で明確にしてください。
     - panelist: skeptic-2
       stance: skeptic
-      vote: approve
-      reason: INV-0202-MERGERFS は、公式を先にし、無いと確かめたときだけこのアプリのリリースから入れ、どちらにも無ければ止まって伝えると決めており、STORY-0001 の最後の答えと、前の答え「合う RPM が無ければ、入れずに止まって伝える」の両方に合う。一覧を読めない場合と、了承の前に取得元を示すことも決まっていて、次の工程が迷わない。
+      vote: reject
+      reason: STORY-0002-SHARE の答え「ごみ箱に移し、30 日残してから自動で消す」を、INV-0711-AGE の「初めて見た日時」の記録が守り切れません。記録を捨てる条件が無いので、古い記録が同じパスの別の移動に使われ、移したばかりのファイルが完全に消えることがあります。
       concerns:
-          - FEAT-0002 の REQ-0002-03-RPM は公式の GitHub Releases だけから選ぶと書いたままで、INV-0202 と食い違う。機能仕様の工程で必ず直し、公式に無くこのアプリにある・公式の一覧を読めない・このアプリの一覧を読めない・取得元の表示の 4 つの受入基準を足す。
-          - 正式版の一覧だけから探すことは field と context-map にあるが、INV-0202 には無い。AC-0002-07-RPMPRE（prerelease を選ばない）を、このアプリのリリースにも当てる。
+          - 'INV-0711（要修正）: フォルダごと移すと中のファイルの属性の変更時刻は変わらないため、前に同じパスで見た古い記録が残っていると、戻して消し直したフォルダや、消した後に作った同じ名前のフォルダの中身が、次の 5:00 の回で 30 日を待たずに消える。「回でそのパスにファイルが無い記録と、消したファイルの記録は捨てる。記録はパスだけでなくファイルの同一性（inode・大きさ・更新時刻など）でも照合し、違えば初めて見たものとする」を不変条件に加える。'
+          - '次の工程への注意（差し戻しの理由ではない）: 共有を始める前から /srv/pool の直下に「ごみ箱」という名前のフォルダがあると、中身が自動削除の対象になるので、始めるときに知らせるかを決めるとよい。'
