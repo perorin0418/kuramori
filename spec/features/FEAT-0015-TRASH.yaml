@@ -63,6 +63,14 @@ requirements:
       context: protection
       elements: [TrashPurge, POL-0304-PURGE-SCHEDULE]
       contracts: [systemd]
+  - id: REQ-0015-09-RESYNC
+    ears: "ごみ箱の自動削除でファイルを 1 件でも消したとき、システムは続けて、夜の sync と同じ条件の sync を 1 回実行しなければならない。何も消さなかった回は実行しない"
+    rationale: "人から聞いた（STORY-0002-SHARE の問い）：いい感じにして。AI が決めた：消したファイルは次の sync まで、ほかの HDD を戻すのに使えないことがあるので、すぐに sync する"
+    touches:
+      context: protection
+      elements: [TrashPurge, INV-0318-PURGE-GATE]
+      flows: [FLOW-0013-TRASH-COUNT]
+
 acceptance:
   - id: AC-0015-01-MOVE
     requirement: REQ-0015-01-MOVE
@@ -219,3 +227,8 @@ acceptance:
     given: "RPM を入れた Pi で、共有を始めた"
     when: "systemd のタイマーを調べ、タイマーが起動するサービスを実行する"
     then: "タイマーは有効で、毎日 05:00・Persistent=true で次に動く日時があり、サービスは自動削除を実行する"
+  - id: AC-0015-32-RESYNC
+    requirement: REQ-0015-09-RESYNC
+    given: "30 日を過ぎたファイルがごみ箱に 1 件あり、自動削除の条件を満たしている"
+    when: "自動削除を 2 回続けて実行する"
+    then: "1 回目はファイルが消え、続けて sync が 1 回実行される。2 回目は消すものが無く、sync は実行されない"

@@ -458,6 +458,7 @@ fn ac_0015_25_removes_empty_folders() {
     assert!(w.sync().is_success());
     purge(&w);
     let trash = w.paths().disk("d1").join("ごみ箱");
+    println!("実際: ファイル={}、album={}", file.exists(), trash.join("album").exists());
     assert!(!file.exists() && !trash.join("album").exists() && trash.exists());
 }
 
@@ -565,4 +566,21 @@ fn purge_failure_is_recorded() {
     let records = w.records(OperationKind::TrashPurge);
     println!("実際: 成功={}、履歴={:?}", result.is_ok(), records.iter().map(|r| r.outcome).collect::<Vec<_>>());
     assert!(result.is_err() && records.last().is_some_and(|r| r.outcome == OperationOutcome::Failed));
+}
+
+fn syncs(w: &World) -> usize {
+    w.commands().iter().filter(|c| c.starts_with("snapraid") && c.ends_with(" sync")).count()
+}
+
+/// AC-0015-32-RESYNC：消した回は続けて sync をし、消すものが無い回はしない。
+#[test]
+fn ac_0015_32_sync_after_deletion() {
+    let (w, old) = due();
+    w.clear_log();
+    purge(&w);
+    let after_deletion = syncs(&w);
+    purge(&w);
+    let after_nothing = syncs(&w);
+    println!("実際: ファイル={}、消した回の後={after_deletion} 回、何も無い回の後={after_nothing} 回", old.exists());
+    assert_eq!((after_deletion, after_nothing), (1, 1));
 }

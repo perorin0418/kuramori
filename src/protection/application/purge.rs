@@ -7,6 +7,7 @@ use crate::foundation::domain::timestamp::Timestamp;
 use crate::foundation::infrastructure::env::Env;
 use crate::journal::application::journal::{Ending, Journal};
 use crate::journal::domain::operation_record::{OperationKind, OperationOutcome};
+use crate::protection::domain::sync_run::SyncMode;
 use crate::protection::infrastructure::snapraid;
 use crate::sharing::application::trash::{Purged, Trash};
 
@@ -34,15 +35,22 @@ impl TrashPurge {
 
     fn try_run(&self) -> Outcome<Purged> {
         let trash = Trash::new(self.env.clone());
-        // 消し終わるまで実行権を持ち、sync・scrub・復元を始めさせない。
-        let Some(_lock) = snapraid::attempt(&self.env)? else { return trash.purge(None) };
-        match self.basis() {
-            Ok(basis) => trash.purge(basis.as_ref()),
+        // 消した後の sync が終わるまで実行権を持ち、ほかの sync・scrub・復元を始めさせない。
+        let Some(lock) = snapraid::attempt(&self.env)? else { return trash.purge(None) };
+        let basis = match self.basis() {
+            Ok(basis) => basis,
             Err(p) => {
                 trash.purge(None)?;
-                Err(p)
+                return Err(p);
             }
+        };
+        let done = trash.purge(basis.as_ref())?;
+        // 消したファイルは、次の sync まで、ほかの HDD を戻すのに使えないことがある。続けて sync をする。
+        // 止める条件は夜の sync と同じ。失敗と停止は、sync の回が記録して通知する。
+        if !done.deleted.is_empty() {
+            Runner::new(self.env.clone()).sync_with(&lock, SyncMode::Nightly);
         }
+        Ok(done)
     }
 
     fn basis(&self) -> Outcome<Option<Timestamp>> {

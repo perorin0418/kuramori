@@ -719,7 +719,7 @@ fn ac_0012_13_overdue_everywhere() {
     println!("実際: 警告のあるページ={shown}、履歴={} 件、送信={sent} 件", w.records(OperationKind::Overdue).len());
     let logged = w.state().said.iter().filter(|l| l.contains("72 時間が過ぎました")).count();
     println!("実際: ログ={logged} 件");
-    assert_eq!((shown, w.records(OperationKind::Overdue).len(), sent, logged), (6, 1, 1, 1));
+    assert_eq!((shown, w.records(OperationKind::Overdue).len(), sent, logged), (PAGES.len(), 1, 1, 1));
 }
 
 fn all_pages(b: &Browser) -> String {
@@ -991,7 +991,7 @@ fn unreadable_history_is_not_safe() {
     fs::write(w.paths().var("history.jsonl"), [0xff, 0xfe]).unwrap();
     let shown = PAGES.iter().filter(|p| b.see(p).contains("history.jsonl")).count();
     println!("実際: 判定={}、理由を示すページ={shown}", b.verdict());
-    assert_eq!((b.verdict().as_str(), shown), ("安全ではありません", 6));
+    assert_eq!((b.verdict().as_str(), shown), ("安全ではありません", PAGES.len()));
 }
 
 #[test]

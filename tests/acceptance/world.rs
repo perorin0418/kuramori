@@ -656,6 +656,13 @@ impl World {
                 let _ = fs::remove_dir(Path::new(b).join(dir));
             }
         }
+        // HDD の側で消えたフォルダは、プールにも見せない。
+        for at in links.keys().map(|rel| pool.join(rel)).filter(|at| at.is_symlink() && fs::metadata(at).is_err()) {
+            let _ = fs::remove_file(at);
+        }
+        for dir in dirs.iter().rev().filter(|d| !m.branches.iter().any(|b| Path::new(b).join(d).exists())) {
+            let _ = fs::remove_dir(pool.join(dir));
+        }
         let mut seen = vec![];
         walk(&pool, &pool, &mut seen);
         for (rel, meta) in &seen {
