@@ -74,7 +74,7 @@ terms:
     code_name: ChangeSet
     meanings:
       - context: protection
-        definition: "前回の sync から削除された・書き換わったファイルのパスの一覧と件数"
+        definition: "前回の sync から削除された・書き換わったファイルのパスの一覧と件数。ごみ箱の外からごみ箱へ移ったファイルは、ファイルが残っていても削除に含める"
   - term: 件数の上限
     code_name: ChangeLimit
     meanings:
@@ -120,3 +120,23 @@ terms:
     meanings:
       - context: journal
         definition: "見送り・停止・失敗と、最後に成功した sync からの日数の超過を、画面・ログ・Discord に出すこと"
+  - term: 共有フォルダ
+    code_name: SharedFolder
+    meanings:
+      - context: sharing
+        definition: "プール /srv/pool を、家の中の端末から SMB で開けるようにしたもの。名前は pool"
+  - term: 共有ユーザー
+    code_name: ShareAccount
+    meanings:
+      - context: sharing
+        definition: "共有フォルダを開くときの、ユーザー名とパスワードの 1 組。家族の全端末で同じものを使う。プールの所有者である Linux のユーザーとは別のもの"
+  - term: ごみ箱
+    code_name: TrashBin
+    meanings:
+      - context: sharing
+        definition: "共有から消したファイルが移る、共有の直下のフォルダ。移してから 30 日を過ぎたファイルは消す"
+  - term: プールの利用状態
+    code_name: PoolAccess
+    meanings:
+      - context: provisioning
+        definition: "構築が済んだか、プールのマウントの状態（マウントしていない・読み書き・読み取り専用）、プールの所有者の Linux のユーザーの組"

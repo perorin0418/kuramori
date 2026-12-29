@@ -1,10 +1,11 @@
 format: sdh/context-map@1
 name: kuramori
-purpose: 容量の違う USB HDD を 1 つのフォルダにまとめ、1 台が故障しても元のデータに復元できる NAS ストレージを、ブラウザーの画面から構築・運用・復元する
+purpose: 容量の違う USB HDD を 1 つのフォルダにまとめ、1 台が故障しても元のデータに復元できる NAS ストレージを、ブラウザーの画面から構築・運用・復元し、そのフォルダを家の中の PC とスマホから使えるようにする
 background: |
   自宅の NAS を管理する人は、大事な動画や画像を失いたくない。mergerfs と SnapRAID を使えば実現できるが、手作業では、初期化する HDD を取り違える、
   大量に消えた状態のままパリティを更新して復元できなくする、復元の途中で sync が動く、といった操作の間違いが怖い。
   手順書のとおりにコマンドを実行する代わりに、アプリが状態を調べ、危険な操作の前に確認し、異常があれば更新せずに停止して通知する。
+  まとめたフォルダは Pi の中にあるだけなので、Pi を操作しないと動画や画像を出し入れできず不便である。そこで、家の中の端末から開ける共有フォルダにする。
 contexts:
   - name: inventory
     title: HDD の調査と割り当て
@@ -139,18 +140,47 @@ relations:
     pattern: customer-supplier
     carries: [OperationRecord]
     rationale: "人から聞いた（STORY-0001 の問い）：操作と sync の履歴を残し、失敗を画面・ログ・Discord に通知する。記録の形と、通知するかどうかの決定は journal が持つ"
+  - id: REL-0020-BASE-SHARING
+    upstream: foundation
+    downstream: sharing
+    pattern: conformist
+    rationale: "AI が決めた：Samba のコマンドの実行と、smb.conf をバックアップしてから書き換える処理に使う。画面の共通のコンポーネントも使う。業務の規則は foundation に置かない"
+  - id: REL-0021-CONFIRM-SHARING
+    upstream: confirmation
+    downstream: sharing
+    pattern: customer-supplier
+    carries: [ConfirmedOperation]
+    rationale: "人から聞いた（STORY-0002-SHARE の問い）：共有フォルダのパスワードを決めるときと変えるときに、Pi の端末に出る確認コードを求める"
+  - id: REL-0022-JOURNAL-SHARING
+    upstream: journal
+    downstream: sharing
+    pattern: customer-supplier
+    carries: [OperationRecord]
+    rationale: "ストーリー STORY-0002-SHARE から：共有の開始・パスワードの設定・ごみ箱の削除を履歴に残し、失敗は今の通知と同じように知らせる。記録の形と、通知するかどうかの決定は journal が持つ"
+  - id: REL-0023-POOL-SHARING
+    upstream: provisioning
+    downstream: sharing
+    pattern: customer-supplier
+    carries: [StorageLayout, PoolAccess]
+    rationale: "AI が決めた：共有は構築が済んだプールだけを対象にする。構築が済んだか、プールのマウントの状態、プールの所有者は PoolAccess で受け取る。samba の導入は、了承を得てから入れる仕組みを持つ provisioning に依頼する。必要なソフトは sharing が指定し、samba は共有を始めるときだけ求めて、構築と交換の条件にしない。プールのマウントを変えるのは provisioning だけなので、通知の口（ポート）を provisioning が持ち、sharing が実装して、起動の処理でつなぐ。provisioning から sharing への依存は作らない"
+  - id: REL-0024-TRASH-PROTECT
+    upstream: sharing
+    downstream: protection
+    pattern: customer-supplier
+    carries: [TrashBin]
+    rationale: "人から聞いた（STORY-0002-SHARE の問い）：ごみ箱へ移したファイルも sync を止める件数に数える。sync が止まっている間は、30 日を過ぎてもごみ箱から消さない。AI が決めた：依存を 1 方向にするため、どこがごみ箱かと消し方は sharing が持ち、いつ消してよいかは protection が判定して sharing に依頼する"
 public_contracts:
   - name: ブラウザーの画面
     kind: Web の画面
-    contexts: [inventory, provisioning, protection, recovery, confirmation, journal]
+    contexts: [inventory, provisioning, protection, recovery, confirmation, journal, sharing]
     items:
       - name: http://<Pi のアドレス>:8470/
         description: LAN 内の機器から、状態の確認と、構築・運用・復元の操作をする。ログインは無い
-        data: "HTML の画面と、画面が使う JSON。HDD の型番・シリアル・容量（バイトの整数）・健康状態、sync の結果と件数、履歴。Webhook の URL と確認コードは出さない"
-        change_risk: "ポートの番号を変えると、保存したブックマークとファイアウォールの許可が使えなくなる。応答に Webhook の URL や確認コードを加えると、LAN 内の誰でも読めてしまう"
+        data: "HTML の画面と、画面が使う JSON。HDD の型番・シリアル・容量（バイトの整数）・健康状態、sync の結果と件数、履歴、共有の状態とユーザー名。Webhook の URL と確認コードと共有のパスワードは出さない"
+        change_risk: "ポートの番号を変えると、保存したブックマークとファイアウォールの許可が使えなくなる。応答に Webhook の URL や確認コードや共有のパスワードを加えると、LAN 内の誰でも読めてしまう"
   - name: kuramori コマンド
     kind: コマンド
-    contexts: [confirmation, protection]
+    contexts: [confirmation, protection, sharing]
     items:
       - name: kuramori code
         description: Pi の端末で root が実行し、待っている操作の内容と確認コードを表示する
@@ -164,10 +194,26 @@ public_contracts:
         description: systemd のサービスとして、ブラウザーの画面を提供する
         data: "引数なし。設定は /etc/kuramori から読む"
         change_risk: "名前を変えると、前のバージョンのユニットからサービスが起動しなくなる"
+      - name: kuramori purge-trash
+        description: systemd のタイマーが 1 日 1 回実行し、ごみ箱に移してから 30 日を過ぎ、その後に sync が成功したファイルを消す。sync が止まっている間は消さない
+        data: "引数なし。結果をログに出し、成功は終了コード 0、失敗は 0 以外を返す"
+        change_risk: "日数を短くすると、利用者が戻すつもりのファイルが消える。名前を変えると、前のバージョンのタイマーから実行できず、ごみ箱が増え続ける"
+  - name: Samba の共有フォルダ
+    kind: ネットワークの共有フォルダ
+    contexts: [sharing]
+    items:
+      - name: smb://<Pi のアドレス>/pool
+        description: 家の中の PC とスマホから、/srv/pool のファイルを開き、保存・削除する
+        data: "SMB のプロトコル。利用者が決めた 1 組のユーザー名とパスワードで接続する。消したファイルは、共有の直下のごみ箱のフォルダへ移る"
+        change_risk: "共有の名前を変えると、端末に登録した接続先が使えなくなる。ごみ箱のフォルダの名前を変えると、前のごみ箱のファイルが自動で消えなくなる。パスワードなしを許すと、LAN 内の誰でもファイルを消せる"
   - name: 設定とデータのファイル
     kind: ファイル
-    contexts: [inventory, provisioning, protection, recovery, confirmation, journal]
+    contexts: [inventory, provisioning, protection, recovery, confirmation, journal, sharing]
     items:
+      - name: /etc/samba/smb.conf と Samba のパスワードの保存先
+        description: 共有フォルダの設定と、共有ユーザーの認証の情報
+        data: "アプリが書くのは、目印の行で囲んだ範囲の共有 pool の設定だけ。範囲の外の設定は残し、書き換える前にバックアップを取る。パスワードは Samba の保存先（passdb）だけに持つ"
+        change_risk: "範囲の外まで書き換えると、人が自分で書いた共有が消える。目印の行を変えると、更新の後に共有の設定が二重になる"
       - name: /etc/kuramori
         description: 件数の上限と Webhook の URL を保存する設定
         data: "TOML。消えたファイルの上限と書き換わったファイルの上限（0 以上の整数・件）。Webhook の URL は、root だけが読める別のファイルに書く"

@@ -1,0 +1,17 @@
+format: sdh/flow@1
+id: FLOW-0014-SHARE-REMOUNT
+title: プールのマウントし直しと接続中の端末
+carries: PoolAccess
+steps:
+  - context: provisioning
+  - context: sharing
+    via: REL-0023-POOL-SHARING
+end_to_end:
+  - id: E2E-0015-SHARE-REMOUNT
+    statement: "プールのマウントが変わったとき（外す・マウントする・読み取り専用と読み書きを切り替える）は、接続中の端末を 1 台残らず切断し、つなぎ直した端末には今のマウントの状態を使わせる。プールをマウントしていない間は、共有の接続を受け付けず、microSD に保存させない"
+    tolerance: 0
+    rationale: "ストーリー STORY-0002-SHARE から：保存できる・できないが画面の状態と食い違わないようにする。古いマウントや空のフォルダが見えると、ファイルが消えたと思う"
+  - id: E2E-0017-SHARE-OWNER
+    statement: "共有から保存したファイルとフォルダの所有者は、プールの所有者と一致する"
+    tolerance: 0
+    rationale: "ストーリー STORY-0002-SHARE から：共有から保存したファイルを、Pi 側と共有の両方で扱えるようにする"

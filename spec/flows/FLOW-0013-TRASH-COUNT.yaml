@@ -1,0 +1,17 @@
+format: sdh/flow@1
+id: FLOW-0013-TRASH-COUNT
+title: ごみ箱へ移したファイルと sync を止める件数
+carries: TrashBin
+steps:
+  - context: sharing
+  - context: protection
+    via: REL-0024-TRASH-PROTECT
+end_to_end:
+  - id: E2E-0014-TRASH-COUNT
+    statement: "前回の sync の時点でごみ箱の外にあったファイルは、今ごみ箱にあっても無くなっていても、削除として元のパスを変更の一覧に載せ、sync を止める件数と、確認して通す一覧の照合に含める。前回の sync の時点でごみ箱の中にあったファイルが消えても、数えず、照合にも含めない"
+    tolerance: 0
+    rationale: "人から聞いた（STORY-0002-SHARE の問い）：ごみ箱へ移した分も数える。AI が決めた：ごみ箱の中にあったファイルは、移したときの sync で一度数えている"
+  - id: E2E-0016-TRASH-PURGE
+    statement: "ごみ箱から自動で消すのは、移してから 30 日を過ぎ、移した後に sync が成功していて、sync の停止が 1 つも無く、sync・scrub・復元が動いていないファイルだけとする。消している間は、sync・scrub・復元を始めない"
+    tolerance: 0
+    rationale: "人から聞いた（STORY-0002-SHARE の問い）：ごみ箱に 30 日残す。sync が止まっている間は消さずに残す"
