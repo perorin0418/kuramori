@@ -42,6 +42,14 @@
 
 画面にログインはありません。同じ LAN の機器だけが開けます。ルーターでインターネットに公開しないでください。
 
+## PC とスマホから使う
+
+画面の「共有」で、samba を入れることを了承し、パスワードを決めると、家の中の端末から `smb://<Pi のアドレス>/pool` で `/srv/pool` を開けます。ユーザー名は `kuramori` です。
+
+- 削除したファイルは `pool` の中の「ごみ箱」に移り、30 日後に自動で消えます（sync が済んでいないファイルは残します）。HDD がほぼ満杯でごみ箱へ移せないときは、完全に消えます。
+- プールが読み取り専用のときは、開くことだけができます。
+- 使えるのは LAN の中からだけです。外出先から使うには、VPN（Tailscale など）で家のネットワークにつないでください。
+
 ## 更新と削除
 
 - **更新**：新しい RPM を同じ手順で入れます。設定・HDD の対応表・履歴・タイマーの状態は変わりません。
@@ -71,8 +79,8 @@
 x86_64 か aarch64 の Fedora で開発できます。
 
 ```bash
-tests/prepare.sh   # 試験に使う本物の SnapRAID・rpm・systemd・firewalld を .tools/ に用意する
-cargo test
+tests/prepare.sh   # 試験に使う本物の SnapRAID・rpm・systemd・firewalld・Samba を .tools/ に用意する
+cargo test         # 共有の試験は、パスワードなしの sudo が要る
 RPMBUILD="tests/in-fedora.sh .tools/fedora.tar rpmbuild" packaging/build-rpm.sh aarch64
 ```
 

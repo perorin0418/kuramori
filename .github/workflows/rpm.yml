@@ -28,7 +28,7 @@ jobs:
     env:
       ARCH: ${{ matrix.arch }}
     steps:
-      - run: dnf install -y git gcc python3 rustup tar gzip util-linux dnf-plugins-core
+      - run: dnf install -y git gcc python3 rustup tar gzip util-linux dnf-plugins-core sudo
       - uses: actions/checkout@v7
       # 権限の試験は root では成り立たないので、一般のユーザーで動かす。
       - name: Prepare a non-root user
@@ -40,6 +40,8 @@ jobs:
           chown -R tester: .
           runuser -u tester -- rustup-init -y --profile minimal --component clippy --target "$ARCH-unknown-linux-musl"
           runuser -u tester -- unshare --map-root-user --mount true
+          # 共有の試験は、本物の smbd を切り離した環境で動かすために sudo を使う。
+          echo 'tester ALL=(ALL) NOPASSWD: ALL' > /etc/sudoers.d/tester
       - name: Fetch real SnapRAID, rpm, systemd and firewalld for the tests
         run: runuser -u tester -- tests/prepare.sh
       - name: Test
@@ -85,6 +87,11 @@ jobs:
           echo c > /tmp/m/pool/3
           test "$(cat /tmp/m/a/3 /tmp/m/b/3 2>/dev/null)" = c
           umount /tmp/m/pool
+      # HDD の空きが下限を切っていても、共有から消したファイルがごみ箱に残るかを確かめる（ENV-0011）。
+      - name: Delete over Samba on a full mergerfs pool
+        run: |
+          dnf install -y samba samba-client
+          packaging/check-trash-on-mergerfs.sh
       - uses: actions/upload-artifact@v7
         with:
           name: mergerfs-aarch64

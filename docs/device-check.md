@@ -58,3 +58,20 @@ HDD の中身は消えません。Fedora か kuramori を更新した後と、�
 | `sudo ausearch -m avc -ts boot` | kuramori・snapraid・mergerfs・mount の拒否が無い | |
 
 故障の兆候（SMART の不良、電圧不足）は、安全に起こせないので、実機では確認しません。ログの実例を使う自動の試験だけで確認しています。
+
+## 6. ファイル共有
+
+構築と sync が済んだ後に確認します。共有から削除するのは、試すために入れたファイルだけにしてください。
+
+| 確認すること | 合格の条件 | 結果 |
+|---|---|---|
+| 画面の「共有」で、samba の導入を了承し、パスワードを決める | 確認コードを入れると「開くことも、保存もできます」と出る | |
+| iPhone か Android と、Windows の PC から `pool` を開く | 違うパスワードでは開けない。kuramori と設定したパスワードで開ける | |
+| それぞれの端末で、ファイルを保存し、削除する | 保存できる。削除したファイルは「ごみ箱」の中に、同じフォルダの階層で残る | |
+| `ls -l /srv/pool` | 保存したファイルの所有者が、構築で指定したユーザーになっている | |
+| 端末で `pool` を開いたまま、HDD を 1 台外す | 接続がいったん切れ、つなぎ直すと、開けるが保存できない | |
+| HDD をつなぎ直し、画面で書き込みを再開する | 端末でつなぎ直すと、保存できる | |
+| Pi を再起動する | `systemctl is-active smb` が active。同じパスワードで開けて、保存できる | |
+| `sudo firewall-cmd --list-services`、`getsebool samba_share_fusefs`、`sudo ausearch -m avc -ts boot` | samba があり、samba_share_fusefs は on で、smbd の拒否が無い | |
+| `systemctl list-timers kuramori-purge.timer` | 次の 5:00 の予定が出る | |
+| 外のネットワーク（スマートフォンの回線など）から開く | 開けない | |

@@ -591,3 +591,26 @@ fn ac_0002_91_not_needed_elsewhere() {
     assert_eq!(asked, 0);
     assert!(!w.state().installed.contains_key("samba"));
 }
+
+/// ENV-0008-SAMBA：本物の testparm と smbd が、書いた設定のとおりに動く。
+#[test]
+fn env_0008_samba_behaves_as_assumed() {
+    let (w, share) = real();
+    let file = share.with(|s| s.pool()).join("shashin/a.jpg");
+    fs::create_dir_all(file.parent().unwrap()).unwrap();
+    fs::write(&file, "naka").unwrap();
+    let before = fs::metadata(&file).unwrap();
+    let checked = share.with(|s| s.sh(&format!("testparm -s '{}' 2>&1", text(&w.paths().at("/etc/samba/smb.conf")))));
+    let wrong = client(&share, "chigau-pass-1", "ls");
+    let mut codes = vec![client(&share, PASSWORD, "del shashin/a.jpg")];
+    fs::write(&file, "naka").unwrap();
+    codes.push(client(&share, PASSWORD, "del shashin/a.jpg"));
+    let trash = share.with(|s| s.pool()).join("ごみ箱/shashin");
+    let kept: Vec<_> = fs::read_dir(&trash).unwrap().flatten().map(|e| e.metadata().unwrap()).collect();
+    let first = fs::metadata(trash.join("a.jpg")).unwrap();
+    println!("実際: testparm={}、違うパスワード={wrong}、削除={codes:?}、ごみ箱={} 件", checked.code, kept.len());
+    println!("実際: 更新時刻={} → {}、アクセス時刻={}", before.mtime(), first.mtime(), first.atime());
+    assert!(checked.code == 0 && wrong != 0 && codes == [0, 0] && kept.len() == 2);
+    assert_eq!((first.mtime(), first.uid()), (before.mtime(), before.uid()));
+    assert!(first.atime() >= before.mtime());
+}

@@ -10,6 +10,7 @@ use kuramori::foundation::infrastructure::store;
 use kuramori::protection::domain::protection_setup::{ProtectionSetup, SetupState, TrialItem, TrialResult};
 use kuramori::provisioning::domain::disk_initialization::Purpose;
 use serde_json::json;
+use crate::share::{PASSWORD, set_password, sharing};
 use std::fs;
 use std::sync::Arc;
 
@@ -148,6 +149,16 @@ fn samples() -> Vec<(&'static str, World)> {
     let d3 = sign.name_of("d3");
     sign.edit(&d3, |d| d.smart.reallocated = 8);
     sign.health().check().unwrap();
+    // 共有：始める前（ソフトの導入）・パスワードの入力・確認コード・使っている状態。
+    let share_new = built();
+    let share_password = built();
+    share_password.samba();
+    let share_code = built();
+    share_code.samba();
+    sharing(&share_code).request_password(PASSWORD).unwrap();
+    let share = enabled();
+    share.samba();
+    set_password(&share, PASSWORD).unwrap();
     vec![
         ("safe", safe),
         ("fresh", fresh),
@@ -165,6 +176,10 @@ fn samples() -> Vec<(&'static str, World)> {
         ("incomplete", incomplete()),
         ("moved", moved()),
         ("unlisted", unlisted),
+        ("share-new", share_new),
+        ("share-password", share_password),
+        ("share-code", share_code),
+        ("share", share),
     ]
 }
 

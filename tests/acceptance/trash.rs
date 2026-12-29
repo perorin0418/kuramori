@@ -5,7 +5,9 @@ use crate::smb::Share;
 use crate::sync::{at, synced};
 use crate::web::Browser;
 use crate::world::{GB, World, fail};
+use kuramori::foundation::domain::port::Cmd;
 use kuramori::foundation::domain::timestamp::Timestamp;
+use kuramori::foundation::infrastructure::env::text;
 use kuramori::journal::domain::operation_record::{OperationKind, OperationOutcome};
 use kuramori::protection::application::purge::TrashPurge;
 use kuramori::protection::domain::sync_run::RunState;
@@ -495,3 +497,19 @@ fn ac_0015_29_failed_deletion() {
     assert!(notices.iter().any(|n| n.record.id == records[0].id));
 }
 
+
+/// ENV-0009-SNAPRAID-MOVE：同じ HDD の中の移動は、移動元と移動先を持つ行で出る。
+#[test]
+fn env_0009_snapraid_reports_moves() {
+    let w = synced(8);
+    move_to_trash(&w, 0..1);
+    let log = w.paths().run("diff.log");
+    let done = w.env().run(Cmd::new("snapraid", &["-c", &text(&w.paths().snapraid_conf()), "-l", &text(&log), "diff"])).unwrap();
+    let lines = fs::read_to_string(&log).unwrap();
+    let moved: Vec<&str> = lines.lines().filter(|l| l.starts_with("scan:") && l.contains("ごみ箱")).collect();
+    println!("実際: 終了コード={}、移動の行={moved:?}", done.code);
+    assert_eq!(moved.len(), 1);
+    let fields: Vec<&str> = moved[0].split(':').collect();
+    assert!(matches!((fields[1], fields.len()), ("relocate", 6) | ("move", 5)));
+    assert!(!lines.lines().any(|l| l.starts_with("scan:remove:")));
+}
