@@ -84,6 +84,13 @@ requirements:
       context: provisioning
       elements: [StoragePool, INV-0225-NOTIFY]
       flows: [FLOW-0014-SHARE-REMOUNT]
+  - id: REQ-0014-12-LANONLY
+    ears: "共有への接続が来たとき、システムは接続元がループバック、IPv4 のプライベートアドレス、リンクローカル、fc00::/7 のどれかであるときだけ受け付けなければならない"
+    rationale: "人から聞いた（STORY-0001 の問い）：LAN の外からの接続は、今回やらない。AI が決めた：画面と同じく、家の中の端末だけが使えるようにする"
+    touches:
+      context: sharing
+      elements: [SharedFolder, INV-0704-CONFIG-SCOPE]
+      contracts: [Samba]
 acceptance:
   - id: AC-0014-01-ENABLE
     requirement: REQ-0014-01-ENABLE
@@ -235,3 +242,8 @@ acceptance:
     given: "パスワードの変更を依頼した後に、kuramori を再起動した"
     when: "正しい確認コードを入力する"
     then: "設定されず、前のパスワードで接続できる"
+  - id: AC-0014-31-LANONLY
+    requirement: REQ-0014-12-LANONLY
+    given: "共有を始めた"
+    when: "書いた smb.conf で、接続元 192.168.1.20、10.0.0.5、172.16.0.5、fd00::5、fe80::1、203.0.113.5、2001:db8::20 の可否を調べる"
+    then: "203.0.113.5 と 2001:db8::20 は拒否され、ほかは受け付けられる"

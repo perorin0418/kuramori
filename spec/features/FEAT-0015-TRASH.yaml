@@ -56,6 +56,13 @@ requirements:
       context: sharing
       elements: [TrashBin, INV-0705-RECORD]
       flows: [FLOW-0013-TRASH-COUNT]
+  - id: REQ-0015-08-TIMER
+    ears: "人が共有を始めたとき、システムはごみ箱の自動削除を毎日 5:00 に動かすタイマーを有効にし、その時刻に Pi が止まっていた場合は起動した後に 1 回動かさなければならない"
+    rationale: "人から聞いた（STORY-0002-SHARE の問い）：30 日後に自動で消す"
+    touches:
+      context: protection
+      elements: [TrashPurge, POL-0304-PURGE-SCHEDULE]
+      contracts: [systemd]
 acceptance:
   - id: AC-0015-01-MOVE
     requirement: REQ-0015-01-MOVE
@@ -207,3 +214,8 @@ acceptance:
     given: "大きいファイルと、.DS_Store のような名前のファイルが共有にある"
     when: "端末から削除する"
     then: "どちらもごみ箱に移り、ごみ箱の名前は SnapRAID の除外の指定に当たらず、ごみ箱の中のファイルは sync の対象になる"
+  - id: AC-0015-31-TIMER
+    requirement: REQ-0015-08-TIMER
+    given: "RPM を入れた Pi で、共有を始めた"
+    when: "systemd のタイマーを調べ、タイマーが起動するサービスを実行する"
+    then: "タイマーは有効で、毎日 05:00・Persistent=true で次に動く日時があり、サービスは自動削除を実行する"
