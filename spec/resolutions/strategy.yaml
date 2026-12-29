@@ -97,3 +97,27 @@ entries:
       by: ai-panel
       at: "2026-12-27T15:17:13Z"
       via: panel
+    - key: S4:sec-e2e-FLOW-0012-CONFIRMED-PASSWORD
+      rule: S4
+      title: 流れ FLOW-0012-CONFIRMED-PASSWORD（確認したパスワードの設定と実行する設定）の通しの約束 1 件は、この内容でよいですか。
+      how: accepted
+      note: そのままでよい。確認コード、1 組だけの維持、接続中の端末の切断、パスワードを残さないことが決まっている。
+      by: ai-panel
+      at: "2026-12-29T14:10:08Z"
+      via: panel
+    - key: S4:sec-e2e-FLOW-0013-TRASH-COUNT
+      rule: S4
+      title: 流れ FLOW-0013-TRASH-COUNT（ごみ箱へ移したファイルと sync を止める件数）の通しの約束 2 件は、この内容でよいですか。
+      how: accepted
+      note: そのままでよい。件数への算入に加え、見送り・停止・失敗・点検の不合格の間は 1 件も消さないことが決まった。
+      by: ai-panel
+      at: "2026-12-29T14:10:08Z"
+      via: panel
+    - key: S4:sec-e2e-FLOW-0014-SHARE-REMOUNT
+      rule: S4
+      title: 流れ FLOW-0014-SHARE-REMOUNT（プールのマウントし直しと接続中の端末）の通しの約束 2 件は、この内容でよいですか。
+      how: accepted
+      note: そのままでよい。マウント変更時の切断、未マウント時の接続拒否、所有者の一致で保存・削除の食い違いを防げる。
+      by: ai-panel
+      at: "2026-12-29T14:10:08Z"
+      via: panel

@@ -2,8 +2,8 @@ format: sdh/signoff@1
 kind: examination
 bundle: strategy
 by: ai-panel
-at: "2026-12-28T13:08:32Z"
-tool_version: 0.12.0
+at: "2026-12-29T14:10:08Z"
+tool_version: 0.12.6
 files:
     - path: spec/flows/FLOW-0001-DISK-IDENTITY.yaml
       blob: 9b8e053586d8a568b5a636ad1e71e9cc46631a35
@@ -27,10 +27,16 @@ files:
       blob: 51d6159a1145820c62a6cd0fa43cb5fd02cd0ae7
     - path: spec/flows/FLOW-0011-SYNC-RECORD.yaml
       blob: 81e8c977130478498cf4a7c3e2947db668ae7dae
+    - path: spec/flows/FLOW-0012-CONFIRMED-PASSWORD.yaml
+      blob: fdefaf1d8fc9a678934fbb30d7a6e4b38d728b93
+    - path: spec/flows/FLOW-0013-TRASH-COUNT.yaml
+      blob: 140d06ed722a2daaa1cfee486c5c5ccf1860edee
+    - path: spec/flows/FLOW-0014-SHARE-REMOUNT.yaml
+      blob: f6a5625a31afee9174069a41f0d3fd69fb3b71f5
     - path: spec/strategic/context-map.yaml
-      blob: 19c39a5b1816d6e7d3e86bd61dc8a62e8e935f90
+      blob: 15e3c452ee0e7f83964c24c6995f5925cf4a253b
     - path: spec/strategic/glossary.yaml
-      blob: 13af97f74d911b1a4654cd3e6b6a25c953ac75bd
+      blob: cde8f863996fb0a2ae81d20e15ef5ac520264f65
     - path: spec/strategic/quality.yaml
       blob: 740f838e7a99f6503412526104abcb69ac7f189c
 round: 1
