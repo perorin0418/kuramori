@@ -3,11 +3,14 @@
 use crate::confirmation::application::confirmation::Confirmation;
 use crate::confirmation::domain::confirmed_operation::GuardedOperation;
 use crate::foundation::domain::problem::{Outcome, Problem};
+use crate::foundation::domain::timestamp::Timestamp;
 use crate::foundation::infrastructure::env::Env;
 use crate::foundation::infrastructure::store::{self, Lock};
 use crate::protection::domain::shared::{ConfirmedOperation, DiskSlot, Sign, SignKind};
 use crate::protection::domain::sync_hold::{HoldReason, ReleasedBy, SyncHold};
 use std::path::PathBuf;
+
+const RELEASED_AT: &str = "hold-released.json";
 
 #[derive(Clone)]
 pub struct Hold {
@@ -23,6 +26,11 @@ impl Hold {
         self.env.paths.var("hold.json")
     }
 
+    /// 停止の理由を最後に解除した日時。読めなければ Err。
+    pub fn released_at(&self) -> Outcome<Option<Timestamp>> {
+        store::load(&self.env.paths.var(RELEASED_AT))
+    }
+
     /// 壊れていれば Err。停止が無いものとして扱わない。
     pub fn load(&self) -> Outcome<SyncHold> {
         Ok(store::load(&self.path())?.unwrap_or_default())
@@ -33,6 +41,10 @@ impl Hold {
         let mut hold = self.load()?;
         let before = hold.clone();
         let result = how(&mut hold)?;
+        // 理由が 1 つでも解除されたら、その日時を残す。ごみ箱の自動削除は、この後の sync を待つ。
+        if before.reasons.iter().any(|r| !hold.reasons.contains(r)) {
+            store::save(&self.env.paths.var(RELEASED_AT), &self.env.now())?;
+        }
         if hold != before {
             store::save(&self.path(), &hold)?;
         }

@@ -4,7 +4,7 @@
 
 use kuramori::foundation::domain::port::{Clock, Cmd, Exec, Output};
 use kuramori::foundation::domain::timestamp::Timestamp;
-use kuramori::foundation::infrastructure::env::{Env, Paths, random_hex, text};
+use kuramori::foundation::infrastructure::env::{Env, Paths, Secrets, random_hex, text};
 use kuramori::inventory::domain::disk_identity::DiskSlot;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
@@ -112,6 +112,8 @@ struct Inner {
     /// プールの見え方を合わせる処理を、2 つのスレッドで同時に行わない。
     pool: Mutex<()>,
     state: Mutex<State>,
+    /// プロセスのメモリ。kuramori か OS を起動し直すと、作り直す。
+    secrets: Mutex<Arc<Secrets>>,
 }
 
 impl Drop for Inner {
@@ -188,7 +190,7 @@ impl World {
                 {"ifname": "end0", "addr_info": [{"local": "192.168.1.10", "prefixlen": 24}, {"local": "2001:db8:1::10", "prefixlen": 64}]},
             ]),
         };
-        let w = Self { inner: Arc::new(Inner { root, pool: Mutex::new(()), state: Mutex::new(state) }) };
+        let w = Self { inner: Arc::new(Inner { root, pool: Mutex::new(()), state: Mutex::new(state), secrets: Mutex::default() }) };
         w.plug("mmcblk0", "SD", "OS-SERIAL", 64 * GB, "");
         w.with(|s| {
             s.disks[0].os = true;
@@ -226,7 +228,29 @@ impl World {
     }
 
     pub fn env(&self) -> Env {
-        Env { paths: self.paths(), exec: Arc::new(self.clone()), clock: Arc::new(self.clone()) }
+        Env { paths: self.paths(), exec: Arc::new(self.clone()), clock: Arc::new(self.clone()), secrets: self.secrets() }
+    }
+
+    pub fn secrets(&self) -> Arc<Secrets> {
+        self.inner.secrets.lock().unwrap_or_else(|e| e.into_inner()).clone()
+    }
+
+    /// kuramori のプロセスが終わった。
+    pub fn forget_memory(&self) {
+        *self.inner.secrets.lock().unwrap_or_else(|e| e.into_inner()) = Arc::default();
+    }
+
+    /// 共有のソフトを入れ、SELinux と firewalld がある状態にする。
+    pub fn samba(&self) {
+        self.with(|s| {
+            s.installed.insert("samba".into(), "4.23".into());
+            s.installed.insert("policycoreutils".into(), "3.9".into());
+        });
+        let conf = self.paths().at("/etc/samba/smb.conf");
+        fs::create_dir_all(conf.parent().unwrap()).unwrap();
+        if !conf.exists() {
+            fs::write(conf, "[global]\n   security = user\n\n[scans]\n   path = /tmp\n").unwrap();
+        }
     }
 
     pub fn advance(&self, seconds: i64) {
@@ -454,6 +478,7 @@ impl World {
             s.boot += 1;
             s.reboots += 1;
         });
+        self.forget_memory();
         let _ = fs::remove_dir_all(self.root().join("run"));
         fs::create_dir_all(self.root().join("run")).unwrap();
         self.refresh();
@@ -493,6 +518,7 @@ impl World {
 
     /// サービスの起動と、最初の 1 回の処理。
     pub fn start_service(&self) -> Vec<String> {
+        self.forget_memory();
         let mut problems = kuramori::entry::startup::recover(&self.env());
         problems.extend(kuramori::entry::startup::Ticker::default().tick(&self.env()));
         problems.into_iter().map(|p| p.to_string()).collect()
@@ -810,6 +836,12 @@ impl World {
                 ok("Complete!")
             }
             "uname" => ok("aarch64\n"),
+            "testparm" | "smbpasswd" | "setsebool" | "firewall-cmd" => ok(""),
+            "getenforce" => ok("Enforcing\n"),
+            "useradd" => {
+                self.with(|s| s.users.insert(last.to_string(), 990));
+                ok("")
+            }
             "getent" => match self.state().users.get(last) {
                 Some(uid) => ok(format!("{last}:x:{uid}:{uid}::/home/{last}:/bin/bash\n")),
                 None => fail(2, ""),
@@ -1025,7 +1057,8 @@ fn walk(base: &Path, at: &Path, out: &mut Vec<(String, fs::Metadata)>) {
     let mut entries: Vec<_> = fs::read_dir(at).into_iter().flatten().flatten().map(|e| e.path()).collect();
     entries.sort();
     for p in entries {
-        let meta = fs::symlink_metadata(&p).unwrap();
+        // 検索の権限が無いフォルダの中は、情報を読めない。
+        let Ok(meta) = fs::symlink_metadata(&p) else { continue };
         let dir = meta.is_dir();
         out.push((text(p.strip_prefix(base).unwrap()), meta));
         if dir {

@@ -1,0 +1,252 @@
+//! ファイル共有の開始・パスワードの設定・プールの状態への追従。
+
+use crate::confirmation::application::confirmation::{Confirmation, WaitingView};
+use crate::confirmation::domain::confirmed_operation::GuardedOperation;
+use crate::foundation::domain::problem::{Outcome, Problem};
+use crate::foundation::infrastructure::env::{Env, random_hex, text};
+use crate::foundation::infrastructure::store::{self, Lock};
+use crate::journal::application::journal::{Ending, Journal};
+use crate::journal::domain::operation_record::{OperationKind, OperationOutcome};
+use crate::provisioning::application::pool::Pool;
+use crate::provisioning::application::software::Software;
+use crate::provisioning::domain::storage_pool::PoolState;
+use crate::sharing::domain::share_account::{ShareAccount, USER};
+use crate::sharing::domain::shared::{ConfirmedOperation, PoolAccess};
+use crate::sharing::domain::shared_folder::SharedFolder;
+use crate::sharing::domain::trash_bin::FOLDER;
+use crate::sharing::infrastructure::samba;
+use serde::{Deserialize, Serialize};
+use std::path::PathBuf;
+
+/// 終わりを記録していない実行を保存するフォルダの名前。
+pub const OWNER: &str = "sharing";
+
+/// 共有を始めるときだけ要るソフト。後ろは、SELinux の許可を設定するためのもの。
+const PACKAGES: [&str; 2] = ["samba", "policycoreutils"];
+
+/// 確認コードの照合を通ったパスワード。使えるのは 1 回だけ。
+pub struct Confirmed(String);
+
+/// 保存する状態。パスワードもそのハッシュ値も持たない。
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct State {
+    pub password_set: bool,
+    pub enabled: bool,
+    /// 接続の切断が、まだ済んでいない。
+    #[serde(default)]
+    pub unapplied: bool,
+}
+
+#[derive(Clone)]
+pub struct Sharing {
+    env: Env,
+    journal: Journal,
+    pool: Pool,
+    software: Software,
+}
+
+impl Sharing {
+    pub fn new(env: Env) -> Self {
+        Self { journal: Journal::new(env.clone()), pool: Pool::new(env.clone()), software: Software::new(env.clone()), env }
+    }
+
+    fn path(&self) -> PathBuf {
+        self.env.paths.var("sharing.json")
+    }
+
+    fn lock(&self) -> Outcome<Lock> {
+        Lock::wait(&self.env.paths.run("sharing.lock"))
+    }
+
+    pub fn state(&self) -> Outcome<State> {
+        Ok(store::load(&self.path())?.unwrap_or_default())
+    }
+
+    fn save(&self, state: &State) -> Outcome<()> {
+        store::save(&self.path(), state)
+    }
+
+    /// 足りないソフトの名前。
+    pub fn missing_software(&self) -> Outcome<Vec<String>> {
+        self.software.missing(&PACKAGES)
+    }
+
+    /// 人が了承した後に呼ぶ。
+    pub fn install_software(&self) -> Outcome<()> {
+        self.software.install_named(&PACKAGES)
+    }
+
+    fn require_software(&self) -> Outcome<()> {
+        let missing = self.missing_software()?;
+        if missing.is_empty() {
+            return Ok(());
+        }
+        Err(Problem::new(format!("{} が入っていません。", missing.join("、")), "画面の「共有」で、ソフトの導入を了承してください。"))
+    }
+
+    fn require_pool(&self) -> Outcome<PoolAccess> {
+        let access = self.pool.access()?;
+        if !access.built {
+            return Err(Problem::new("NAS の構築が済んでいません。", "画面の「構築」を最後まで進めてください。"));
+        }
+        if access.state == PoolState::Unmounted {
+            return Err(Problem::new("/srv/pool がマウントされていません。", "画面の「状態」で、HDD を確認してください。"));
+        }
+        Ok(access)
+    }
+
+    /// パスワードの設定か変更を依頼する。確認コードを照合するまで、何も変えない。
+    pub fn request_password(&self, password: &str) -> Outcome<String> {
+        ShareAccount::check_password(password)?;
+        self.require_software()?;
+        self.require_pool()?;
+        // パスワードやハッシュ値から作らない値で照合する（INV-0708）。
+        let key = random_hex(16);
+        let id = Confirmation::new(self.env.clone()).request(ConfirmedOperation {
+            operation: GuardedOperation::SharePassword,
+            key: key.clone(),
+            display: format!("ユーザー {USER} のパスワードの設定"),
+        })?;
+        self.env.secrets.keep(&key, password);
+        Ok(id)
+    }
+
+    /// 確認を待っている、パスワードの依頼。
+    pub fn pending(&self) -> Outcome<Option<WaitingView>> {
+        let waiting = Confirmation::new(self.env.clone()).waiting()?;
+        Ok(waiting.filter(|w| w.operation.operation == GuardedOperation::SharePassword))
+    }
+
+    /// 確認コードを照合する。通れば、依頼したときのパスワードを返す。設定は `set_password` で行う。
+    pub fn confirm_password(&self, confirmation_id: &str, code: &str) -> Outcome<Confirmed> {
+        let confirmation = Confirmation::new(self.env.clone());
+        let gone = || Problem::new("この依頼は、もう使えません。", "パスワードの入力からやり直してください。");
+        let waiting = self.pending()?.filter(|w| w.id == confirmation_id).ok_or_else(gone)?;
+        let key = waiting.operation.key;
+        let Some(password) = self.env.secrets.get(&key) else {
+            confirmation.cancel(confirmation_id, "kuramori が再起動したので、パスワードが残っていません。")?;
+            return Err(Problem::new("kuramori が再起動したので、設定していません。", "パスワードの入力からやり直してください。"));
+        };
+        confirmation.confirm(confirmation_id, code, true)?;
+        confirmation.consume(confirmation_id, GuardedOperation::SharePassword, &key)?;
+        self.env.secrets.forget();
+        Ok(Confirmed(password))
+    }
+
+    /// 確認済みのパスワードを設定する。初めてなら、続けて共有を始める。
+    pub fn set_password(&self, Confirmed(password): Confirmed) -> Outcome<()> {
+        let was_set = self.state()?.password_set;
+        self.recorded(if was_set { "パスワードの変更" } else { "パスワードの設定" }, || self.apply_password(&password))?;
+        if self.state()?.enabled { Ok(()) } else { self.enable() }
+    }
+
+    fn apply_password(&self, password: &str) -> Outcome<()> {
+        let _lock = self.lock()?;
+        samba::ensure_user(&self.env, USER)?;
+        samba::set_password(&self.env, USER, password)?;
+        let mut state = self.state()?;
+        state.password_set = true;
+        state.unapplied = state.enabled;
+        self.save(&state)?;
+        self.apply(&mut state)
+    }
+
+    fn recorded(&self, target: &str, work: impl FnOnce() -> Outcome<()>) -> Outcome<()> {
+        let run = self.journal.begin(OWNER, OperationKind::Share, target, "")?;
+        let result = work();
+        let (outcome, ending) = match &result {
+            Ok(()) => (OperationOutcome::Succeeded, Ending::default()),
+            Err(p) => (OperationOutcome::Failed, Ending::from(p)),
+        };
+        self.journal.finish(OWNER, &run, outcome, ending)?;
+        result
+    }
+
+    /// 共有を始める。
+    pub fn enable(&self) -> Outcome<()> {
+        self.recorded("共有の開始", || self.try_enable())
+    }
+
+    fn try_enable(&self) -> Outcome<()> {
+        let access = self.require_pool()?;
+        self.require_software()?;
+        let _lock = self.lock()?;
+        let mut state = self.state()?;
+        if !state.password_set {
+            return Err(Problem::new("共有のパスワードが決まっていません。", "画面の「共有」で、パスワードを設定してください。"));
+        }
+        let trash = self.env.paths.pool().join(FOLDER);
+        if !state.enabled && std::fs::read_dir(&trash).is_ok_and(|mut entries| entries.next().is_some()) {
+            return Err(Problem::new(
+                format!("/srv/pool/{FOLDER} に、既にファイルがあります。このまま始めると、30 日後に消えます。"),
+                "フォルダの名前を変えるか、中を空にしてから、もう一度始めてください。",
+            ));
+        }
+        samba::allow(&self.env)?;
+        let before = samba::read_conf(&self.env)?;
+        let after = SharedFolder::replace(&before, &self.block(&access));
+        if before != after {
+            samba::write_conf(&self.env, &before, &after)?;
+        }
+        samba::enable(&self.env)?;
+        samba::restart(&self.env)?;
+        state.enabled = true;
+        state.unapplied = false;
+        self.save(&state)
+    }
+
+    fn block(&self, access: &PoolAccess) -> String {
+        SharedFolder::for_pool(access).block(&text(&self.env.paths.pool()), &access.owner)
+    }
+
+    fn apply(&self, state: &mut State) -> Outcome<()> {
+        if state.enabled && state.unapplied {
+            samba::restart(&self.env)?;
+            state.unapplied = false;
+            self.save(state)?;
+        }
+        Ok(())
+    }
+
+    /// プールの状態に合わせる。`remounted` は、マウントが変わったと知らされたとき。
+    pub fn follow(&self, access: &PoolAccess, remounted: bool) -> Outcome<()> {
+        let _lock = self.lock()?;
+        let mut state = self.state()?;
+        if !state.enabled {
+            return Ok(());
+        }
+        let before = samba::read_conf(&self.env)?;
+        let after = SharedFolder::replace(&before, &self.block(access));
+        if remounted || before != after {
+            // 書き換えや切断に失敗しても、次の回にやり直せるように、先に残す。
+            state.unapplied = true;
+            self.save(&state)?;
+        }
+        if before != after {
+            samba::write_conf(&self.env, &before, &after)?;
+        }
+        self.apply(&mut state)
+    }
+
+    /// 起動したとき。途中で終わった実行を、失敗として記録する。
+    pub fn recover(&self) -> Outcome<()> {
+        for run in self.journal.open_runs(OWNER) {
+            let why = Ending::because("途中で電源が切れたか、サービスが終わりました。").next("画面の「共有」を確認してください。");
+            self.journal.finish(OWNER, &run, OperationOutcome::Failed, why)?;
+        }
+        Ok(())
+    }
+
+    /// 起動したときと 5 分ごと。通知が届かなくても、いまの状態に合わせる。
+    pub fn check(&self) -> Outcome<()> {
+        if !self.state()?.enabled {
+            return Ok(());
+        }
+        self.follow(&self.pool.access()?, false)
+    }
+}
+
+/// プールの状態が変わったと知らされたときの処理。
+pub fn pool_changed(env: &Env, access: &PoolAccess) -> Outcome<()> {
+    Sharing::new(env.clone()).follow(access, true)
+}

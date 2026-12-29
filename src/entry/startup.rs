@@ -8,6 +8,12 @@ use crate::journal::application::journal::Journal;
 use crate::journal::domain::history::DailyCheck;
 use crate::provisioning::application::pool::Pool;
 use crate::provisioning::domain::storage_pool::watch_is_due;
+use crate::sharing::application::sharing::Sharing;
+
+/// コンテキストの間の通知の口をつなぐ。どのコマンドでも、最初に呼ぶ。
+pub fn wire() {
+    crate::provisioning::application::pool::listen(crate::sharing::application::sharing::pool_changed);
+}
 
 /// 前の起動で終わらなかったものを片付ける。1 つが失敗しても、残りを続ける。
 pub fn recover(env: &Env) -> Vec<Problem> {
@@ -16,14 +22,21 @@ pub fn recover(env: &Env) -> Vec<Problem> {
     problems.extend(crate::protection::application::service::recover(env));
     problems.extend(crate::provisioning::application::service::recover(env));
     problems.extend(crate::recovery::application::service::recover(env));
+    problems.extend(Sharing::new(env.clone()).recover().err());
+    // 止まっている間にプールが変わっていたら、接続を切断する。
+    problems.extend(Sharing::new(env.clone()).check().err());
     problems
 }
+
+/// ファイル共有を、いまのプールの状態に合わせ直す間隔。
+const SHARE_CHECK_SECONDS: i64 = 300;
 
 /// 繰り返しの処理。`last_watch` は、最後に点検した日時。
 #[derive(Default)]
 pub struct Ticker {
     last_watch: Option<Timestamp>,
     daily: DailyCheck,
+    last_share: Option<Timestamp>,
 }
 
 impl Ticker {
@@ -36,6 +49,10 @@ impl Ticker {
         }
         problems.extend(crate::protection::application::service::tick(env));
         problems.extend(crate::recovery::application::service::tick(env));
+        if self.last_share.is_none_or(|at| now.seconds_since(&at) >= SHARE_CHECK_SECONDS) {
+            self.last_share = Some(now);
+            problems.extend(Sharing::new(env.clone()).check().err());
+        }
         // サービスを起動した直後にも行う。
         if self.daily.is_due(&now) {
             let result = Journal::new(env.clone()).daily();

@@ -30,6 +30,33 @@ impl Software {
         Ok(SoftwareSetup { items })
     }
 
+    /// `names` のうち、入っていないもの。構築の条件には含めない（INV-0224）。
+    pub fn missing(&self, names: &[&str]) -> Outcome<Vec<String>> {
+        let mut missing = vec![];
+        for name in names {
+            if packages::installed(&self.env, name)?.is_none() {
+                missing.push(name.to_string());
+            }
+        }
+        Ok(missing)
+    }
+
+    /// 依頼する側が指定したソフトを入れる。人の了承を得てから呼ぶ。
+    pub fn install_named(&self, names: &[&str]) -> Outcome<()> {
+        let wanted = self.missing(names)?;
+        if wanted.is_empty() {
+            return Ok(());
+        }
+        let run = self.journal.begin(OWNER, OperationKind::Software, wanted.join("、"), "")?;
+        let result = packages::install(&self.env, &wanted);
+        let (outcome, ending) = match &result {
+            Ok(()) => (OperationOutcome::Succeeded, Ending::default()),
+            Err(p) => (OperationOutcome::Failed, Ending::from(p)),
+        };
+        self.journal.finish(OWNER, &run, outcome, ending)?;
+        result
+    }
+
     /// `agreed` は、人が画面で了承したソフトの名前。`shown` は、そのとき示した mergerfs の RPM の値。
     pub fn install(&self, agreed: &[String], shown: &str) -> Outcome<()> {
         let setup = self.check()?;

@@ -16,13 +16,15 @@ use crate::protection::domain::change_limit::ChangeLimit;
 use crate::protection::domain::change_set::{ChangeKind, ChangeSet};
 use crate::protection::domain::scrub_run::{OLDER_THAN_DAYS, PERCENT, ScrubRun};
 use crate::protection::domain::shared::DiskSlot;
-use crate::protection::domain::sync_run::{RunState, SyncMode, SyncRun, SyncSkip};
+use crate::protection::domain::sync_run::{LastRun, RunState, SyncMode, SyncRun, SyncSkip};
 use crate::protection::infrastructure::snapraid;
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 
 /// 終わりを記録していない実行を保存するフォルダの名前。
 pub const OWNER: &str = "protection";
+
+const LAST_RUN: &str = "last-sync.json";
 
 /// 見送った sync の変更の一覧。人は、これを見て 1 回だけ通すかを決める。
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -75,8 +77,21 @@ impl Runner {
 
     /// 実行権を持って呼ぶ。
     pub fn sync_with(&self, _lock: &Lock, mode: SyncMode) -> SyncRun {
-        let state = self.recorded(OperationKind::Sync, mode.is_trial(), || self.try_sync(&mode));
+        let state = self.recorded(OperationKind::Sync, mode.is_trial(), || {
+            let mut last = LastRun { started_at: self.env.now(), succeeded: false };
+            // 途中で電源が切れたときに、前の回の成功が残らないようにする。
+            store::save(&self.env.paths.var(LAST_RUN), &last)?;
+            let state = self.try_sync(&mode)?;
+            last.succeeded = state.is_success();
+            store::save(&self.env.paths.var(LAST_RUN), &last)?;
+            Ok(state)
+        });
         SyncRun { mode, state }
+    }
+
+    /// 直近の sync の回。記録が無いか読めなければ None。
+    pub fn last_run(&self) -> Option<LastRun> {
+        store::load(&self.env.paths.var(LAST_RUN)).ok().flatten()
     }
 
     /// `full` なら全体を、そうでなければ 8% ずつ点検する。
@@ -126,7 +141,7 @@ impl Runner {
     }
 
     /// 停止の理由 → 5 台のマウント → 故障の兆候の順に点検する（INV-0303）。満たさなければ、その終わり方を返す。
-    fn check(&self) -> Outcome<Option<RunState>> {
+    pub(super) fn check(&self) -> Outcome<Option<RunState>> {
         if !self.build.current()?.is_some_and(|b| b.is_configured()) {
             return Err(Problem::new("NAS の構築が済んでいません。", "画面の「構築」を最後まで進めてください。"));
         }

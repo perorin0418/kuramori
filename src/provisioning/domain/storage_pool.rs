@@ -84,3 +84,13 @@ impl StoragePool {
 pub fn watch_is_due(last: Option<&Timestamp>, now: &Timestamp) -> bool {
     last.is_none_or(|l| !(0..WATCH_SECONDS).contains(&now.seconds_since(l)))
 }
+
+/// ほかのコンテキストに渡す、プールの利用状態。
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PoolAccess {
+    /// 構築が済んでいる。
+    pub built: bool,
+    pub state: PoolState,
+    /// プールの所有者の Linux のユーザー。
+    pub owner: String,
+}

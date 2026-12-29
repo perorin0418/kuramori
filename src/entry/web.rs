@@ -16,6 +16,7 @@ use crate::journal::presentation::history;
 use crate::protection::presentation::{control, status as protection};
 use crate::provisioning::presentation::{build, initialization, status as provisioning};
 use crate::recovery::presentation::{replacement, restore};
+use crate::sharing::presentation::share;
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
@@ -48,6 +49,7 @@ pub fn actions() -> impl Iterator<Item = &'static Action> {
         control::ACTIONS,
         restore::ACTIONS,
         replacement::ACTIONS,
+        share::ACTIONS,
         std::slice::from_ref(&DISMISS),
     ]
     .into_iter()
@@ -61,7 +63,8 @@ pub struct Site {
 
 impl Site {
     pub fn new(env: Env) -> Self {
-        Self { desk: Desk { env, jobs: Jobs::default() }, network: Mutex::default() }
+        super::startup::wire();
+        Self { desk: Desk { env, jobs: Jobs::default(), host: String::new() }, network: Mutex::default() }
     }
 
     pub fn jobs(&self) -> &Jobs {
@@ -97,7 +100,7 @@ impl Site {
         if let Some((path, _)) = PAGES.iter().find(|(p, _)| *p == r.path) {
             let done = actions().find(|a| !a.done.is_empty() && a.path == r.query.get("done")).map(|a| a.done);
             let top = done.map(|text| notice(Tone::Good, text, Html::none())).unwrap_or_default();
-            return Response::page(200, self.page(path, &r.query, top));
+            return Response::page(200, self.page(path, &r.query, &r.host, top));
         }
         // 操作に失敗した画面で、読み直されたとき。
         if let Some(a) = actions().find(|a| a.path == r.path) {
@@ -116,18 +119,23 @@ impl Site {
             Ok(()) => Response::see(format!("{page}?done={}", encode(action.path))),
             Err(p) => {
                 let top = html!(r#"<div data-posted="yes">{}</div>"#, html::problem(&p));
-                Response::page(400, self.page(page, &Form::default(), top))
+                Response::page(400, self.page(page, &Form::default(), &r.host, top))
             }
         }
     }
 
-    fn page(&self, path: &'static str, query: &Form, top: Html) -> Html {
+    fn page(&self, path: &'static str, query: &Form, host: &str, top: Html) -> Html {
         // 1 回の表示の間は、同じコマンドを繰り返さない。
-        let desk = Desk { env: memo::snapshot(&self.desk.env), jobs: self.desk.jobs.clone() };
+        let host = match host.rsplit_once(':') {
+            Some((name, port)) if port.parse::<u16>().is_ok() => name,
+            _ => host,
+        };
+        let desk = Desk { env: memo::snapshot(&self.desk.env), jobs: self.desk.jobs.clone(), host: host.into() };
         let (title, lead, body) = match path {
             "/build" => ("構築", "上から順に進めます。途中でやめても、続きから始められます。", build_page(&desk)),
             "/restore" => ("復元", "間違えて消したファイルを、最後の sync の時点に戻します。", restore_page(&desk, query)),
             "/replace" => ("交換", "欠けたか、故障の兆候がある HDD を、新しい HDD に替えます。", replace_page(&desk)),
+            "/share" => ("共有", "家の中の PC やスマートフォンから、/srv/pool のファイルを開きます。", share::page(&desk)),
             "/history" => ("履歴", "sync や復元などの記録です。1 年間残します。", Ok(history::page(&desk, query))),
             "/settings" => ("設定", "", settings_page(&desk)),
             _ => ("状態", "", Ok(status_page(&desk))),
@@ -234,9 +242,11 @@ fn status_page(desk: &Desk) -> Html {
     let shelf = if shelf.is_empty() { shelf } else { section("HDD", shelf) };
     let runs = show(protection::summary(desk));
     let runs = if runs.is_empty() { welcome() } else { section("sync と scrub", runs) };
+    let space = show(share::low_space(desk));
     html!(
-        "{}{}{}{}{}{}{}{}",
+        "{}{}{}{}{}{}{}{}{}",
         headline,
+        space,
         Html::join(problems.iter().map(html::problem)),
         steps,
         protection::repair(desk),

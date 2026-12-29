@@ -18,6 +18,7 @@ const MAX_BODY: u64 = 8 << 20;
 
 /// 画面を提供する。止められるまで戻らない。
 pub fn serve(env: &Env) -> i32 {
+    startup::wire();
     startup::recover(env).iter().for_each(|p| eprintln!("{p}"));
     // IPv6 を無効にした Pi では、IPv4 だけで待つ。
     let server = match Server::http(("::", PORT)).or_else(|_| Server::http(("0.0.0.0", PORT))) {

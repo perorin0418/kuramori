@@ -109,3 +109,26 @@ pub struct SyncRun {
     pub mode: SyncMode,
     pub state: RunState,
 }
+
+/// 直近の sync の回。始める前に未完了で残し、終わったら上書きする（INV-0319）。
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct LastRun {
+    pub started_at: crate::foundation::domain::timestamp::Timestamp,
+    pub succeeded: bool,
+}
+
+/// ごみ箱を消してよい、直近の sync の回の古さの上限。
+pub const PURGE_AFTER_SYNC_SECONDS: i64 = 48 * 3600;
+
+impl LastRun {
+    /// ごみ箱を消してよいなら、「これより前に移したファイルだけ」を表す日時を返す（INV-0318）。
+    pub fn purge_basis(
+        &self,
+        now: &crate::foundation::domain::timestamp::Timestamp,
+        released_at: Option<&crate::foundation::domain::timestamp::Timestamp>,
+    ) -> Option<crate::foundation::domain::timestamp::Timestamp> {
+        let recent = now.seconds_since(&self.started_at) <= PURGE_AFTER_SYNC_SECONDS;
+        let after_release = released_at.is_none_or(|at| self.started_at.millis_since(at) > 0);
+        (self.succeeded && recent && after_release).then_some(self.started_at)
+    }
+}

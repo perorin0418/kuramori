@@ -26,7 +26,7 @@ use std::fs;
 use std::os::unix::fs::PermissionsExt;
 
 const HOST: &str = "192.168.1.10:8470";
-const PAGES: [&str; 6] = ["/", "/build", "/restore", "/replace", "/history", "/settings"];
+const PAGES: [&str; 7] = ["/", "/build", "/restore", "/replace", "/share", "/history", "/settings"];
 const HOOK: &str = "https://discord.com/api/webhooks/123456/SECRET-token_1";
 
 /// 確認コードを求めない操作（AC-0003-06）のパス。
@@ -71,27 +71,27 @@ fn seen(html: &str) -> String {
     out.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
-struct Browser {
+pub(crate) struct Browser {
     site: Site,
 }
 
 impl Browser {
-    fn new(w: &World) -> Self {
+    pub(crate) fn new(w: &World) -> Self {
         Self { site: Site::new(w.env()) }
     }
 
-    fn get(&self, url: &str) -> String {
+    pub(crate) fn get(&self, url: &str) -> String {
         let r = self.site.handle(&request("GET", url, &[]));
         assert_eq!(r.status, 200, "{url}: {}", seen(&body(&r)));
         body(&r)
     }
 
-    fn see(&self, url: &str) -> String {
+    pub(crate) fn see(&self, url: &str) -> String {
         seen(&self.get(url))
     }
 
     /// 操作し、動き始めた処理が終わるまで待つ。
-    fn post(&self, path: &str, form: &[(&str, &str)]) -> Response {
+    pub(crate) fn post(&self, path: &str, form: &[(&str, &str)]) -> Response {
         let r = self.site.handle(&request("POST", path, form));
         println!("実際: {path} の応答={} {}", r.status, r.location.as_deref().unwrap_or_default());
         self.site.jobs().wait();
@@ -99,7 +99,7 @@ impl Browser {
     }
 
     /// 受け付けられ、処理も失敗しない操作。
-    fn ok(&self, path: &str, form: &[(&str, &str)]) {
+    pub(crate) fn ok(&self, path: &str, form: &[(&str, &str)]) {
         let r = self.post(path, form);
         assert_eq!(r.status, 303, "{path}: {}", seen(&body(&r)));
         let failed = self.site.jobs().failed();
@@ -777,7 +777,7 @@ fn ac_0012_10_webhook_is_hidden() {
 
 /// 依頼だけをして、確認コード無しで実行を要求する。
 #[test]
-fn ac_0003_05_six_need_a_code() {
+fn ac_0003_05_seven_need_a_code() {
     let mut refused = vec![];
     let mut check = |w: &World, b: &Browser, op: GuardedOperation, path: &str, form: &[(&str, &str)]| {
         assert_eq!(w.confirmation().waiting().unwrap().unwrap().operation.operation, op);
@@ -826,6 +826,13 @@ fn ac_0003_05_six_need_a_code() {
     b.ok("/replace/initialize", &[("id", &id), ("code", &w.code()), ("serial", "N-sdf")]);
     b.ok("/replace/restore", &[]);
     check(&w, &b, GuardedOperation::RebuildParity, "/replace/restore/confirm", &[]);
+
+    let w = crate::share::ready();
+    let b = Browser::new(&w);
+    b.ok("/share/password", &[("password", crate::share::PASSWORD), ("again", crate::share::PASSWORD)]);
+    let id = w.confirmation().waiting().unwrap().unwrap().id;
+    check(&w, &b, GuardedOperation::SharePassword, "/share/password/confirm", &[("id", &id)]);
+    assert_eq!(w.ran("smbpasswd"), 0);
     assert!(GuardedOperation::ALL.iter().all(|o| refused.contains(o)));
 }
 

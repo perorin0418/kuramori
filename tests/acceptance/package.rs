@@ -223,9 +223,41 @@ fn removal_keeps_settings() {
 fn units_are_valid() {
     let pi = Pi::new();
     pi.install(OLD);
-    let units = ["kuramori.service", "kuramori-sync.service", "kuramori-sync.timer", "kuramori-scrub.service", "kuramori-scrub.timer"];
+    let units = [
+        "kuramori.service",
+        "kuramori-sync.service",
+        "kuramori-sync.timer",
+        "kuramori-scrub.service",
+        "kuramori-scrub.timer",
+        "kuramori-purge.service",
+        "kuramori-purge.timer",
+    ];
     let out = pi.run(&[&["systemd-analyze", "verify", "--man=no"], &units[..]].concat());
     let said = String::from_utf8_lossy(&out.stderr);
     println!("実際: 終了コード={:?}、出力={said:?}", out.status.code());
     assert!(out.status.success() && !said.contains("kuramori"), "{said}");
+}
+
+#[test]
+fn ac_0015_31_purge_timer() {
+    // 共有を始めると、アプリがタイマーを有効にする。
+    let w = crate::share::ready();
+    crate::share::set_password(&w, crate::share::PASSWORD).unwrap();
+    assert!(w.commands().iter().any(|c| c == "systemctl enable --now kuramori-purge.timer"));
+
+    let pi = Pi::new();
+    pi.install(NEW);
+    assert_eq!(pi.enabled("kuramori-purge.timer"), "disabled");
+    pi.must(&["systemctl", "enable", "kuramori-purge.timer"]);
+    let timer = fs::read_to_string(pi.root.join("usr/lib/systemd/system/kuramori-purge.timer")).unwrap();
+    let service = fs::read_to_string(pi.root.join("usr/lib/systemd/system/kuramori-purge.service")).unwrap();
+    let next = pi.must(&["systemd-analyze", "calendar", "*-*-* 05:00:00"]);
+    println!("実際: タイマー={}、次の日時={next}", pi.enabled("kuramori-purge.timer"));
+    assert_eq!(pi.enabled("kuramori-purge.timer"), "enabled");
+    assert!(timer.contains("OnCalendar=*-*-* 05:00:00") && timer.contains("Persistent=true"));
+    assert!(next.contains("Next elapse") && next.contains("05:00:00"));
+    let command = service.lines().find_map(|l| l.strip_prefix("ExecStart=")).unwrap();
+    let out = pi.must(&command.split(' ').collect::<Vec<_>>());
+    println!("実際: {command} → {out}");
+    assert!(out.contains("0 件を消しました"));
 }

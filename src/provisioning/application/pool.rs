@@ -11,16 +11,27 @@ use crate::journal::domain::operation_record::{OperationKind, OperationOutcome};
 use crate::provisioning::domain::shared::DiskSlot;
 use crate::provisioning::domain::storage_build::StorageBuild;
 use crate::provisioning::domain::storage_layout::{DiskState, StorageLayout};
-use crate::provisioning::domain::storage_pool::{PoolReason, PoolState, StoragePool};
+use crate::provisioning::domain::storage_pool::{PoolAccess, PoolReason, PoolState, StoragePool};
 use crate::provisioning::infrastructure::{disks, fstab};
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
+use std::sync::OnceLock;
 
 #[derive(Clone)]
 pub struct Pool {
     env: Env,
     journal: Journal,
     inventory: Inventory,
+}
+
+/// プールのマウントが変わったことを受け取る口。起動の処理でつなぐ。
+pub type Listener = fn(&Env, &PoolAccess) -> Outcome<()>;
+
+static LISTENER: OnceLock<Listener> = OnceLock::new();
+
+/// 通知の口をつなぐ。プロセスの中で 1 回だけ効く。
+pub fn listen(listener: Listener) {
+    let _ = LISTENER.set(listener);
 }
 
 /// アプリがまとめた HDD。mergerfs の表示からは分からないので、起動の間だけ残す。
@@ -79,6 +90,24 @@ impl Pool {
             Some(m) if m.is_read_only() => PoolState::ReadOnly,
             Some(_) => PoolState::ReadWrite,
         })
+    }
+
+    /// いまの利用状態。
+    pub fn access(&self) -> Outcome<PoolAccess> {
+        let build = self.build()?;
+        Ok(PoolAccess {
+            built: build.as_ref().is_some_and(StorageBuild::is_configured),
+            state: self.state()?,
+            owner: build.map(|b| b.owner).unwrap_or_default(),
+        })
+    }
+
+    /// マウントを変えた後に、いまの状態を渡す。受け取る側の失敗で、切り替えは取り消さない。
+    fn notify(&self) {
+        let Some(listener) = LISTENER.get() else { return };
+        if let Err(p) = self.access().and_then(|access| listener(&self.env, &access)) {
+            self.env.warn(format!("プールの状態の変化を、ファイル共有に反映できませんでした：{p}"));
+        }
     }
 
     fn build(&self) -> Outcome<Option<StorageBuild>> {
@@ -178,7 +207,9 @@ impl Pool {
                 continue;
             }
             if *state != DiskState::NotMounted {
-                disks::unmount_pool(&self.env, true)?;
+                let unmounted = disks::unmount_pool(&self.env, true);
+                self.notify();
+                unmounted?;
                 disks::unmount(&self.env, &entry.mount)?;
             }
             let _ = disks::mount_disk(&self.env, entry);
@@ -226,18 +257,26 @@ impl Pool {
         if wanted == PoolState::ReadWrite {
             written.clone()?;
         }
+        let remounted = self.remount(plan, wanted, branches);
+        // 途中で失敗しても、いまの状態を渡す。
+        self.notify();
+        remounted?;
+        written
+    }
+
+    fn remount(&self, plan: &Plan, wanted: PoolState, branches: Vec<String>) -> Outcome<()> {
+        let record = self.env.paths.run("pool-mounted.json");
         disks::unmount_pool(&self.env, wanted != PoolState::ReadWrite)?;
         store::remove(&record)?;
         match wanted {
-            PoolState::Unmounted => return written,
+            PoolState::Unmounted => return Ok(()),
             PoolState::ReadWrite => {
                 disks::mount_pool(&self.env)?;
-                disks::set_owner(&self.env, layout, &plan.owner)?;
+                disks::set_owner(&self.env, &plan.layout, &plan.owner)?;
             }
             PoolState::ReadOnly => disks::mount_pool_degraded(&self.env, &branches, plan.minfree)?,
         }
-        store::save(&record, &Mounted { branches, minfree: plan.minfree })?;
-        written
+        store::save(&record, &Mounted { branches, minfree: plan.minfree })
     }
 
     /// 理由を変えて、プールを合わせる。書き込みできる状態に戻ったら記録する。
@@ -374,7 +413,9 @@ impl Pool {
     pub fn unmount_for_trial(&self, slot: DiskSlot) -> Outcome<()> {
         let _lock = self.lock()?;
         self.suspend_watch()?;
-        disks::unmount_pool(&self.env, true)?;
+        let unmounted = disks::unmount_pool(&self.env, true);
+        self.notify();
+        unmounted?;
         disks::unmount(&self.env, &self.layout()?.entries[&slot].mount)
     }
 

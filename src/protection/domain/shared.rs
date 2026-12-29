@@ -8,3 +8,4 @@ pub type SignKind = crate::inventory::domain::disk_health::SignKind;
 pub type StorageLayout = crate::provisioning::domain::storage_layout::StorageLayout;
 pub type ConfirmedOperation = crate::confirmation::domain::confirmed_operation::ConfirmedOperation;
 pub type OperationRecord = crate::journal::domain::operation_record::OperationRecord;
+pub type TrashBin = crate::sharing::domain::trash_bin::TrashBin;

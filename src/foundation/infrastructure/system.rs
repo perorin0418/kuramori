@@ -66,5 +66,5 @@ impl Clock for SystemClock {
 
 /// 本物の Pi で動かすときの環境。
 pub fn environment() -> super::env::Env {
-    super::env::Env { paths: super::env::Paths::new("/"), exec: std::sync::Arc::new(SystemExec), clock: std::sync::Arc::new(SystemClock) }
+    super::env::Env { paths: super::env::Paths::new("/"), exec: std::sync::Arc::new(SystemExec), clock: std::sync::Arc::new(SystemClock), secrets: Default::default() }
 }

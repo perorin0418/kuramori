@@ -3,8 +3,9 @@
 use crate::foundation::domain::port::{Clock, Cmd, Exec, Output};
 use crate::foundation::domain::problem::{Outcome, Problem};
 use crate::foundation::domain::timestamp::Timestamp;
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 #[derive(Clone, Debug)]
 pub struct Paths {
@@ -46,6 +47,35 @@ pub struct Env {
     pub paths: Paths,
     pub exec: Arc<dyn Exec>,
     pub clock: Arc<dyn Clock>,
+    /// ディスクに残さない値。プロセスが終わると消える。
+    pub secrets: Arc<Secrets>,
+}
+
+/// パスワードのように、保存してはいけない値を、確認を待つ間だけ持つ。
+#[derive(Default)]
+pub struct Secrets(Mutex<HashMap<String, String>>);
+
+impl Secrets {
+    /// 前に持っていた値は捨てる。待てる依頼は 1 つだけなので、残しておく必要が無い。
+    pub fn keep(&self, key: &str, value: &str) {
+        let mut kept = self.0.lock().unwrap_or_else(|e| e.into_inner());
+        kept.clear();
+        kept.insert(key.into(), value.into());
+    }
+
+    pub fn get(&self, key: &str) -> Option<String> {
+        self.0.lock().unwrap_or_else(|e| e.into_inner()).get(key).cloned()
+    }
+
+    pub fn forget(&self) {
+        self.0.lock().unwrap_or_else(|e| e.into_inner()).clear();
+    }
+}
+
+impl std::fmt::Debug for Secrets {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("Secrets")
+    }
 }
 
 impl Env {

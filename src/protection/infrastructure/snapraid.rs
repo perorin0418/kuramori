@@ -132,6 +132,37 @@ fn unescape(field: &str) -> String {
     out
 }
 
+/// 共有の直下の、消したファイルを移すフォルダ。
+mod trash {
+    use super::{Change, ChangeKind};
+    use crate::protection::domain::shared::TrashBin;
+
+    fn inside(path: &str) -> bool {
+        path.strip_prefix(TrashBin::FOLDER).is_some_and(|rest| rest.starts_with('/'))
+    }
+
+    /// ごみ箱の外にあったファイルがごみ箱へ移っていれば、元のパスの削除に数える。
+    /// ごみ箱の中にあったファイルが消えても、数えない（INV-0320）。
+    pub fn apply(changes: &mut Vec<Change>, log: &[Vec<String>]) {
+        changes.retain(|c| c.kind != ChangeKind::Removed || !inside(&c.path));
+        for l in log.iter().filter(|l| l.first().is_some_and(|f| f == "scan")) {
+            let moved = match (l.get(1).map(String::as_str), l.len()) {
+                (Some("move"), 5) => Some((&l[2], &l[3], &l[4])),
+                (Some("relocate"), 6) => Some((&l[2], &l[3], &l[5])),
+                _ => None,
+            };
+            if let Some((disk, from, to)) = moved
+                && !inside(from)
+                && inside(to)
+            {
+                changes.push(Change { kind: ChangeKind::Removed, disk: disk.clone(), path: from.clone() });
+            }
+        }
+        changes.sort();
+        changes.dedup();
+    }
+}
+
 /// パスを、ほかのファイルに当たらない -f の指定にする。
 pub fn filter(path: &str) -> String {
     let mut out = String::from("/");
@@ -180,6 +211,7 @@ pub fn diff(env: &Env) -> Outcome<Diff> {
             ));
         }
     }
+    trash::apply(&mut changes, &report.log);
     let unchanged = report.summary("exit") == Some("equal");
     Ok(Diff { changes, unchanged })
 }

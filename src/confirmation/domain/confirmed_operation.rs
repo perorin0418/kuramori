@@ -2,7 +2,7 @@
 
 use serde::{Deserialize, Serialize};
 
-/// 確認コードを求める 6 つの操作（POL-0501-SCOPE）。ここに無い操作には求めない。
+/// 確認コードを求める 7 つの操作（POL-0501-SCOPE）。ここに無い操作には求めない。
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum GuardedOperation {
@@ -12,11 +12,19 @@ pub enum GuardedOperation {
     PassSync,
     RaiseLimit,
     AcceptLoss,
+    SharePassword,
 }
 
 impl GuardedOperation {
-    pub const ALL: [GuardedOperation; 6] =
-        [Self::Initialize, Self::Restore, Self::RebuildParity, Self::PassSync, Self::RaiseLimit, Self::AcceptLoss];
+    pub const ALL: [GuardedOperation; 7] = [
+        Self::Initialize,
+        Self::Restore,
+        Self::RebuildParity,
+        Self::PassSync,
+        Self::RaiseLimit,
+        Self::AcceptLoss,
+        Self::SharePassword,
+    ];
 
     pub fn label(&self) -> &'static str {
         match self {
@@ -26,6 +34,7 @@ impl GuardedOperation {
             Self::PassSync => "件数の上限を超えた sync を 1 回だけ通す",
             Self::RaiseLimit => "件数の上限の引き上げ",
             Self::AcceptLoss => "復元できないファイルが残ったままの sync の再開",
+            Self::SharePassword => "共有フォルダのパスワードの設定",
         }
     }
 }

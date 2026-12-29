@@ -1,0 +1,168 @@
+//! ごみ箱の中で初めて見た日時の記録と、古いファイルの削除。
+
+use super::sharing::{OWNER, Sharing};
+use crate::foundation::domain::problem::Outcome;
+use crate::foundation::domain::timestamp::Timestamp;
+use crate::foundation::infrastructure::env::Env;
+use crate::foundation::infrastructure::store;
+use crate::journal::application::journal::{Ending, Journal};
+use crate::journal::domain::operation_record::{OperationKind, OperationOutcome};
+use crate::provisioning::application::pool::Pool;
+use crate::provisioning::domain::shared::DiskSlot;
+use crate::provisioning::domain::storage_pool::PoolState;
+use crate::sharing::domain::trash_bin::{FOLDER, LOW_SPACE, TrashBin};
+use std::collections::BTreeMap;
+use std::fs;
+use std::os::unix::fs::MetadataExt;
+use std::path::Path;
+
+/// 1 回の実行で消したもの。
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Purged {
+    pub deleted: Vec<String>,
+    pub failed: Vec<String>,
+}
+
+type Records = BTreeMap<String, TrashBin>;
+
+/// 1 台の HDD のごみ箱を調べるときの条件。
+struct Walk<'a> {
+    now: Timestamp,
+    /// 消してよいなら、「これより前に移したファイルだけ」を表す日時。
+    basis: Option<&'a Timestamp>,
+    uuid: &'a str,
+    old: &'a Records,
+    new: Records,
+    done: Purged,
+}
+
+impl Walk<'_> {
+    fn folder(&mut self, folder: &Path, relative: &str) {
+        let entries = match fs::read_dir(folder) {
+            Ok(entries) => entries,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return,
+            Err(e) => {
+                self.done.failed.push(format!("{relative}: {e}"));
+                // 読めないフォルダの記録は、残しておく。
+                let prefix = format!("{}/{relative}", self.uuid);
+                self.new.extend(self.old.iter().filter(|(k, _)| k.starts_with(&prefix)).map(|(k, v)| (k.clone(), v.clone())));
+                return;
+            }
+        };
+        for entry in entries.flatten() {
+            let path = entry.path();
+            let name = format!("{relative}/{}", entry.file_name().to_string_lossy());
+            let key = format!("{}/{name}", self.uuid);
+            let Ok(meta) = fs::symlink_metadata(&path) else {
+                if let Some(kept) = self.old.get(&key) {
+                    self.new.insert(key, kept.clone());
+                }
+                continue;
+            };
+            if meta.is_dir() {
+                self.folder(&path, &name);
+                // 中身を消して空になったフォルダは消す。空でなければ、消せずに残る。
+                if self.basis.is_some() {
+                    let _ = fs::remove_dir(&path);
+                }
+                continue;
+            }
+            let record = self
+                .old
+                .get(&key)
+                .filter(|r| r.is_same(meta.ino(), meta.size(), meta.mtime()))
+                .cloned()
+                .unwrap_or_else(|| TrashBin { inode: meta.ino(), size: meta.size(), modified: meta.mtime(), first_seen: self.now });
+            let moved = Timestamp::from_micros(meta.atime().max(meta.ctime()).saturating_mul(1_000_000), &self.now);
+            let due = self.basis.is_some_and(|basis| moved.is_some_and(|m| record.is_due(&m, &self.now, basis)));
+            if due {
+                match fs::remove_file(&path) {
+                    Ok(()) => {
+                        self.done.deleted.push(name);
+                        continue;
+                    }
+                    Err(e) => self.done.failed.push(format!("{name}: {e}")),
+                }
+            }
+            self.new.insert(key, record);
+        }
+    }
+}
+
+#[derive(Clone)]
+pub struct Trash {
+    env: Env,
+    pool: Pool,
+    sharing: Sharing,
+    journal: Journal,
+}
+
+impl Trash {
+    pub fn new(env: Env) -> Self {
+        Self { pool: Pool::new(env.clone()), sharing: Sharing::new(env.clone()), journal: Journal::new(env.clone()), env }
+    }
+
+    /// 初めて見た日時を記録し、`basis` があれば、30 日を過ぎたファイルを消す。
+    /// ファイルは、プール（mergerfs）の番号が再起動で変わることがあるので、HDD ごとに調べる。
+    pub fn purge(&self, basis: Option<&Timestamp>) -> Outcome<Purged> {
+        if !self.sharing.state()?.enabled {
+            return Ok(Purged::default());
+        }
+        let _lock = store::Lock::wait(&self.env.paths.run("trash.lock"))?;
+        let path = self.env.paths.var("trash.json");
+        let old: Records = store::load(&path)?.unwrap_or_default();
+        let writable = self.pool.state()? == PoolState::ReadWrite;
+        let (layout, states) = (self.pool.layout()?, self.pool.states()?);
+        let mut records = old.clone();
+        let mut done = Purged::default();
+        for slot in DiskSlot::DATA {
+            let ready = states.iter().any(|(s, st)| *s == slot && st.is_ready());
+            let Some(entry) = layout.entries.get(&slot).filter(|_| ready) else { continue };
+            let mut walk = Walk {
+                now: self.env.now(),
+                basis: basis.filter(|_| writable),
+                uuid: &entry.uuid,
+                old: &old,
+                new: Records::new(),
+                done: Purged::default(),
+            };
+            walk.folder(&self.env.paths.disk(slot.name()).join(FOLDER), FOLDER);
+            let prefix = format!("{}/", entry.uuid);
+            records.retain(|k, _| !k.starts_with(&prefix));
+            records.extend(walk.new);
+            done.deleted.extend(walk.done.deleted);
+            done.failed.extend(walk.done.failed);
+        }
+        store::save(&path, &records)?;
+        self.record(&done)?;
+        Ok(done)
+    }
+
+    /// 消したか、失敗した回だけを、1 件残す。
+    fn record(&self, done: &Purged) -> Outcome<()> {
+        if done.deleted.is_empty() && done.failed.is_empty() {
+            return Ok(());
+        }
+        let run = self.journal.begin(OWNER, OperationKind::TrashPurge, FOLDER, "")?;
+        let deleted = format!("30 日を過ぎたファイル {} 件を消しました。", done.deleted.len());
+        let (outcome, ending) = if done.failed.is_empty() {
+            (OperationOutcome::Succeeded, Ending::because(deleted).files(done.deleted.clone()))
+        } else {
+            let why = format!("{deleted}{} 件は消せませんでした。", done.failed.len());
+            let next = "画面の「状態」で HDD を確認してください。次の回に、もう一度消します。";
+            (OperationOutcome::Failed, Ending::because(why).next(next).files(done.failed.clone()))
+        };
+        self.journal.finish(OWNER, &run, outcome, ending)
+    }
+
+    /// データ用の 4 台のどれも、空きが少ないか。ごみ箱へ移せないと、削除したファイルは完全に消える。
+    pub fn is_low_on_space(&self) -> Outcome<bool> {
+        let mut free = vec![];
+        for slot in DiskSlot::DATA {
+            if let Some((size, used)) = self.pool.usage(slot)? {
+                free.push(size.saturating_sub(used));
+            }
+        }
+        Ok(!free.is_empty() && free.iter().all(|f| *f < LOW_SPACE))
+    }
+}

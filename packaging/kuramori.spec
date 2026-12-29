@@ -37,7 +37,7 @@ install -dm 0755 %{buildroot}%{_sysconfdir}/kuramori
 install -dm 0700 %{buildroot}%{_sharedstatedir}/kuramori
 
 %post
-%systemd_post kuramori.service kuramori-sync.timer kuramori-scrub.timer
+%systemd_post kuramori.service kuramori-sync.timer kuramori-scrub.timer kuramori-purge.timer
 %tmpfiles_create_package kuramori %{kuramori_source}/packaging/tmpfiles/kuramori.conf
 # 新しく入れたときだけ許可する。更新では、人が変えた設定を戻さない。
 # いま有効な設定には、この番号だけを加える。reload すると、ほかの一時的な許可が消える。
@@ -52,7 +52,7 @@ if [ $1 -eq 1 ]; then
 fi
 
 %preun
-%systemd_preun kuramori.service kuramori-sync.timer kuramori-scrub.timer
+%systemd_preun kuramori.service kuramori-sync.timer kuramori-scrub.timer kuramori-purge.timer
 if [ $1 -eq 0 ]; then
     if firewall-cmd --state >/dev/null 2>&1; then
         firewall-cmd --quiet --permanent --remove-service=kuramori || :
@@ -65,7 +65,7 @@ fi
 %postun
 %systemd_postun_with_restart kuramori.service
 # 動いている sync と scrub は止めない。新しい実行ファイルは、次の回から使われる。
-%systemd_postun kuramori-sync.service kuramori-scrub.service
+%systemd_postun kuramori-sync.service kuramori-scrub.service kuramori-purge.service
 
 %files
 %license %{_licensedir}/kuramori
@@ -75,6 +75,8 @@ fi
 %{_unitdir}/kuramori-sync.timer
 %{_unitdir}/kuramori-scrub.service
 %{_unitdir}/kuramori-scrub.timer
+%{_unitdir}/kuramori-purge.service
+%{_unitdir}/kuramori-purge.timer
 %{_prefix}/lib/firewalld/services/kuramori.xml
 %{_tmpfilesdir}/kuramori.conf
 # 中のファイルはアプリが作る。RPM は持たないので、更新でも削除でも残る。

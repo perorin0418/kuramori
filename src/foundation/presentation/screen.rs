@@ -11,6 +11,8 @@ use crate::html;
 pub struct Desk {
     pub env: Env,
     pub jobs: Jobs,
+    /// 画面を開いたときのホスト名か IP アドレス（ポートを除く）。
+    pub host: String,
 }
 
 /// フォームから受け付ける操作。
@@ -73,8 +75,15 @@ impl Advice {
     }
 }
 
-pub const PAGES: [(&str, &str); 6] =
-    [("/", "状態"), ("/build", "構築"), ("/restore", "復元"), ("/replace", "交換"), ("/history", "履歴"), ("/settings", "設定")];
+pub const PAGES: [(&str, &str); 7] = [
+    ("/", "状態"),
+    ("/build", "構築"),
+    ("/restore", "復元"),
+    ("/replace", "交換"),
+    ("/share", "共有"),
+    ("/history", "履歴"),
+    ("/settings", "設定"),
+];
 
 pub struct Page {
     pub path: &'static str,

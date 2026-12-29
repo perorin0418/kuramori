@@ -18,6 +18,8 @@ pub enum OperationKind {
     Replacement,
     Confirmation,
     Overdue,
+    Share,
+    TrashPurge,
 }
 
 impl OperationKind {
@@ -35,6 +37,8 @@ impl OperationKind {
             Self::Replacement => "HDD の交換",
             Self::Confirmation => "操作の確認",
             Self::Overdue => "日数の超過",
+            Self::Share => "ファイル共有",
+            Self::TrashPurge => "ごみ箱の自動削除",
         }
     }
 }

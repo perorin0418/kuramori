@@ -121,6 +121,7 @@ pub mod protection {
         pub mod limits;
         pub mod parity_state;
         pub mod pass;
+        pub mod purge;
         pub mod runner;
         pub mod service;
         pub mod trial;
@@ -153,6 +154,25 @@ pub mod recovery {
     pub mod presentation {
         pub mod replacement;
         pub mod restore;
+    }
+}
+
+pub mod sharing {
+    pub mod domain {
+        pub mod share_account;
+        pub mod shared;
+        pub mod shared_folder;
+        pub mod trash_bin;
+    }
+    pub mod application {
+        pub mod sharing;
+        pub mod trash;
+    }
+    pub mod infrastructure {
+        pub mod samba;
+    }
+    pub mod presentation {
+        pub mod share;
     }
 }
 

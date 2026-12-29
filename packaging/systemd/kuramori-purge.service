@@ -1,0 +1,7 @@
+[Unit]
+Description=kuramori: delete files older than 30 days from the shared trash
+After=local-fs.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/kuramori purge-trash
