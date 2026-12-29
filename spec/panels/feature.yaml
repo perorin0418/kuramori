@@ -1,30 +1,32 @@
 format: sdh/panel@1
 bundle: feature
-story: STORY-0001
-delegation: "2026-12-28T12:48:20Z"
+story: STORY-0002-SHARE
+delegation: "2026-12-29T13:57:24Z"
 round: 1
 result: approved
-at: "2026-12-28T13:15:15Z"
-tool_version: 0.12.0
+at: "2026-12-29T14:34:16Z"
+tool_version: 0.12.6
 files:
     - path: spec/contexts/confirmation/model.yaml
-      blob: 9d50bfced9d8d4dc5194bab766f1bd3bcd374333
+      blob: e2f01ab29e8e6a2544632f86b1b13aad09ed40fd
     - path: spec/contexts/inventory/model.yaml
       blob: 7f69fe2c6e27ba315752d8ce5c121ef72a5e2942
     - path: spec/contexts/journal/model.yaml
       blob: 48269b850503c5c4b68a27caa250cc30a876928c
     - path: spec/contexts/protection/model.yaml
-      blob: 688c7aad83528f2497de275e1aa1f218c7fcd0e7
+      blob: bcbd08f5573e33a96a4f8d6cbecc78b47bf0e817
     - path: spec/contexts/provisioning/model.yaml
-      blob: f038c16d1934898a262481513500258b32b93507
+      blob: db095176efb57cf065dace05dcaf656b14bc69dc
     - path: spec/contexts/recovery/model.yaml
       blob: ea095884475b7ad6583b17408235c9c489fdfd4a
+    - path: spec/contexts/sharing/model.yaml
+      blob: f1bc010e4671262a308bf43e2d8512276feda9bc
     - path: spec/features/FEAT-0001-SURVEY.yaml
       blob: b4531d327d8dc9d44698ba59ccfcb49e3f5180d1
     - path: spec/features/FEAT-0002-SOFTWARE.yaml
-      blob: ba74da746c798e228e328113aa04a1c26688730b
+      blob: a0e284d13da094feaec44442ca6df263c045aab1
     - path: spec/features/FEAT-0003-CONFIRM.yaml
-      blob: 9bb77450c51d0931eb75dedd9b106e0ce4170a88
+      blob: ca7b5a693741b163882a7c5c0ee31a80cf10cf91
     - path: spec/features/FEAT-0004-INITIALIZE.yaml
       blob: f275f9cc7a9d3c39ed36ef62d4efdad1ef9b5691
     - path: spec/features/FEAT-0005-BUILD.yaml
@@ -45,6 +47,10 @@ files:
       blob: 9e71225cc48515bce0a4c4b6a884638c37aefa09
     - path: spec/features/FEAT-0013-ACCESS.yaml
       blob: fb4acdec958369d1ede2fa590fd30e81f1128557
+    - path: spec/features/FEAT-0014-SHARE.yaml
+      blob: ec013896bf6853e9cb6bb0f6b47830e05dbc8f22
+    - path: spec/features/FEAT-0015-TRASH.yaml
+      blob: 0ef5bbf8232e12c93621c0b193a91be3a1ec64e1
     - path: spec/flows/FLOW-0001-DISK-IDENTITY.yaml
       blob: 9b8e053586d8a568b5a636ad1e71e9cc46631a35
     - path: spec/flows/FLOW-0002-CONFIRMED-TARGET.yaml
@@ -67,44 +73,45 @@ files:
       blob: 51d6159a1145820c62a6cd0fa43cb5fd02cd0ae7
     - path: spec/flows/FLOW-0011-SYNC-RECORD.yaml
       blob: 81e8c977130478498cf4a7c3e2947db668ae7dae
+    - path: spec/flows/FLOW-0012-CONFIRMED-PASSWORD.yaml
+      blob: fdefaf1d8fc9a678934fbb30d7a6e4b38d728b93
+    - path: spec/flows/FLOW-0013-TRASH-COUNT.yaml
+      blob: 140d06ed722a2daaa1cfee486c5c5ccf1860edee
+    - path: spec/flows/FLOW-0014-SHARE-REMOUNT.yaml
+      blob: f6a5625a31afee9174069a41f0d3fd69fb3b71f5
 votes:
     - panelist: advocate-1
       stance: advocate
       vote: approve
-      reason: STORY-0001 の最後の答え「なおして」に対し、利用者が止まった場面そのもの(公式は fc44 用までで、このアプリのリリースに fc45 の aarch64 用がある)が AC-0002-10 で「取得され、dnf で入る」と決まり、構築を画面だけで進められるようになる。取得元を示してからの了承(AC-0002-16・17・19)と、どちらにも無いか一覧を読めないときの中止と理由の表示(AC-0002-06・13・14)もあり、前の答え「了承を得てから入れる」「無ければ入れずに止まって伝える」とも INV-0202 とも合うので、実装へ進めてよい。
+      reason: STORY-0002-SHARE の開く・保存・削除、パスワードと確認コード、30 日のごみ箱と件数への算入、止まっている間は消さないことが要求と受け入れ基準にそろい、追加の REQ-0015-08 で 30 日後の自動削除が実際に動くことと、REQ-0014-12 で家の中の端末だけが使うことも要求になったので、次の工程へ進めてよい。
       concerns:
-          - AC-0002-10 などは応答の実例での合格になり得るので、v0.0.2 の公開後に本物の GitHub を読む試験(ENV-0001)の結果を残し、Pi 4 でソフトの導入が終わるまでは直ったと言い切らない。
-          - 新しい Fedora 用の RPM がどちらにも無ければまた止まるので、Fedora を上げる前にこのアプリのリリースを確かめるよう、作業の終わりに利用者へ伝える(止まったときに次にすることは AC-0002-06 で示される)。
-          - ENV-0005 の contexts に provisioning が無い件は、アプリの動きに影響しないので残してよいが、次に検査範囲を変えるときに忘れず直す。
+          - REQ-0014-12 はグローバル IPv6 を拒否するので、家の中の端末がその形のアドレスでつなぐと使えないため、verify では案内どおり IPv4 のアドレスを入力してスマホと PC から接続できることを確かめる。
+          - REQ-0003-01 は「データを失う操作」と書いていてパスワードの設定が読み取りにくいので、verify では共有のパスワードの依頼が kuramori code に表示され、そこにパスワードが出ないことを確かめる。
     - panelist: advocate-2
       stance: advocate
       vote: approve
-      reason: REQ-0002-03 と AC-0002-10 で、公式に合う RPM が無い Fedora 45 の Pi 4 でも、了承すればアプリが mergerfs を入れられ、STORY-0001 の「構築で必要ソフトをインストールする」という指摘と「なおして」に応えている。取得元を示してから了承を得ること、どちらにも無ければ入れずに止まって伝えることも人の答えに合い、読めない・ハッシュ値が違う・示した後に変わった場合まで受入基準があるので、次の工程が迷わず進める。
+      reason: 追加の REQ-0015-08-TIMER は「30 日残してから自動で消す」という答えが実際に毎日動くことを、REQ-0014-12-LANONLY は「家の中の PC とスマホから」に範囲を限ることを受け入れ条件つきで決めており、STORY-0002-SHARE に沿う。開く・保存・削除と他の答えを受ける要求も前回のとおりそろっているので、次の工程へ進めてよい。
       concerns:
-          - コードはまだ直しておらず、この仕様で実際に構築が進むことは確かめられていない。実装と検証の工程で AC-0002-10〜22 のテストを、v0.0.2 の公開後に本物の GitHub と Pi 4 の実機での導入を確かめる。
-          - 公式に合う RPM があっても GitHub がハッシュ値を示していなければ、このアプリのリリースに切り替わらず構築が止まる。安全側の決め方なのでこのままでよいが、画面で理由と次にすることが分かるようにする。
-          - ENV-0005-DEVICE-UNPLUG の contexts に provisioning が無い件は、アプリの動きに影響しないので後回しでよい。次に検査範囲を変えるときに忘れず直す。
+          - REQ-0014-12 はグローバル IPv6 アドレスからの接続を拒否するので、画面を名前で開いて接続先がその名前になると、家の中の端末でも IPv6 でつないで拒否されないかを、verify の工程で実機で確かめる。
+          - 初めて見た日時の記録が再起動やマウントし直しの後も照合でき、30 日を過ぎたら消えることを、verify の工程で mergerfs の上で確かめる（アクセス時刻がサムネイル作成で延び続けないかも合わせて見る）。
+          - 空きの警告はすべてのデータ用 HDD が 50 GB 未満のときだけなので、1 台だけが満杯でも完全に消えることがないかを ENV-0011 で確かめる。
     - panelist: neutral-1
       stance: neutral
       vote: approve
-      reason: STORY-0001 の「足りないソフトは画面に示し、了承を得てからアプリが入れる」と最後の答え「なおして」に、公式に合う RPM が無いときの切り替え（AC-0002-10）、了承の前の取得元の表示（AC-0002-16）、どちらにも無いか一覧を読めないときの中止（AC-0002-06・13・14・20）で応えている。INV-0202-MERGERFS とも合い、前の票で挙げた REQ-0002-03 と AC-0002-06・07 の食い違いも無くなったので、テストとコードを迷わず書ける。
+      reason: 家の端末から開く・保存・削除、30 日のごみ箱と自動削除という要求と人の答えに合っている。追加の REQ-0015-08 と AC-0015-31 で自動削除が実際に毎日動くことが、REQ-0014-12 と AC-0014-31 で「家の中の」端末に限ることが決まり、次の verify へ進める。
       concerns:
-          - （実装で必ず）取得元の結果を 5〜10 分使い回すので、導入のときに違いが見つかったら、使い回しの結果も新しくしてから示し直す。古いままだと、了承と拒否が繰り返されて構築が進まない（AC-0002-17・19 の試験で、示し直した後の再了承で入ることまで確かめる）。
-          - （検証と報告で）受入基準は応答の実例での試験なので、合格しても Pi 4 で構築が進む証拠にはならない。公開後に ENV-0001 を本物の GitHub で確かめ、実機での導入は未確認と人に伝える。
-          - （次に検査範囲を変えるとき）ENV-0005-DEVICE-UNPLUG の contexts に provisioning が無い件は、REQ-0006-01 から ENV-0005 への結び付きがあり動きに影響しないので、今は残してよい。
+          - 再起動をまたいでも初めて見た日時の記録が照合できる受け入れ条件が無く、mergerfs ではデバイスや inode 番号が変わる可能性があり(未確認)、変わると 30 日の起点が戻り続けて消えないので、verify で再起動後の自動削除を確かめる。
+          - REQ-0014-12 は IPv6 のグローバルアドレスで来る家の中の端末も拒否するので、verify で実際の PC とスマホから、画面に示す接続先でつながることを確かめる。
+          - REQ-0015-02 の警告は全データ用 HDD が 50 GB 未満のときだけなので、一部の HDD だけが満杯のときに消したファイルが完全に消えないことを mergerfs 上で確かめる。
     - panelist: skeptic-1
       stance: skeptic
       vote: approve
-      reason: STORY-0001 の最後の答え「なおして」に照らすと、FEAT-0002-SOFTWARE は公式に合う RPM が無いときだけこのアプリのリリースから入れることを REQ-0002-03-RPM と AC-0002-10・21 で決めていて、Fedora 45 で構築が止まる困りごとが解ける。前の答え「了承を得てから入れる」「無ければ入れずに止まって伝える」も、取得元の表示、示した後の変化、片方の一覧を読めないとき、ハッシュ値の不一致まで受入基準があり、INV-0202-MERGERFS とも合うので、テストと実装へ迷わず進める。
+      reason: 追加の REQ-0015-08 と AC-0015-31 で 30 日後の自動削除が実際に動くことが、REQ-0014-12 と AC-0014-31 で家の中の端末だけが使えることが確かめられるようになりました。STORY-0002-SHARE の開く・保存・削除と、人の答えに沿っていて、次の verify へ進めます。
       concerns:
-          - ハッシュ値を確かめられないとき（AC-0002-12）と一覧を読めないとき（AC-0002-13・14・18・20）は、示す理由だけが決まっていて次の操作が書かれていないので、STORY-0001 の答え「誤りは原因と次の操作を書く」に合わせ、実装の文に次にすることも入れる。
-          - このアプリは「リリースのたびに mergerfs の RPM を置く」（spec/detail/FEAT-0002-SOFTWARE.md）ことが前提で、作る RPM は Fedora 45 用だけなので、新しい Fedora が出たら RPM を足すまで AC-0002-06 の停止になることを、作業の終わりに利用者へ伝える。
-          - 受入基準は応答の実例で確かめるものなので、v0.0.2 の公開後に ENV-0001-MERGERFS-RPM を本物の GitHub で確かめ、Pi 4 の実機での導入は確認できるまで未確認と伝える。
+          - 実装向け（差し戻さない）：プールの所有者でないユーザーが Pi 側で作ったファイルは共有から削除できない場合があるので、画面の説明に書くとよいです。
     - panelist: skeptic-2
       stance: skeptic
       vote: approve
-      reason: FEAT-0002 は、公式を先にし、無いと確かめたときだけこのアプリのリリースから入れ、どちらにも無ければ止まって伝えると決めており、STORY-0001 の「足りないソフトは了承を得てからアプリが入れる」と最後の答え「なおして」に応えている。前の票で求めた 4 つの場面（公式に無い・公式を読めない・このアプリを読めない・取得元の表示）と、prerelease を両方で選ばないことが AC-0002-07・10・13・14・16 に入り、INV-0201・INV-0202 とも食い違わないので、テストとコードへ進めてよい。
+      reason: 前回の反対理由は解消しました。REQ-0015-08-TIMER と AC-0015-31 で、共有を始めたら自動削除のタイマーが有効になり、毎日 5:00 に動き、逃した回は起動時に動くことまで確かめられるので、STORY-0002-SHARE の答え「30 日残してから自動で消す」に応えています。
       concerns:
-          - 実装で必ず確かめる：いまの packages.rs の parse_releases は、応答が一覧（配列）でないと空の一覧として返すので、「読めない」が「合うものが無い」に化けてこのアプリのリリースへ切り替わる。AC-0002-13 と 14 のテストに、通信の失敗だけでなく、JSON だが一覧でない応答も入れる。
-          - 実装で必ず確かめる：いまの download は、GitHub がハッシュ値を示さないとき照合せずに通し、取得元も公式の URL だけを許す。AC-0002-12 は両方の取得元で、値の不一致と値が無い場合の計 4 通りを試す。
-          - 取得元が変わって中止した後（AC-0002-17・19）は、10 分使い回す結果も捨てて新しい結果に替える。古い表示のままだと、了承し直しても中止が続く。AC-0002-19 の then には示し直すことが書かれていないが、REQ-0002-05 にあるので差し戻さず、テストで両方とも確かめる。
+          - '次の工程への注意: AC-0015-31 は Persistent=true の値で逃した回の実行を確かめる形なので、タイマーの有効化は、共有を始める操作の中で行われることを試験で確かめる（RPM の導入だけで有効になっても合格する書き方にしない）。'

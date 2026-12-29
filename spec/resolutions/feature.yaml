@@ -1,0 +1,11 @@
+format: sdh/resolutions@1
+bundle: feature
+entries:
+    - key: R7:req-REQ-0003-02-SCOPE
+      rule: R7
+      title: 安全に関わる語（権限・パスワードなど）を含む要求が 7 件あります。この内容でよいですか。
+      how: accepted
+      note: そのままでよい。確認コードを求める 7 つの操作は STORY-0001 の 6 つに人の答えの共有パスワード設定を足したもので、求めない操作も AC-0003-06 で確かめられる。
+      by: ai-panel
+      at: "2026-12-29T14:34:16Z"
+      via: panel
