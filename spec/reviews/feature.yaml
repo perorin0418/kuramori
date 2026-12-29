@@ -1,7 +1,7 @@
 format: sdh/review@1
 bundle: feature
-round: 2
-at: "2026-12-29T14:33:21Z"
+round: 3
+at: "2026-12-29T14:33:40Z"
 tool_version: 0.12.6
 files:
     - path: spec/contexts/confirmation/model.yaml
@@ -47,7 +47,7 @@ files:
     - path: spec/features/FEAT-0014-SHARE.yaml
       blob: ec013896bf6853e9cb6bb0f6b47830e05dbc8f22
     - path: spec/features/FEAT-0015-TRASH.yaml
-      blob: e65c9944bd323bc107e5452c6601343bc9fb8793
+      blob: 0ef5bbf8232e12c93621c0b193a91be3a1ec64e1
     - path: spec/flows/FLOW-0001-DISK-IDENTITY.yaml
       blob: 9b8e053586d8a568b5a636ad1e71e9cc46631a35
     - path: spec/flows/FLOW-0002-CONFIRMED-TARGET.yaml
