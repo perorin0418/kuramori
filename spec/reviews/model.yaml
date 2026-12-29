@@ -1,11 +1,11 @@
 format: sdh/review@1
 bundle: model
 round: 1
-at: "2026-12-28T13:01:55Z"
-tool_version: 0.10.0
+at: "2026-12-29T14:24:43Z"
+tool_version: 0.12.0
 files:
     - path: spec/contexts/confirmation/model.yaml
-      blob: 9d50bfced9d8d4dc5194bab766f1bd3bcd374333
+      blob: e2f01ab29e8e6a2544632f86b1b13aad09ed40fd
     - path: spec/contexts/foundation/model.yaml
       blob: 35f0af738b3e52cf9bdcfb659ef7e6e2e2cfa36c
     - path: spec/contexts/inventory/model.yaml
@@ -13,13 +13,15 @@ files:
     - path: spec/contexts/journal/model.yaml
       blob: 48269b850503c5c4b68a27caa250cc30a876928c
     - path: spec/contexts/protection/model.yaml
-      blob: 688c7aad83528f2497de275e1aa1f218c7fcd0e7
+      blob: 32259686e83554ca41d377685e50548104425135
     - path: spec/contexts/provisioning/model.yaml
-      blob: f038c16d1934898a262481513500258b32b93507
+      blob: db095176efb57cf065dace05dcaf656b14bc69dc
     - path: spec/contexts/recovery/model.yaml
       blob: ea095884475b7ad6583b17408235c9c489fdfd4a
+    - path: spec/contexts/sharing/model.yaml
+      blob: 9844d3fbaf7817a63698802fdd70f8a0f7a5f147
     - path: spec/field.yaml
-      blob: e1645ad721fdf66dce25dae153f36aaa5b11be79
+      blob: 9a1214b6f01e10b4e7152a7792f770abcdc0e5bd
     - path: spec/flows/FLOW-0001-DISK-IDENTITY.yaml
       blob: 9b8e053586d8a568b5a636ad1e71e9cc46631a35
     - path: spec/flows/FLOW-0002-CONFIRMED-TARGET.yaml
@@ -42,10 +44,16 @@ files:
       blob: 51d6159a1145820c62a6cd0fa43cb5fd02cd0ae7
     - path: spec/flows/FLOW-0011-SYNC-RECORD.yaml
       blob: 81e8c977130478498cf4a7c3e2947db668ae7dae
+    - path: spec/flows/FLOW-0012-CONFIRMED-PASSWORD.yaml
+      blob: fdefaf1d8fc9a678934fbb30d7a6e4b38d728b93
+    - path: spec/flows/FLOW-0013-TRASH-COUNT.yaml
+      blob: 140d06ed722a2daaa1cfee486c5c5ccf1860edee
+    - path: spec/flows/FLOW-0014-SHARE-REMOUNT.yaml
+      blob: f6a5625a31afee9174069a41f0d3fd69fb3b71f5
     - path: spec/strategic/context-map.yaml
-      blob: 19c39a5b1816d6e7d3e86bd61dc8a62e8e935f90
+      blob: 15e3c452ee0e7f83964c24c6995f5925cf4a253b
     - path: spec/strategic/glossary.yaml
-      blob: 13af97f74d911b1a4654cd3e6b6a25c953ac75bd
+      blob: cde8f863996fb0a2ae81d20e15ef5ac520264f65
     - path: spec/strategic/quality.yaml
       blob: 740f838e7a99f6503412526104abcb69ac7f189c
 reviews:
