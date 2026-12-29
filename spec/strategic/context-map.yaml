@@ -168,7 +168,7 @@ relations:
     downstream: protection
     pattern: customer-supplier
     carries: [TrashBin]
-    rationale: "人から聞いた（STORY-0002-SHARE の問い）：ごみ箱へ移したファイルも sync を止める件数に数える。sync が止まっている間は、30 日を過ぎてもごみ箱から消さない。AI が決めた：依存を 1 方向にするため、どこがごみ箱かと消し方は sharing が持ち、いつ消してよいかは protection が判定して sharing に依頼する"
+    rationale: "人から聞いた（STORY-0002-SHARE の問い）：ごみ箱へ移したファイルも sync を止める件数に数える。sync が止まっている間（停止のほか、見送りと失敗が解けていない間を含む）は、30 日を過ぎてもごみ箱から消さない。AI が決めた：依存を 1 方向にするため、どこがごみ箱かと消し方は sharing が持ち、いつ消してよいかは protection が判定して sharing に依頼する"
 public_contracts:
   - name: ブラウザーの画面
     kind: Web の画面
@@ -195,7 +195,7 @@ public_contracts:
         data: "引数なし。設定は /etc/kuramori から読む"
         change_risk: "名前を変えると、前のバージョンのユニットからサービスが起動しなくなる"
       - name: kuramori purge-trash
-        description: systemd のタイマーが 1 日 1 回実行し、ごみ箱に移してから 30 日を過ぎ、その後に sync が成功したファイルを消す。sync が止まっている間は消さない
+        description: systemd のタイマーが 1 日 1 回実行し、ごみ箱に移してから 30 日を過ぎ、その後に sync が成功したファイルを消す。直近の sync が成功していないとき、sync が停止しているとき、消す直前の HDD の点検が通らないときは消さない
         data: "引数なし。結果をログに出し、成功は終了コード 0、失敗は 0 以外を返す"
         change_risk: "日数を短くすると、利用者が戻すつもりのファイルが消える。名前を変えると、前のバージョンのタイマーから実行できず、ごみ箱が増え続ける"
   - name: Samba の共有フォルダ

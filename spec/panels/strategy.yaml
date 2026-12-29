@@ -1,11 +1,11 @@
 format: sdh/panel@1
 bundle: strategy
-story: STORY-0001
-delegation: "2026-12-28T12:48:20Z"
+story: STORY-0002-SHARE
+delegation: "2026-12-29T13:57:24Z"
 round: 1
-result: approved
-at: "2026-12-28T13:08:32Z"
-tool_version: 0.12.0
+result: rejected
+at: "2026-12-29T14:09:30Z"
+tool_version: 0.12.6
 files:
     - path: spec/flows/FLOW-0001-DISK-IDENTITY.yaml
       blob: 9b8e053586d8a568b5a636ad1e71e9cc46631a35
@@ -29,43 +29,53 @@ files:
       blob: 51d6159a1145820c62a6cd0fa43cb5fd02cd0ae7
     - path: spec/flows/FLOW-0011-SYNC-RECORD.yaml
       blob: 81e8c977130478498cf4a7c3e2947db668ae7dae
+    - path: spec/flows/FLOW-0012-CONFIRMED-PASSWORD.yaml
+      blob: fdefaf1d8fc9a678934fbb30d7a6e4b38d728b93
+    - path: spec/flows/FLOW-0013-TRASH-COUNT.yaml
+      blob: d7edd6250d783b025d091e4b13f85268bcaf873b
+    - path: spec/flows/FLOW-0014-SHARE-REMOUNT.yaml
+      blob: f6a5625a31afee9174069a41f0d3fd69fb3b71f5
     - path: spec/strategic/context-map.yaml
-      blob: 19c39a5b1816d6e7d3e86bd61dc8a62e8e935f90
+      blob: 266f7d9f478b8629bd35116d046887839e229ca3
     - path: spec/strategic/glossary.yaml
-      blob: 13af97f74d911b1a4654cd3e6b6a25c953ac75bd
+      blob: cde8f863996fb0a2ae81d20e15ef5ac520264f65
     - path: spec/strategic/quality.yaml
       blob: 740f838e7a99f6503412526104abcb69ac7f189c
 votes:
     - panelist: advocate-1
       stance: advocate
-      vote: approve
-      reason: STORY-0001 の最後の答え「なおして」に沿い、公式に合う RPM が無いときにこのアプリの正式版のリリースから入れる配布物が、ファイル名の形・配る CPU の種類・壊れる変更まで決まっていて、「1 つのフォルダにまとめて使いたい」の入口で止まる問題を解く形になっているので、次へ進めてよい。
+      vote: reject
+      reason: STORY-0002-SHARE の開く・保存・削除、1 組のパスワードと確認コード、30 日のごみ箱と件数への算入は流れと公開契約にそろっているが、E2E-0016 は件数超過などの「見送り」の間も自動削除を許し、「sync が止まっている間は消さずに残す」という人の答えに背く。直す箇所は自動削除の条件だけで、ほかは次へ進めてよい。
       concerns:
-          - 新しい Fedora 用の RPM をどこにも置いていないと、また構築が止まることが change_risk に書かれているので、Fedora を上げる前に RPM を足す必要があることを、作業の終わりに利用者へ伝える。
-          - 配るのは aarch64 だけなので、開発用の x86_64 では、公式に合う RPM が無ければ中止になる。動作の対象は Pi 4 だけという答えに合うので、直す必要は無い。
+          - 直すこと：E2E-0016 の条件は「sync の停止（SyncHold）が 1 つも無い」だけなので、件数超過の見送りが何日続いても古いごみ箱のファイルが消える。人は件数超過も「sync を止めて知らせる」と呼んでおり、大量に消した直後の復元を損なうので、見送りが解けていない間（最後の sync の試みが成功していない間）は消さないと書き足す。
+          - 直すこと：HDD の欠けや違う HDD のマウントも停止ではなく見送りなので、削除の実行時にも構成の 5 台を点検し、1 台でも合わなければ消さないことを E2E-0016 に含める（REL-0024、公開契約の kuramori purge-trash、用語も同じ言い方にそろえる）。
     - panelist: advocate-2
       stance: advocate
       vote: approve
-      reason: 公開契約「mergerfs の RPM」に、探す場所・ファイル名の形・バージョンの読み方・aarch64 だけ配ることが決まり、画面から構築を終えたいという STORY-0001 の求めを、次の工程が迷わず実現できる。RPM を消す・置き忘れる・ソースを変える危険も書かれている。
+      reason: STORY-0002-SHARE の「PC とスマホから開き、保存・削除できる」は共有コンテキスト sharing と smb://<Pi のアドレス>/pool の公開契約が受け、答え（パスワード 1 組・確認コード・ごみ箱 30 日・件数への算入・停止中は消さない）も FLOW-0012〜0014 と REL-0021・0024 に反映されている。ストーリーに応えられなくなる欠けは見つからず、次の工程へ進めてよい。
       concerns:
-          - RPM を置いたリリースを消すと、導入済みの kuramori の構築が止まる。古いリリースを整理するときに消さないよう、利用者へ伝える。
+          - E2E-0016 の削除条件は「停止が 1 つも無い」だけで見送り（HDD の欠け・違う HDD のマウント）を含まないので、次の工程で削除の直前にも構成の 5 台と健康状態を点検し、欠けや兆候があれば消さないと決める必要がある（sync が次に走るまでは停止が付かない）。
+          - 今の snapraid.conf は .Trash-*/ などを sync の対象から外しているので（前の工程の合議の指摘）、次の工程でごみ箱の名前を除外に当たらないものに決めないと、ごみ箱の中身がパリティで守られない。
     - panelist: neutral-1
       stance: neutral
-      vote: approve
-      reason: 「足りないソフトは了承を得てからアプリが入れる」と最後の答え「なおして」に応える配布物が公開契約になり、aarch64 だけ配ること、正式版の一覧から探すこと、バージョンをファイル名から読むことまで決まっているので、次の工程が迷わない。
+      vote: reject
+      reason: ファイル共有・パスワード 1 組と確認コード・ごみ箱へ移した分の件数算入はストーリーに応えるが、E2E-0016 は「sync の停止」が無ければ消せるため、件数超過で sync が見送られている間も 30 日を過ぎたごみ箱のファイルが消え、「sync が止まっている間は消さずに残す」という答えと食い違う。
       concerns:
-          - （実装で必ず）src/provisioning/infrastructure/packages.rs の取得元は、まだ公式のリリースだけ。このアプリの一覧を足すとき、バージョンをタグでなくファイル名から読むことを試験で確かめる。
-          - （人に伝える）新しい Fedora 用の RPM をどのリリースにも置いていなければ、同じ所で止まる。change_risk にも書かれているので、Fedora を上げる前に確かめるよう利用者に伝える。
+          - 用語集では件数超過は「見送り(SyncSkip)」で「停止(SyncHold)」ではないが、利用者の問いと答えは件数超過も「sync を止める」と呼んでおり、この間に消すと壊れた HDD のデータを戻しきれなくなることがある。
+          - '直すこと: E2E-0016 の条件を「直近の sync が成功で終わっていて(見送り・停止・失敗のままでなく)、停止も無い」などに改め、REL-0024 の rationale と公開契約 kuramori purge-trash の説明もそろえる。'
+          - '次の工程への持ち越し: ごみ箱のフォルダ名が snapraid.conf の除外(.Trash-*/ など)に当たらないことを決める(当たると中身がパリティで守られない)。'
     - panelist: skeptic-1
       stance: skeptic
-      vote: approve
-      reason: STORY-0001 の最後の答えに照らすと、公開契約「mergerfs の RPM」に、公式に無いときだけ使うこと、aarch64 だけ配ること、バージョンをファイル名から読むこと、変えたときの危険が書かれていて、導入済みの kuramori が Fedora 45 用の RPM を見つけるのに必要なことが決まっている。
+      vote: reject
+      reason: STORY-0002-SHARE の答え「sync が止まっている間は消さずに残す（壊れた HDD のデータを戻しきれなくなるのを防ぐ）」に対し、E2E-0016-TRASH-PURGE は「sync の停止（SyncHold）が 1 つも無い」しか見ないため、sync が見送り・失敗で止まっている間や HDD が欠けた直後にも、自動削除が動けます。
       concerns:
-          - 今の src/provisioning/infrastructure/packages.rs はバージョンをリリースのタグから読むので、このアプリのリリースにそのまま使うと 0.0.2 などと読んで 2.41.0 未満と判定するため、実装では契約のとおりファイル名から読み、その受入基準とテストを足す。
-          - 一覧の取得は今 30 件までなので、このアプリのリリースが増えたときに、RPM を置いた古いリリースが一覧から外れないように、実装で全ページを読むか、毎回のリリースに RPM を置く。
+          - 件数の超過と HDD の欠け・違う HDD のマウントは、用語では停止でなく見送り（SyncSkip）です（FEAT-0008 でも見送り）。E2E-0016 では、最後の成功より前にごみ箱へ移した 30 日超のファイルがこの間も消え、大量削除や故障した HDD の復元に必要なデータが欠けます。「直近の sync が成功で終わっている（その後に見送り・停止・失敗が無い）」を条件に加え、FLOW-0013、REL-0024、公開契約の kuramori purge-trash を同じ内容にそろえてください。
+          - 昼に HDD が故障・切断した場合は、次の夜の sync まで停止も見送りも記録されません。消す直前にも sync の直前と同じ点検（構成の HDD がそろっていること、新しい故障の兆候が無いこと）を通り、通らなければ消さないことを E2E-0016 に加えてください。
     - panelist: skeptic-2
       stance: skeptic
-      vote: approve
-      reason: 差分は公開契約「mergerfs の RPM」だけで、探す場所・ファイル名の形・配る種類・壊れ方が決まり、STORY-0001 の最後の答えのとおり、公式に無いときもアプリが入れられる形になっている。aarch64 だけ配ることも「動かすのは Raspberry Pi 4 の Fedora だけ」という答えに合う。
+      vote: reject
+      reason: STORY-0002-SHARE の答え「sync が止まっている間は消さずに残す」を、E2E-0016-TRASH-PURGE が満たしていません。条件が「停止（SyncHold）が無い」だけなので、件数超過・HDD の欠け・失敗で sync が毎晩実行されない間も自動削除が動き、消したファイルや壊れた HDD のデータを戻しきれなくなります。
       concerns:
-          - 新しい Fedora が出たときに RPM を足す担当と時期が決まっておらず、足さなければ今回と同じ止まり方をする。資料のとおり、作業の終わりに利用者へ必ず伝える。
+          - 'E2E-0016 の穴（要修正）: 件数超過と HDD の欠けは停止ではなく見送り（SyncSkip、INV-0303）で、失敗も停止を作らない。例えば Pi で 500 個消して見送りが続く間に 30 日超のごみ箱が消え、パリティからの復元が欠ける。利用者への問いも件数超過を「sync を止める」と呼んでいる。条件を「直近の sync が成功で終わり（その後の見送り・停止・失敗が無い）、停止が無い」に広げ、REL-0024・用語・kuramori purge-trash の説明もそろえる。'
+          - '同じ通し（要修正）: 前回の sync の後に HDD が欠けるか故障の兆候が出ても、次の 3:00 の点検まで停止も見送りも無いため、削除の実行が復元を欠けさせる。消す直前にも、構成の 5 台が正しくマウントされ、未確認の故障の兆候が無いことを点検する（INV-0303 と同じ点検）と約束に書く。'
+          - '次の工程への注意（差し戻しの理由ではない）: E2E-0014 は元のパスで数えるので、ごみ箱内の同名の別版や、mergerfs で HDD をまたぐ移動があっても、元のパス・移した日時・直接消去にならないことを TrashBin で決める必要がある。'
