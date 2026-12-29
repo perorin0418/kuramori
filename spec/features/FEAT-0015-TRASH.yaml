@@ -57,7 +57,7 @@ requirements:
       elements: [TrashBin, INV-0705-RECORD]
       flows: [FLOW-0013-TRASH-COUNT]
   - id: REQ-0015-08-TIMER
-    ears: "人が共有を始めたとき、システムはごみ箱の自動削除を毎日 5:00 に動かすタイマーを有効にし、その時刻に Pi が止まっていた場合は起動した後に 1 回動かさなければならない"
+    ears: "人が共有を始めたとき、システムはごみ箱の自動削除を毎日 5:00 に動かすタイマーを有効にし、Pi が止まっていてその時刻を逃した場合は、起動したときに 1 回動かさなければならない"
     rationale: "人から聞いた（STORY-0002-SHARE の問い）：30 日後に自動で消す"
     touches:
       context: protection
