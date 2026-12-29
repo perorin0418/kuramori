@@ -1,0 +1,69 @@
+format: sdh/model@1
+context: sharing
+value_objects:
+  - name: ShareAccount
+    convention: { form: "ユーザー名 kuramori とパスワード", password: "8〜64 文字の半角の英数字と記号（空白を含まない）" }
+  - name: TrashBin
+    convention: { form: "共有の直下の ごみ箱 フォルダ。中は元のフォルダの階層を保つ", retention: "30 日" }
+  - name: PoolAccess
+    convention: { form: "構築が済んだか・マウントの状態・所有者の Linux のユーザー", values: "unmounted・read_write・read_only" }
+  - name: StorageLayout
+    convention: { key: "割り当て名", uuid: "ファイルシステムの UUID（小文字、ハイフン区切り）", mount: "絶対パス" }
+  - name: ConfirmedOperation
+    convention: { form: "操作の種類・照合用の値・表示用の文", compare: "操作の種類と照合用の値の完全一致" }
+  - name: OperationRecord
+    convention: { id: "実行ごとの ID", time: "時差つきの RFC 3339", secret: "確認コードと Webhook の URL を含めない" }
+aggregates:
+  - name: SharedFolder
+    root: SharedFolder
+    states: [unconfigured, available, unavailable]
+    invariants:
+      - id: INV-0701-BUILT-POOL
+        statement: "共有は、構築が済み、プールがマウントされ、samba が入っているときにだけ始められる。共有するのは /srv/pool だけとし、名前は pool にする"
+        rationale: "ストーリー STORY-0002-SHARE から：/srv/pool のファイルを PC とスマホから開きたい"
+      - id: INV-0702-OWNER
+        statement: "共有から保存したファイルとフォルダの所有者は、プールの所有者にする。共有から、プールの所有者のファイルを保存・削除できる"
+        rationale: "ストーリー STORY-0002-SHARE から：Pi で入れたファイルも、端末から入れたファイルも、両方から扱えるようにする"
+      - id: INV-0703-FOLLOW-POOL
+        statement: "プールのマウントが変わったら、接続中の端末をすべて切断する。プールをマウントしていない間は接続を受け付けず、microSD に保存させない。読み取り専用の間は、開くことだけができる。起動した直後も、プールがマウントされるまで接続を受け付けない"
+        rationale: "ストーリー STORY-0002-SHARE から：保存できる・できないが画面の状態と食い違わないようにする。AI が決めた：空のフォルダが見えると、ファイルが消えたと思うため"
+      - id: INV-0704-CONFIG-SCOPE
+        statement: "smb.conf は、目印の行で囲んだ範囲だけを書き換え、範囲の外の設定は残す。書き換える前にバックアップを取り、書き換えた後に testparm で検査して、通らなければ元に戻す。SELinux と firewalld は、共有に要る許可だけを加え、SELinux は無効にしない"
+        rationale: "STORY-0001 に残した手順書の要点から：既存のファイルは変更前にバックアップを取る。SELinux を無効にしない"
+      - id: INV-0705-RECORD
+        statement: "共有の開始・パスワードの変更・ごみ箱の自動削除の終わり方ごとに、1 回につき 1 件を journal に渡す。消すものが無かった回は渡さない。記録にパスワードを含めない"
+        rationale: "人から聞いた（STORY-0001 の問い）：画面とログに必ず残す"
+    commands:
+      - { name: enable, from: [unconfigured], to: available }
+      - { name: suspend, from: [available], to: unavailable }
+      - { name: resume, from: [unavailable], to: available }
+      - { name: disconnect, from: [available], to: available }
+      - { name: changePassword, from: [available], to: available }
+  - name: ShareAccount
+    root: ShareAccount
+    invariants:
+      - id: INV-0706-ONE-ACCOUNT
+        statement: "共有に接続できるのは、ユーザー名 kuramori の 1 組だけとする。ほかのユーザーとパスワードなしの接続は拒否する。パスワードを変えたら、前のパスワードでは接続できず、接続中の端末は切断する。Linux のユーザー kuramori が無ければ、ログインできないユーザーとして作る"
+        rationale: "人から聞いた（STORY-0002-SHARE の問い）：1 組を全員で使う。ユーザー名は kuramori に固定する"
+      - id: INV-0707-PASSWORD-RULE
+        statement: "パスワードは 8〜64 文字の半角の英数字と記号だけを受け付ける。空白・全角・制御文字があれば受け付けない。文字の種類の組み合わせは求めない"
+        rationale: "人から聞いた（STORY-0002-SHARE の問い）：8〜64 文字"
+      - id: INV-0708-CONFIRMED
+        statement: "パスワードは、決めるときも変えるときも、確認コードを照合した後にだけ設定する。確認を依頼したときのパスワードと違うものは設定しない"
+        rationale: "人から聞いた（STORY-0002-SHARE の問い）：Pi の端末の確認コードを求める"
+      - id: INV-0709-SECRET
+        statement: "パスワードは、Samba の保存先のほかに保存せず、画面の応答・ログ・履歴・通知に出さず、コマンドの引数に渡さない。確認を待つ間はプロセスのメモリだけに持ち、プロセスが終了したら、その確認は使えない"
+        rationale: "AI が決めた：パスワードが残ると、家の中の誰でも読める"
+    commands:
+      - { name: set }
+  - name: TrashBin
+    root: TrashBin
+    invariants:
+      - id: INV-0710-MOVE
+        statement: "共有から消したファイルは、すぐには消さず、共有の直下の ごみ箱 フォルダへ、元のフォルダの階層・中身・更新時刻を保って移す。同じ場所の同じ名前をもう一度消しても、前のものは残す。ごみ箱の中のファイルを共有から消したときは、そのまま消す。ごみ箱は共有から見え、ファイルを外へ移して戻せる。ごみ箱の名前は、SnapRAID の対象から外す指定に当たらないものにする"
+        rationale: "人から聞いた（STORY-0002-SHARE の問い）：ごみ箱に 30 日残す。AI が決めた：隠しフォルダにすると、端末から戻せない。対象から外れると、ごみ箱の中身を復元できない"
+      - id: INV-0711-AGE
+        statement: "ごみ箱へ移した日時は、ファイルのアクセス時刻と属性の変更時刻の新しい方とする。移してから 30 日（720 時間）を過ぎ、かつ protection が渡した基準の日時より前に移したファイルだけを消す。日時が読めないファイルは消さない。空になったフォルダは消し、ごみ箱のフォルダは残す"
+        rationale: "人から聞いた（STORY-0002-SHARE の問い）：30 日後に自動で消す。AI が決めた：更新時刻は移しても変わらないので使えない。どちらの時刻も後にしか動かないので、30 日より早く消えることはない"
+    commands:
+      - { name: purge }

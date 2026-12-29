@@ -9,6 +9,8 @@ value_objects:
     convention: { unit: "byte", scale: 0 }
   - name: DiskRegister
     convention: { key: "割り当て名", uuid: "ファイルシステムの UUID（小文字、ハイフン区切り）" }
+  - name: PoolAccess
+    convention: { form: "構築が済んだか・マウントの状態・所有者の Linux のユーザー", values: "unmounted・read_write・read_only" }
   - name: StorageLayout
     convention: { key: "割り当て名", uuid: "ファイルシステムの UUID（小文字、ハイフン区切り）", mount: "絶対パス" }
   - name: ConfirmedOperation
@@ -25,6 +27,9 @@ aggregates:
       - id: INV-0202-MERGERFS
         statement: "mergerfs は 2.41.0 以上で、動かしている Fedora のバージョンと CPU の種類の両方に合う RPM だけを入れる。取得元は公式のリリースを先にし、その一覧を読めて、合うものが無いと確かめたときだけ、このアプリのリリースに置いた RPM（公式のソースを変えずに作って配るもの）にする。このアプリのリリースから入れるときは、了承の前に取得元を画面に示す。どちらにも無いときと、一覧を読めないときは、何も入れずに中止し、どちらなのかを伝える"
         rationale: "人から聞いた（STORY-0001 の問い）：公式のリリースに Fedora 45 用の RPM が無く、画面だけで構築を終えられなかったので、このアプリのリリースからも入れられるようにする。どちらにも無ければ、前の答えのとおり、入れずに止まって伝える。AI が決めた：一覧を読めないときに切り替えると、公式に合う RPM があるのに別の RPM を入れることになる"
+      - id: INV-0224-SHARE-SOFTWARE
+        statement: "ファイル共有に要るソフト（samba）は、共有を始めるときだけ、了承を得てから入れる。無くても、構築・交換・sync は止めない。共有に要るソフトの名前は、依頼する側が指定する"
+        rationale: "AI が決めた：共有を使わない人の構築を、今と変えないため"
     commands:
       - { name: check }
       - { name: install }
@@ -104,6 +109,9 @@ aggregates:
     root: StoragePool
     states: [unmounted, read_write, read_only]
     invariants:
+      - id: INV-0225-NOTIFY
+        statement: "プールのマウントが変わるたびに（外す・マウントする・読み取り専用と読み書きの切り替え）、通知の口に PoolAccess を渡す。通知先の処理が失敗しても、切り替えは取り消さず、失敗を記録する"
+        rationale: "ストーリー STORY-0002-SHARE から：接続中の端末に、今の状態を使わせる。AI が決めた：共有の都合で、HDD を守る切り替えを止めない"
       - id: INV-0214-ALL-DISKS
         statement: "書き込みできる状態でマウントするのは、構成の 5 台がすべて正しい UUID でマウントされていて読め、読み取り専用にした理由が 1 つも残っていないときだけとする。fstab のプールの行は 5 台のマウントを必須の条件にし、そろわなければ OS の起動時にマウントしない。そのときは、アプリが読み取り専用でマウントする"
         rationale: "ストーリー STORY-0001 から：欠けたまま書き込むと、ファイルの保存先が偏り、sync もできない。アプリより先に OS がマウントするため、fstab の側でも防ぐ"

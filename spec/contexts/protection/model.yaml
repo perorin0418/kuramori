@@ -17,6 +17,8 @@ value_objects:
     convention: { form: "変更の種類（removed・updated）とパスの組の一覧", compare: "組の包含" }
   - name: ChangeLimit
     convention: { unit: "件", scale: 0, min: 0 }
+  - name: TrashBin
+    convention: { form: "共有の直下の ごみ箱 フォルダ。中は元のフォルダの階層を保つ", retention: "30 日" }
 aggregates:
   - name: ProtectionSetup
     root: ProtectionSetup
@@ -49,6 +51,9 @@ aggregates:
       - id: INV-0303-PRECHECK
         statement: "sync と scrub は、始める前に、停止の理由が無いこと、構成の 5 台が正しい UUID とマウント先でマウントされていること、POL-0302 で停止にする兆候が無いことを、この順で点検する。停止の理由があるか、兆候で停止にしたときは held、HDD の欠けか UUID の違いは skipped、点検できなければ failed で終わり、SnapRAID を実行しない。実行の直前に、停止の理由とマウントをもう一度確認する"
         rationale: "ストーリー STORY-0001 から：1 台が外れたまま sync すると、復元できなくなる"
+      - id: INV-0320-TRASHED-IS-REMOVED
+        statement: "前回の sync の時点でごみ箱の外にあり、今はごみ箱の中にあるか無くなったファイルは、元のパスの削除（removed）として変更の一覧に載せ、件数の上限の比較と、確認して通す一覧の照合に含める。前回の sync の時点でごみ箱の中にあったファイルが消えたものは、数えず、照合にも含めない"
+        rationale: "人から聞いた（STORY-0002-SHARE の問い）：ごみ箱へ移した分も数える"
       - id: INV-0304-LIMIT
         statement: "削除と書き換えの件数を別々に上限と比較し、どちらかが上限を超えたら skipped で終わる。ちょうどの件数なら sync する。件数を読み取れなければ failed で終わる"
         rationale: "人から聞いた（STORY-0001 の問い）：最初の値は、削除 100 件、書き換え 500 件。ちょうどの件数までは通す"
@@ -113,6 +118,17 @@ aggregates:
     commands:
       - { name: raiseLimit }
       - { name: lowerLimit }
+  - name: TrashPurge
+    root: TrashPurge
+    invariants:
+      - id: INV-0318-PURGE-GATE
+        statement: "ごみ箱の自動削除は、次のすべてを満たすときだけ sharing に依頼する。直近の sync の回が成功で終わっている。停止の理由が 1 つも無い。消す直前の点検（INV-0303 と POL-0302 と同じ、5 台のマウントと故障の兆候の点検）が通る。SnapRAID の実行権を取れる。1 つでも満たさなければ、その回は 1 件も消さない。基準の日時は、成功した直近の sync を始めた日時とする。削除が終わるまで実行権を持つ"
+        rationale: "人から聞いた（STORY-0002-SHARE の問い）：sync が止まっている間は消さずに残す。AI が決めた：見送りと失敗の間も、利用者から見れば止まっている。sync を始めた後に移したファイルは、パリティに反映されていないことがある"
+      - id: INV-0319-LAST-RUN
+        statement: "直近の sync の回の終わり方と、始めた日時を保存する。再起動しても残る。停止を解除しても、次の sync が成功するまでは、自動削除をしない。記録が無いか読めないときも、自動削除をしない"
+        rationale: "AI が決めた：停止を解除しただけでは、パリティは今のファイルに合っていない"
+    commands:
+      - { name: run }
   - name: AcknowledgedSign
     root: AcknowledgedSign
     invariants:
@@ -126,6 +142,10 @@ aggregates:
       - { name: setBaseline }
       - { name: acknowledge }
 policies:
+  - id: POL-0304-PURGE-SCHEDULE
+    name: PurgeSchedule
+    statement: "ごみ箱の自動削除は、毎日 5:00 に Pi の時刻で始める。電源が切れていて過ぎた分は、起動した後に 1 回だけ実行する"
+    rationale: "AI が決めた：3:00 の sync の結果を使えるように、後に実行する"
   - id: POL-0301-SCHEDULE
     name: NightlySchedule
     statement: "sync は毎日 3:00、scrub は毎週日曜 12:00 に、Pi の時刻で始める。電源が切れていて過ぎた分は、起動した後に 1 回だけ実行する。scrub は 1 回に全体の 8% を、前の点検から 10 日以上のものを対象に点検する"
