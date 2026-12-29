@@ -1,8 +1,8 @@
 format: sdh/review@1
 bundle: model
 round: 1
-at: "2026-12-29T14:24:43Z"
-tool_version: 0.12.0
+at: "2026-12-29T14:26:59Z"
+tool_version: 0.12.6
 files:
     - path: spec/contexts/confirmation/model.yaml
       blob: e2f01ab29e8e6a2544632f86b1b13aad09ed40fd
@@ -13,13 +13,13 @@ files:
     - path: spec/contexts/journal/model.yaml
       blob: 48269b850503c5c4b68a27caa250cc30a876928c
     - path: spec/contexts/protection/model.yaml
-      blob: 32259686e83554ca41d377685e50548104425135
+      blob: bcbd08f5573e33a96a4f8d6cbecc78b47bf0e817
     - path: spec/contexts/provisioning/model.yaml
       blob: db095176efb57cf065dace05dcaf656b14bc69dc
     - path: spec/contexts/recovery/model.yaml
       blob: ea095884475b7ad6583b17408235c9c489fdfd4a
     - path: spec/contexts/sharing/model.yaml
-      blob: 9844d3fbaf7817a63698802fdd70f8a0f7a5f147
+      blob: f1bc010e4671262a308bf43e2d8512276feda9bc
     - path: spec/field.yaml
       blob: 9a1214b6f01e10b4e7152a7792f770abcdc0e5bd
     - path: spec/flows/FLOW-0001-DISK-IDENTITY.yaml
