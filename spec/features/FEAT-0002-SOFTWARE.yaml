@@ -2,7 +2,7 @@ format: sdh/feature@1
 id: FEAT-0002-SOFTWARE
 title: "必要なソフトの確認と導入"
 purpose: "NAS を管理する人のため。合わないバージョンのソフトを入れると、マウントや復元が動かない。足りないソフトを示し、了承を得てから入れる。"
-stories: [STORY-0001]
+stories: [STORY-0001, STORY-0002-SHARE]
 requirements:
   - id: REQ-0002-01-CHECK
     ears: "人が構築を始めたとき、システムは必要なソフトごとに、入っているバージョンと、足りないか古いかを示さなければならない"
@@ -39,6 +39,13 @@ requirements:
       context: provisioning
       elements: [SoftwareSetup]
       contracts: [dnf と rpm, systemd]
+  - id: REQ-0002-06-SHARE
+    ears: "人が共有を始めるために了承したとき、システムは samba と、SELinux の許可の設定に要るソフトを入れなければならない。これらが無くても、構築・交換・sync は進めなければならない"
+    rationale: "AI が決めた：共有を使わない人の構築を、今と変えないため"
+    touches:
+      context: provisioning
+      elements: [SoftwareSetup, INV-0201-CONSENT, INV-0224-SHARE-SOFTWARE]
+      contracts: [dnf と rpm]
 acceptance:
   - id: AC-0002-01-CHECK
     requirement: REQ-0002-01-CHECK
@@ -150,3 +157,13 @@ acceptance:
     given: "動作の試験がまだである"
     when: "RPM を入れるか更新する"
     then: "sync と scrub のタイマーは無効のままである"
+  - id: AC-0002-90-SHAREASK
+    requirement: REQ-0002-06-SHARE
+    given: "samba が入っていない"
+    when: "共有を始める画面を開き、了承する"
+    then: "了承の前は何も入らず、了承の後に samba が入る"
+  - id: AC-0002-91-SHARENOTNEEDED
+    requirement: REQ-0002-06-SHARE
+    given: "samba が入っていない"
+    when: "構築を始める"
+    then: "samba を求められず、構築が進む"

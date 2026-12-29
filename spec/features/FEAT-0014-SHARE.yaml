@@ -1,0 +1,180 @@
+format: sdh/feature@1
+id: FEAT-0014-SHARE
+title: "家の中の端末からの共有フォルダ"
+purpose: "NAS を管理する人のため。Pi を操作しないと動画や画像を出し入れできないのが不便。家の中の PC とスマートフォンから、/srv/pool のファイルを開き、保存・削除できるようにする。"
+stories: [STORY-0002-SHARE]
+requirements:
+  - id: REQ-0014-01-ENABLE
+    ears: "人が共有を始めるとき、システムは構築が済み、プールがマウントされ、samba が入り、共有のパスワードの設定が済んでいるときにだけ、/srv/pool を pool という名前で共有し、サービスを再起動した後も共有を続けなければならない"
+    rationale: "ストーリー STORY-0002-SHARE から：/srv/pool のファイルを PC とスマホから開きたい。AI が決めた：パスワードなしで接続できる時間を作らない"
+    touches:
+      context: sharing
+      elements: [SharedFolder, INV-0701-BUILT-POOL, INV-0712-FIRST-PASSWORD]
+      contracts: [Samba, systemd, ENV-0010-DEVICE-SHARE]
+  - id: REQ-0014-02-ACCOUNT
+    ears: "接続を受け付けるとき、システムはユーザー名 kuramori と設定したパスワードの組だけを許し、ほかのユーザー、パスワードなし、前のパスワードの接続を拒否しなければならない"
+    rationale: "人から聞いた（STORY-0002-SHARE の問い）：1 組を全員で使う。ユーザー名は kuramori に固定する"
+    touches:
+      context: sharing
+      elements: [ShareAccount, INV-0706-ONE-ACCOUNT]
+      flows: [FLOW-0012-CONFIRMED-PASSWORD]
+      contracts: [Samba, ENV-0008-SAMBA]
+  - id: REQ-0014-03-PASSWORD
+    ears: "人がパスワードを決めるか変えるとき、システムは 8〜64 文字の半角の英数字と記号だけを受け付け、確認コードの照合が通ったときに、確認を依頼したときのパスワードだけを設定し、変えた場合は接続中の端末をセッションごと切断しなければならない"
+    rationale: "人から聞いた（STORY-0002-SHARE の問い）：8〜64 文字。Pi の端末の確認コードを求める"
+    touches:
+      context: sharing
+      elements: [ShareAccount, INV-0707-PASSWORD-RULE, INV-0708-CONFIRMED, INV-0712-FIRST-PASSWORD]
+      flows: [FLOW-0012-CONFIRMED-PASSWORD]
+      contracts: [Samba]
+  - id: REQ-0014-04-SECRET
+    ears: "パスワードを扱うとき、システムは Samba の保存先のほかにパスワードもそのハッシュ値も保存せず、画面の応答・ログ・履歴・通知・コマンドの引数に出してはならない"
+    rationale: "AI が決めた：パスワードが残ると、家の中の誰でも読める"
+    touches:
+      context: sharing
+      elements: [ShareAccount, INV-0708-CONFIRMED, INV-0709-SECRET]
+      flows: [FLOW-0012-CONFIRMED-PASSWORD]
+      contracts: [Samba]
+  - id: REQ-0014-05-OWNER
+    ears: "端末が共有にファイルかフォルダを保存したとき、システムはその所有者をプールの所有者にし、プールの所有者のファイルを共有から書き換え・削除できるようにしなければならない"
+    rationale: "ストーリー STORY-0002-SHARE から：Pi で入れたファイルも、端末から入れたファイルも、両方から扱う"
+    touches:
+      context: sharing
+      elements: [SharedFolder, INV-0702-OWNER]
+      flows: [FLOW-0014-SHARE-REMOUNT]
+      contracts: [Samba, ENV-0008-SAMBA]
+  - id: REQ-0014-06-FOLLOW
+    ears: "プールのマウントが変わったとき、システムは接続中の端末をセッションごと切断し、プールがマウントされていない間は接続を拒否し、読み取り専用の間は開くことだけを許さなければならない。通知が届かなくても、起動したときと 5 分ごとに今の状態へ合わせる"
+    rationale: "ストーリー STORY-0002-SHARE から：保存できる・できないが画面の状態と食い違わないようにする。AI が決めた：空のフォルダが見えると、ファイルが消えたと思う"
+    touches:
+      context: sharing
+      elements: [SharedFolder, INV-0703-FOLLOW-POOL]
+      flows: [FLOW-0014-SHARE-REMOUNT]
+      contracts: [Samba, ENV-0012-REMOUNT]
+  - id: REQ-0014-07-CONFIG
+    ears: "システムが Samba の設定を書くとき、/etc/samba/smb.conf の目印の行で囲んだ範囲だけを書き換え、書き換える操作ではバックアップを必ず残し、testparm の検査に通らなければ元に戻し、SELinux を無効にせずに、共有に要る SELinux と firewalld の許可だけを加えなければならない"
+    rationale: "STORY-0001 に残した手順書の要点から：既存のファイルは変更前にバックアップを取る。SELinux を無効にしない"
+    touches:
+      context: sharing
+      elements: [SharedFolder, INV-0704-CONFIG-SCOPE]
+      contracts: [Samba, SELinux の設定, firewalld, ENV-0010-DEVICE-SHARE]
+  - id: REQ-0014-08-ADMIN
+    ears: "端末が共有を開いているとき、システムはアプリと SnapRAID の管理用のファイルを見せず、開かせず、消させてはならない"
+    rationale: "AI が決めた：端末から消されると、sync と復元ができなくなることがある"
+    touches:
+      context: sharing
+      elements: [SharedFolder, INV-0714-HIDE-ADMIN]
+      contracts: [Samba]
+  - id: REQ-0014-09-STATUS
+    ears: "共有を始めている状態で画面を開いたとき、システムは接続先（smb://<Pi のアドレス>/pool）とユーザー名と、いま保存できるかを示し、パスワードは示してはならない"
+    rationale: "ストーリー STORY-0002-SHARE から：端末に何を入れればよいかが、画面で分かるようにする"
+    touches:
+      context: sharing
+      elements: [SharedFolder, INV-0709-SECRET]
+  - id: REQ-0014-10-RECORD
+    ears: "共有の開始とパスワードの設定が終わるたびに、システムは終わり方を 1 件、履歴に残し、失敗は通知しなければならない"
+    rationale: "人から聞いた（STORY-0001 の問い）：画面とログに必ず残す"
+    touches:
+      context: sharing
+      elements: [SharedFolder, INV-0705-RECORD]
+acceptance:
+  - id: AC-0014-01-ENABLE
+    requirement: REQ-0014-01-ENABLE
+    given: "構築が済み、samba が入っている"
+    when: "8 文字のパスワードを確認コードで設定して共有を始める"
+    then: "smbclient で kuramori とそのパスワードを使うと、pool の中の /srv/pool のファイルの一覧が取れる"
+  - id: AC-0014-02-NOTBUILT
+    requirement: REQ-0014-01-ENABLE
+    given: "構築がまだか、プールがマウントされていないか、samba が無いか、パスワードが未設定である"
+    when: "共有を始める"
+    then: "始まらず、足りないものが示され、smb.conf は変わらない"
+  - id: AC-0014-03-RESTART
+    requirement: REQ-0014-01-ENABLE
+    given: "共有を始めた"
+    when: "smbd と kuramori を再起動する"
+    then: "同じパスワードで接続できる"
+  - id: AC-0014-04-REJECT
+    requirement: REQ-0014-02-ACCOUNT
+    given: "共有を始めた"
+    when: "パスワードなし、違うパスワード、ほかのユーザー名で接続する"
+    then: "どれも拒否される"
+  - id: AC-0014-05-RULE
+    requirement: REQ-0014-03-PASSWORD
+    given: "7 文字、65 文字、空白を含む、全角を含むパスワードがある"
+    when: "それぞれの設定を依頼する"
+    then: "どれも受け付けず、ルールが示され、確認コードは作られない"
+  - id: AC-0014-06-BOUNDS
+    requirement: REQ-0014-03-PASSWORD
+    given: "記号を含む 8 文字と 64 文字のパスワードがある"
+    when: "それぞれを確認コードで設定する"
+    then: "どちらでも接続できる"
+  - id: AC-0014-07-CODE
+    requirement: REQ-0014-03-PASSWORD
+    given: "パスワードの設定を依頼した"
+    when: "確認コードなし、違うコード、確認を依頼したものと違うパスワードで実行する"
+    then: "どれも設定されず、前のパスワードで接続できる"
+  - id: AC-0014-08-CHANGE
+    requirement: REQ-0014-03-PASSWORD
+    given: "端末が前のパスワードで接続している"
+    when: "パスワードを確認コードで変える"
+    then: "開いたままの接続では操作できなくなり、前のパスワードでは接続できず、新しいパスワードで接続できる"
+  - id: AC-0014-09-SECRET
+    requirement: REQ-0014-04-SECRET
+    given: "パスワードを設定した"
+    when: "/var/lib/kuramori と /etc/kuramori のファイル、画面の応答、ログ、履歴、通知、実行したコマンドの引数を調べる"
+    then: "パスワードもそのハッシュ値も含まれない"
+  - id: AC-0014-10-OWNER
+    requirement: REQ-0014-05-OWNER
+    given: "プールの所有者のファイルが /srv/pool にある"
+    when: "端末から、そのファイルを書き換えて削除し、新しいファイルとフォルダを保存する"
+    then: "どれも成功し、保存したファイルとフォルダの所有者はプールの所有者である"
+  - id: AC-0014-11-READONLY
+    requirement: REQ-0014-06-FOLLOW
+    given: "端末が接続している"
+    when: "プールが読み取り専用に切り替わり、端末がつなぎ直す"
+    then: "前の接続は切れ、ファイルは開けて、保存と削除は失敗する"
+  - id: AC-0014-12-BACK
+    requirement: REQ-0014-06-FOLLOW
+    given: "プールが読み取り専用で、端末が接続している"
+    when: "書き込みを再開し、端末がつなぎ直す"
+    then: "保存できる"
+  - id: AC-0014-13-UNMOUNTED
+    requirement: REQ-0014-06-FOLLOW
+    given: "共有を始めた後に、プールがマウントされていない"
+    when: "端末が接続する"
+    then: "拒否され、/srv/pool のフォルダ（microSD）には何も書き込まれない"
+  - id: AC-0014-14-MISSED
+    requirement: REQ-0014-06-FOLLOW
+    given: "通知を受け取らないまま、プールのマウントの状態が変わった"
+    when: "5 分ごとの点検が動く"
+    then: "接続中の端末は切断され、受け付けの可否が今の状態に合う"
+  - id: AC-0014-15-SCOPE
+    requirement: REQ-0014-07-CONFIG
+    given: "smb.conf に、人が書いた別の共有の設定がある"
+    when: "共有を始める"
+    then: "バックアップが作られ、別の共有の設定は変わらず、目印の行で囲んだ pool の設定が 1 つだけ増え、もう一度始めても増えない"
+  - id: AC-0014-16-BADCONF
+    requirement: REQ-0014-07-CONFIG
+    given: "書き換えた smb.conf が testparm の検査に通らない"
+    when: "共有を始める"
+    then: "smb.conf は元の内容に戻り、始まらず、理由が示される"
+  - id: AC-0014-17-ALLOW
+    requirement: REQ-0014-07-CONFIG
+    given: "SELinux が有効で、firewalld が動いている"
+    when: "共有を始める"
+    then: "samba のサービスだけが firewalld に追加され、共有に要る SELinux の許可が設定され、SELinux を無効にするコマンドは実行されない"
+  - id: AC-0014-18-ADMIN
+    requirement: REQ-0014-08-ADMIN
+    given: "プールに、対応表のコピー、構築のときに作ったファイル、SnapRAID の content ファイルがある"
+    when: "端末で一覧を見て、名前を指定して開くか削除する"
+    then: "一覧に出ず、開くことも削除もできない"
+  - id: AC-0014-19-STATUS
+    requirement: REQ-0014-09-STATUS
+    given: "共有を始めた"
+    when: "画面を開く"
+    then: "smb://<開いたアドレス>/pool とユーザー名 kuramori と、保存できるかが示され、パスワードは含まれない"
+  - id: AC-0014-20-RECORD
+    requirement: REQ-0014-10-RECORD
+    given: "共有の開始とパスワードの変更が、成功するか失敗する"
+    when: "それぞれが終わる"
+    then: "履歴に 1 件ずつ増え、失敗は通知され、記録にパスワードは含まれない"

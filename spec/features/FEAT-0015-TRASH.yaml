@@ -1,0 +1,164 @@
+format: sdh/feature@1
+id: FEAT-0015-TRASH
+title: "共有から消したファイルのごみ箱"
+purpose: "NAS を管理する人のため。家の端末から間違って消しても、30 日の間は自分で戻せるようにする。大量の削除は、今の sync の停止で気付けるようにする。"
+stories: [STORY-0002-SHARE]
+requirements:
+  - id: REQ-0015-01-MOVE
+    ears: "端末が共有でファイルを削除したとき、システムは消さずに、共有の直下の ごみ箱 フォルダへ、元のフォルダの階層・中身・更新時刻を保って移し、同じ名前の前のファイルを残さなければならない。ごみ箱の中のファイルを削除したときは消し、外へ移したときは戻せる"
+    rationale: "人から聞いた（STORY-0002-SHARE の問い）：ごみ箱に 30 日残す"
+    touches:
+      context: sharing
+      elements: [TrashBin, INV-0710-MOVE]
+      flows: [FLOW-0013-TRASH-COUNT]
+      contracts: [Samba, ENV-0008-SAMBA, ENV-0011-TRASH-MERGERFS]
+  - id: REQ-0015-02-LOWSPACE
+    ears: "画面を開いたとき、データ用のすべての HDD の空きが 50 GB を下回っていれば、システムは、ごみ箱へ移せないと完全に消えることを警告しなければならない。共有の説明には、この限界を常に書く"
+    rationale: "人から聞いた（STORY-0002-SHARE の問い）：移せないと完全に消える限界は受け入れて注意を出す"
+    touches:
+      context: sharing
+      elements: [TrashBin, INV-0710-MOVE]
+      flows: [FLOW-0013-TRASH-COUNT]
+  - id: REQ-0015-03-EXISTING
+    ears: "共有を始めるときに /srv/pool の直下の ごみ箱 フォルダに中身があれば、システムは始めずに、名前を変えるか中を空にするように伝えなければならない"
+    rationale: "AI が決めた：利用者が前から置いていたファイルが、30 日後に自動で消えるのを防ぐ"
+    touches:
+      context: sharing
+      elements: [SharedFolder, INV-0713-EXISTING-TRASH]
+  - id: REQ-0015-04-AGE
+    ears: "ごみ箱の自動削除をするとき、システムはごみ箱へ移した日時から 30 日（720 時間）を超え、その日時が成功した直近の sync の開始日時より古く、プールが読み書きできる状態であるファイルだけを消し、移した日時が確かめられないファイルは消してはならない"
+    rationale: "人から聞いた（STORY-0002-SHARE の問い）：30 日後に自動で消す。AI が決めた：フォルダごと移すと中のファイルの時刻は変わらないので、ごみ箱の中で初めて見た日時も使う"
+    touches:
+      context: sharing
+      elements: [TrashBin, INV-0711-AGE]
+      flows: [FLOW-0013-TRASH-COUNT]
+      contracts: [ENV-0008-SAMBA]
+  - id: REQ-0015-05-GATE
+    ears: "毎日 5:00 に、システムは、直近の sync が成功で終わり、その回を始めたのが 48 時間以内で停止を解除した日時より後であり、停止の理由が無く、5 台の点検が通り、SnapRAID の実行権を取れるときにだけごみ箱を消し、どれか 1 つでも違えば 1 件も消してはならない"
+    rationale: "人から聞いた（STORY-0002-SHARE の問い）：sync が止まっている間は消さずに残す"
+    touches:
+      context: protection
+      elements: [TrashPurge, INV-0318-PURGE-GATE, INV-0319-LAST-RUN, POL-0304-PURGE-SCHEDULE]
+      flows: [FLOW-0013-TRASH-COUNT]
+      contracts: [systemd]
+  - id: REQ-0015-06-COUNT
+    ears: "sync のために変更を数えるとき、システムは、前回の sync を実行した時点でごみ箱の外にあり、今はごみ箱にあるか無くなったファイルを、元のパスの削除として、件数の上限と確認して通す一覧に含め、前回の sync を実行した時点でごみ箱の中にあったファイルは数えてはならない"
+    rationale: "人から聞いた（STORY-0002-SHARE の問い）：ごみ箱へ移した分も sync を止める件数に数える"
+    touches:
+      context: protection
+      elements: [SyncRun, INV-0320-TRASHED-IS-REMOVED]
+      flows: [FLOW-0013-TRASH-COUNT, FLOW-0004-CONFIRMED-SYNC]
+      contracts: [SnapRAID, ENV-0009-SNAPRAID-MOVE]
+  - id: REQ-0015-07-RECORD
+    ears: "ごみ箱の自動削除でファイルを消したか失敗したとき、システムは 1 件を履歴に残し、失敗は通知しなければならない。消すものが無かった回は残さない"
+    rationale: "人から聞いた（STORY-0001 の問い）：画面とログに必ず残す"
+    touches:
+      context: sharing
+      elements: [TrashBin, INV-0705-RECORD]
+      flows: [FLOW-0013-TRASH-COUNT]
+acceptance:
+  - id: AC-0015-01-MOVE
+    requirement: REQ-0015-01-MOVE
+    given: "写真/2026/a.jpg が共有にある"
+    when: "端末から削除する"
+    then: "ごみ箱/写真/2026/a.jpg に、同じ中身と更新時刻で残り、元の場所には無い"
+  - id: AC-0015-02-VERSIONS
+    requirement: REQ-0015-01-MOVE
+    given: "同じ場所の同じ名前のファイルを、1 回消した後にもう一度作った"
+    when: "端末から削除する"
+    then: "ごみ箱に 2 つとも残る"
+  - id: AC-0015-03-RESTORE
+    requirement: REQ-0015-01-MOVE
+    given: "ごみ箱にファイルがある"
+    when: "端末から元のフォルダへ移す"
+    then: "元の場所で開ける"
+  - id: AC-0015-04-INSIDE
+    requirement: REQ-0015-01-MOVE
+    given: "ごみ箱にファイルがある"
+    when: "端末から削除する"
+    then: "完全に消える"
+  - id: AC-0015-05-LOWSPACE
+    requirement: REQ-0015-02-LOWSPACE
+    given: "データ用の 4 台の空きが、どれも 50 GB 未満である"
+    when: "画面を開く"
+    then: "ごみ箱へ移せないと完全に消えるという警告が示される"
+  - id: AC-0015-06-ENOUGH
+    requirement: REQ-0015-02-LOWSPACE
+    given: "データ用の 1 台の空きが 50 GB 以上である"
+    when: "画面を開く"
+    then: "空きの警告は示されず、共有の説明に限界が書かれている"
+  - id: AC-0015-07-EXISTING
+    requirement: REQ-0015-03-EXISTING
+    given: "/srv/pool/ごみ箱 にファイルがある"
+    when: "共有を始める"
+    then: "始まらず、名前を変えるか空にするように示され、ファイルは残る"
+  - id: AC-0015-08-BOUNDARY
+    requirement: REQ-0015-04-AGE
+    given: "ごみ箱へ移してから 720 時間ちょうどのファイルと、719 時間のファイルと、721 時間のファイルがある"
+    when: "条件がそろった状態で自動削除を実行する"
+    then: "721 時間のファイルだけが消える"
+  - id: AC-0015-09-FOLDER
+    requirement: REQ-0015-04-AGE
+    given: "更新もアクセスも 1 年前のファイルが入ったフォルダを、ごみ箱へ移した"
+    when: "同じ日に、条件がそろった状態で自動削除を実行する"
+    then: "1 件も消えない"
+  - id: AC-0015-10-AGAIN
+    requirement: REQ-0015-04-AGE
+    given: "40 日前に記録したファイルをごみ箱から戻し、同じパスに別のファイルをごみ箱へ移した"
+    when: "自動削除を実行する"
+    then: "新しいファイルは消えない"
+  - id: AC-0015-11-AFTERSYNC
+    requirement: REQ-0015-04-AGE
+    given: "30 日を過ぎた記録があるが、直近の成功した sync を始めた後に移したファイルがある"
+    when: "自動削除を実行する"
+    then: "そのファイルは消えない"
+  - id: AC-0015-12-READONLY
+    requirement: REQ-0015-04-AGE
+    given: "プールが読み取り専用で、30 日を過ぎたファイルがある"
+    when: "自動削除を実行する"
+    then: "1 件も消えない"
+  - id: AC-0015-13-GATE
+    requirement: REQ-0015-05-GATE
+    given: "30 日を過ぎたファイルがあり、直近の sync が見送りか失敗か未完了、または停止の理由がある、または 1 台が欠けている"
+    when: "自動削除を実行する"
+    then: "どの場合も 1 件も消えない"
+  - id: AC-0015-14-STALE
+    requirement: REQ-0015-05-GATE
+    given: "直近の成功した sync を始めたのが 49 時間前か、停止を解除した日時より前である"
+    when: "自動削除を実行する"
+    then: "1 件も消えない"
+  - id: AC-0015-15-HEALTH
+    requirement: REQ-0015-05-GATE
+    given: "直近の sync は成功し、その後に新しい故障の兆候が出た"
+    when: "自動削除を実行する"
+    then: "1 件も消えず、故障の兆候の停止が始まり、通知される"
+  - id: AC-0015-16-RUNNING
+    requirement: REQ-0015-05-GATE
+    given: "sync か scrub か復元が動いている"
+    when: "自動削除を実行する"
+    then: "1 件も消えない"
+  - id: AC-0015-17-COUNT
+    requirement: REQ-0015-06-COUNT
+    given: "前回の sync の後に、101 個のファイルを共有から削除した"
+    when: "夜の sync を実行する"
+    then: "削除 101 件として見送りになり、一覧に元のパスが示される"
+  - id: AC-0015-18-PASS
+    requirement: REQ-0015-06-COUNT
+    given: "ごみ箱へ移して 101 件になった一覧を確認した"
+    when: "1 回だけ通す sync を実行する"
+    then: "sync する"
+  - id: AC-0015-19-NOTINSIDE
+    requirement: REQ-0015-06-COUNT
+    given: "前回の sync の時点でごみ箱の中にあった 101 個が消えた"
+    when: "夜の sync を実行する"
+    then: "削除として数えず、sync する"
+  - id: AC-0015-20-BOTH
+    requirement: REQ-0015-06-COUNT
+    given: "前回の sync の後に、ごみ箱へ移してから、ごみ箱からも削除したファイルがある"
+    when: "変更を数える"
+    then: "元のパスの削除として 1 件に数える"
+  - id: AC-0015-21-RECORD
+    requirement: REQ-0015-07-RECORD
+    given: "自動削除が、ファイルを消す回と、消すものが無い回がある"
+    when: "それぞれが終わる"
+    then: "消した回だけ履歴に 1 件増え、件数が示される"
