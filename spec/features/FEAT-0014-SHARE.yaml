@@ -77,6 +77,13 @@ requirements:
     touches:
       context: sharing
       elements: [SharedFolder, INV-0705-RECORD]
+  - id: REQ-0014-11-NOTIFY
+    ears: "プールのマウントを変える操作が終わるたびに（途中で失敗した場合を含む）、システムは今の利用状態を共有に知らせ、知らせた先の処理が失敗しても切り替えを取り消さず、失敗を記録しなければならない"
+    rationale: "ストーリー STORY-0002-SHARE から：接続中の端末に今の状態を使わせる。AI が決めた：共有の都合で、HDD を守る切り替えを止めない"
+    touches:
+      context: provisioning
+      elements: [StoragePool, INV-0225-NOTIFY]
+      flows: [FLOW-0014-SHARE-REMOUNT]
 acceptance:
   - id: AC-0014-01-ENABLE
     requirement: REQ-0014-01-ENABLE
@@ -122,7 +129,7 @@ acceptance:
     requirement: REQ-0014-04-SECRET
     given: "パスワードを設定した"
     when: "/var/lib/kuramori と /etc/kuramori のファイル、画面の応答、ログ、履歴、通知、実行したコマンドの引数を調べる"
-    then: "パスワードもそのハッシュ値も含まれない"
+    then: "パスワードの文字列も、その NT ハッシュ（UTF-16LE の MD4）の 16 進表記も含まれない"
   - id: AC-0014-10-OWNER
     requirement: REQ-0014-05-OWNER
     given: "プールの所有者のファイルが /srv/pool にある"
@@ -178,3 +185,53 @@ acceptance:
     given: "共有の開始とパスワードの変更が、成功するか失敗する"
     when: "それぞれが終わる"
     then: "履歴に 1 件ずつ増え、失敗は通知され、記録にパスワードは含まれない"
+  - id: AC-0014-21-SWITCH
+    requirement: REQ-0014-11-NOTIFY
+    given: "端末が接続している"
+    when: "kuramori のサービスか、kuramori sync の点検が、プールを読み取り専用に切り替える"
+    then: "5 分の点検を待たずに、前の接続は切れる"
+  - id: AC-0014-22-HALFWAY
+    requirement: REQ-0014-11-NOTIFY
+    given: "切り替えの途中でマウントが失敗する"
+    when: "切り替えが終わる"
+    then: "知らせた先には今の状態が渡る"
+  - id: AC-0014-23-NOTIFYFAIL
+    requirement: REQ-0014-11-NOTIFY
+    given: "知らせた先の処理が失敗する"
+    when: "プールを読み取り専用に切り替える"
+    then: "プールは読み取り専用のままで、失敗が記録される"
+  - id: AC-0014-24-STARTUP
+    requirement: REQ-0014-06-FOLLOW
+    given: "共有を始めた後、kuramori が止まっている間に、プールが読み取り専用に変わった"
+    when: "kuramori を起動する"
+    then: "接続中の端末は切断され、受け付けの可否が今の状態に合う"
+  - id: AC-0014-25-RETRY
+    requirement: REQ-0014-06-FOLLOW
+    given: "接続の切断が 1 回失敗した"
+    when: "次の点検が動く"
+    then: "もう一度切断し、接続は残らない"
+  - id: AC-0014-26-UMOUNT
+    requirement: REQ-0014-06-FOLLOW
+    given: "端末が接続している"
+    when: "プールがアンマウントされる"
+    then: "接続は切れる"
+  - id: AC-0014-27-USER
+    requirement: REQ-0014-02-ACCOUNT
+    given: "Linux のユーザー kuramori が無い"
+    when: "共有のパスワードを設定する"
+    then: "ログインできないユーザー kuramori が作られる"
+  - id: AC-0014-28-CONTROL
+    requirement: REQ-0014-03-PASSWORD
+    given: "改行かタブを含むパスワードがある"
+    when: "設定を依頼する"
+    then: "受け付けず、確認コードは作られない"
+  - id: AC-0014-29-RANDOMID
+    requirement: REQ-0014-04-SECRET
+    given: "パスワードの設定を依頼して、確認を待っている"
+    when: "/var/lib/kuramori に保存した確認の依頼を調べる"
+    then: "照合用の値は乱数の ID で、パスワードもそのハッシュ値も含まれない"
+  - id: AC-0014-30-RESTARTWAIT
+    requirement: REQ-0014-03-PASSWORD
+    given: "パスワードの変更を依頼した後に、kuramori を再起動した"
+    when: "正しい確認コードを入力する"
+    then: "設定されず、前のパスワードで接続できる"

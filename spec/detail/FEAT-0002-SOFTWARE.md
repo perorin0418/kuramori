@@ -1,7 +1,7 @@
 ---
 format: sdh/detail@1
 derives_from:
-  - { id: FEAT-0002-SOFTWARE, blob: fce2196084864722eb7615e9d2ecfa918b0eb6ce }
+  - { id: FEAT-0002-SOFTWARE, blob: a0e284d13da094feaec44442ca6df263c045aab1 }
 ---
 # ソフトの導入の詳細
 

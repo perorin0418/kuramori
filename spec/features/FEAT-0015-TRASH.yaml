@@ -109,9 +109,9 @@ acceptance:
     then: "新しいファイルは消えない"
   - id: AC-0015-11-AFTERSYNC
     requirement: REQ-0015-04-AGE
-    given: "30 日を過ぎた記録があるが、直近の成功した sync を始めた後に移したファイルがある"
-    when: "自動削除を実行する"
-    then: "そのファイルは消えない"
+    given: "移した日時から 720 時間を超えたファイルが 2 つあり、基準の日時が、2 つの移した日時の間にある"
+    when: "sharing の削除に、その基準の日時を渡す"
+    then: "基準の日時より古いファイルだけが消える"
   - id: AC-0015-12-READONLY
     requirement: REQ-0015-04-AGE
     given: "プールが読み取り専用で、30 日を過ぎたファイルがある"
@@ -162,3 +162,48 @@ acceptance:
     given: "自動削除が、ファイルを消す回と、消すものが無い回がある"
     when: "それぞれが終わる"
     then: "消した回だけ履歴に 1 件増え、件数が示される"
+  - id: AC-0015-22-NORECORD
+    requirement: REQ-0015-04-AGE
+    given: "初めて見た日時の記録が無いファイルと、日時が読めないファイルが、ごみ箱にある"
+    when: "自動削除を実行する"
+    then: "どちらも消えない"
+  - id: AC-0015-23-RECORDHELD
+    requirement: REQ-0015-04-AGE
+    given: "sync が停止している間に、ファイルをごみ箱へ移した"
+    when: "毎日の回を実行する"
+    then: "1 件も消えないが、初めて見た日時は記録される"
+  - id: AC-0015-24-FORGET
+    requirement: REQ-0015-04-AGE
+    given: "記録したファイルが、ごみ箱から無くなった"
+    when: "毎日の回を実行する"
+    then: "そのファイルの記録は捨てられる"
+  - id: AC-0015-25-EMPTYDIR
+    requirement: REQ-0015-04-AGE
+    given: "フォルダの中のファイルがすべて削除の対象である"
+    when: "自動削除を実行する"
+    then: "空になったフォルダは消え、ごみ箱のフォルダは残る"
+  - id: AC-0015-26-LOCK
+    requirement: REQ-0015-05-GATE
+    given: "自動削除が動いている"
+    when: "sync か scrub か復元を始める"
+    then: "削除が終わるまで始まらない"
+  - id: AC-0015-27-NOLAST
+    requirement: REQ-0015-05-GATE
+    given: "直近の sync の記録が無いか、読めない"
+    when: "自動削除を実行する"
+    then: "1 件も消えない"
+  - id: AC-0015-28-PERSIST
+    requirement: REQ-0015-05-GATE
+    given: "直近の sync の回と、停止を解除した日時を記録した"
+    when: "サービスを再起動して、記録を読む"
+    then: "どちらも同じ内容で残っている"
+  - id: AC-0015-29-FAILREC
+    requirement: REQ-0015-07-RECORD
+    given: "自動削除の途中で削除が失敗する"
+    when: "回が終わる"
+    then: "履歴に失敗が 1 件増え、通知される"
+  - id: AC-0015-30-NAME
+    requirement: REQ-0015-01-MOVE
+    given: "大きいファイルと、.DS_Store のような名前のファイルが共有にある"
+    when: "端末から削除する"
+    then: "どちらもごみ箱に移り、ごみ箱の名前は SnapRAID の除外の指定に当たらず、ごみ箱の中のファイルは sync の対象になる"

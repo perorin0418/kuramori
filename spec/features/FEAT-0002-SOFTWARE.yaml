@@ -159,11 +159,11 @@ acceptance:
     then: "sync と scrub のタイマーは無効のままである"
   - id: AC-0002-90-SHAREASK
     requirement: REQ-0002-06-SHARE
-    given: "samba が入っていない"
+    given: "samba も、SELinux の許可の設定に要るソフトも入っていない"
     when: "共有を始める画面を開き、了承する"
-    then: "了承の前は何も入らず、了承の後に samba が入る"
+    then: "了承の前は何も入らず、了承の後に両方が入る"
   - id: AC-0002-91-SHARENOTNEEDED
     requirement: REQ-0002-06-SHARE
     given: "samba が入っていない"
-    when: "構築を始める"
-    then: "samba を求められず、構築が進む"
+    when: "構築、交換、sync をそれぞれ始める"
+    then: "どれも samba を求めず、進む"
