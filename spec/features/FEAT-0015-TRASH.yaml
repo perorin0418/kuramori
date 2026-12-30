@@ -13,8 +13,8 @@ requirements:
       flows: [FLOW-0013-TRASH-COUNT]
       contracts: [Samba, ENV-0008-SAMBA, ENV-0011-TRASH-MERGERFS]
   - id: REQ-0015-02-LOWSPACE
-    ears: "画面を開いたとき、データ用のすべての HDD の空きが 50 GB を下回っていれば、システムは、ごみ箱へ移せないと完全に消えることを警告しなければならない。共有の説明には、この限界を常に書く"
-    rationale: "人から聞いた（STORY-0002-SHARE の問い）：移せないと完全に消える限界は受け入れて注意を出す"
+    ears: "画面を開いたとき、データ用のすべての HDD の空きが、構築で決めた残す空き（初期値 50 GB）を下回っていれば、システムは、削除したファイルがごみ箱に残らず完全に消えることがあると警告しなければならない。共有の説明には、この限界を常に書く"
+    rationale: "人から聞いた（STORY-0002-SHARE の問い）：移せないと完全に消える限界は受け入れて注意を出す。空きが残す空きを下回ると消えることは、本物の mergerfs で確認し、人は消えると明記して公開すると答えた"
     touches:
       context: sharing
       elements: [TrashBin, INV-0710-MOVE]
@@ -94,12 +94,12 @@ acceptance:
     then: "完全に消える"
   - id: AC-0015-05-LOWSPACE
     requirement: REQ-0015-02-LOWSPACE
-    given: "データ用の 4 台の空きが、どれも 50 GB 未満である"
+    given: "データ用の 4 台の空きが、どれも構築で決めた残す空き（初期値 50 GB）未満である"
     when: "画面を開く"
-    then: "ごみ箱へ移せないと完全に消えるという警告が示される"
+    then: "削除したファイルが完全に消えることがあるという警告が、残す空きの値と一緒に示される"
   - id: AC-0015-06-ENOUGH
     requirement: REQ-0015-02-LOWSPACE
-    given: "データ用の 1 台の空きが 50 GB 以上である"
+    given: "データ用の 1 台の空きが、構築で決めた残す空き以上である"
     when: "画面を開く"
     then: "空きの警告は示されず、共有の説明に限界が書かれている"
   - id: AC-0015-07-EXISTING
@@ -242,3 +242,13 @@ acceptance:
     given: "消す対象のファイルがあり、1 台の HDD に新しい故障の兆候がある"
     when: "自動削除を実行する"
     then: "1 件も消えず、見送りが履歴に 1 件残って通知される"
+  - id: AC-0015-35-CONFIGUREDLOW
+    requirement: REQ-0015-02-LOWSPACE
+    given: "構築で残す空きを 100 GB にし、データ用の 4 台の空きが、どれも 60 GB である"
+    when: "画面を開く"
+    then: "警告が、100 GB の値と一緒に示される"
+  - id: AC-0015-36-CONFIGUREDENOUGH
+    requirement: REQ-0015-02-LOWSPACE
+    given: "構築で残す空きを 20 GB にし、データ用の 4 台の空きが、どれも 30 GB である"
+    when: "画面を開く"
+    then: "空きの警告は示されない"
