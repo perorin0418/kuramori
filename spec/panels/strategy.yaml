@@ -4,7 +4,7 @@ story: STORY-0002-SHARE
 delegation: "2026-12-29T13:57:24Z"
 round: 1
 result: approved
-at: "2026-12-30T01:44:04Z"
+at: "2026-12-30T04:04:14Z"
 tool_version: 0.12.8
 files:
     - path: spec/flows/FLOW-0001-DISK-IDENTITY.yaml
@@ -36,40 +36,50 @@ files:
     - path: spec/flows/FLOW-0014-SHARE-REMOUNT.yaml
       blob: f6a5625a31afee9174069a41f0d3fd69fb3b71f5
     - path: spec/strategic/context-map.yaml
-      blob: 71d03495b401bd73c673baceaeddbd5d9f1f46fc
+      blob: aa70f296f29b27709f0d147ff722ad5fa5f6647b
     - path: spec/strategic/glossary.yaml
-      blob: cde8f863996fb0a2ae81d20e15ef5ac520264f65
+      blob: 187100b09626aae13e89971ae28719d08be548e7
     - path: spec/strategic/quality.yaml
       blob: 740f838e7a99f6503412526104abcb69ac7f189c
 votes:
     - panelist: advocate-1
       stance: advocate
       vote: approve
-      reason: 追記は REL-0017・0023・0024 の説明だけで、STORY-0002-SHARE の開く・保存・削除、30 日のごみ箱、sync が止まっている間は消さないという人の答えと食い違わず、関係の向き・流れ・用語は変わらないので、次の工程へ進めてよい。
+      reason: STORY-0002-SHARE の最後の答え「消えると明記して公開する。仕様と試験を実際の動きに合わせる」に、直した「残す空き」の定義は spec/field.yaml の ENV-0011 と合う形になりました。「プールの利用状態」に残す空きを足したことで、context-map の REL-0023 と model.yaml の PoolAccess ともそろい、次の工程は迷わず進めます。
       concerns:
-          - 決めること 15 の前の対処の記録は「19 件の関係」のままだが、問いは 8 コンテキスト・24 件なので、今回の記録では今の件数に合わせるとよい。
+          - '後の工程で直すこと: FEAT-0015-TRASH.yaml 16 行目の警告は、固定の 50 GB のままです。構築で決めた残す空きに合わせ、AC-0015-05・06 と画面・README の文言もそろえてください。この工程を差し戻す理由にはしません。'
+          - 残す空きの流れ（spec/flows）を足さない判断は妥当と見ます。下限を 50 GB 以外に変えた場合の警告の境界は、受け入れ基準で確かめてください。
+          - 前回書いた「残す空きの意味が provisioning にだけある」は、sharing が PoolAccess で受け取る値として読めるので、直す必要はありません。
     - panelist: advocate-2
       stance: advocate
       vote: approve
-      reason: REL-0017・0023・0024 の追記は関係の向き・変換・流れ・用語を変えずに説明を足しただけで、STORY-0002-SHARE の「PC とスマホから開き、保存・削除できる」と「ごみ箱に 30 日残し、停止中は消さない」の答えに食い違わない。REL-0017 の見送りの記録は STORY-0001 の失敗を知らせる答えに沿い、REL-0024 のタイマーの有効化は共有を始めれば自動削除が動くことを裏づけるので、次の工程へ進めてよい。
+      reason: 差分は、警告に使う「残す空き」を provisioning から sharing へ PoolAccess で渡すことを戦略設計に明記したもので、直した用語の定義（残す空き・プールの利用状態）も REL-0023 の説明、PoolAccess の約束事、sharing の不変条件とそろいました。STORY-0002-SHARE の最後の答え（消えると明記し、画面の警告と説明を具体的にする）に合い、下限を構築で変えた人にも実際の値で警告できるので、次の工程へ進めてよいと見ます。
       concerns:
-          - REL-0017 に足した「ごみ箱の自動削除を見送ったとき・始められなかったときの記録」は、spec の features・contexts・flows には対応する記述が見当たらない（検索した範囲）ので、機能仕様か戦術設計の側にも、記録する条件と通知の有無を合わせて書くとよい。
+          - '後の工程で直すこと: FEAT-0015-TRASH.yaml の 16 行目の要求はまだ 50 GB 固定です。機能仕様で、構築で決めた残す空きに合わせてください。前の合議で指摘のあった src/sharing/domain/trash_bin.rs の LOW_SPACE も同じです（今回コードは読んでいません）。'
+          - 前の票で挙げた定義の言い切り（下回った HDD には作らない）と ENV-0011 の食い違いは、今回の直しで解けました。
+          - '軽微: 用語「残す空き」には、ほかの用語にある code_name がありません。差し戻すほどではありません。'
     - panelist: neutral-1
       stance: neutral
       vote: approve
-      reason: 今回の追記は REL-0017・REL-0023・REL-0024 の説明に実装の呼び出しを書き足したもので、関係の向き・流れ・用語は変わらず、家の端末から開く・保存・削除、30 日のごみ箱、止まっている間は消さないという答えに引き続き合う。自動削除の見送りの記録も残るので、次へ進めてよい。
+      reason: 差分は STORY-0002-SHARE の答え「画面で警告する」「消えると明記し、警告と説明を具体的にする」に必要な、構築で決めた残す空きを provisioning から sharing へ渡す追記と用語の整理で、関係の向きは変わりません。直した用語の定義は ENV-0011・REL-0023・両 model.yaml と合っていて、値は 1 か所で決まるバイトの整数なので、流れを足さなくても次の工程は迷わず進めます。
       concerns:
-          - 公開契約の「利用者が決めた 1 組のユーザー名とパスワード」(context-map.yaml)は、ユーザー名を kuramori に固定した model の工程の答えと食い違うので、次に直すときにそろえるとよい。
+          - 前の票で挙げた 2 点（PoolAccess の定義に残す空きが無い、残す空きの定義が ENV-0011 と合わないように読める）は、直っていることを確認しました。
+          - 「残す空き」は provisioning の意味だけで、code_name（model.yaml では minfree）がありません。差し戻しの理由にはしません。
+          - '後の工程で直すこと: src/sharing/domain/trash_bin.rs の LOW_SPACE は 50 GB 固定で、src/provisioning/application/pool.rs の access() は残す空きをまだ渡していません。spec/features/FEAT-0015-TRASH.yaml の警告の条件も 50 GB 固定です。下限を 50 GB より大きくすると、消える状態でも警告が出ないので、機能仕様から実装まで構築の値に合わせ、50 GB でない値の例で確かめる必要があります。'
+          - sdh check の条件付き合格の内訳は資料に無く、私は確かめていません。
     - panelist: skeptic-1
       stance: skeptic
       vote: approve
-      reason: 追記は REL-0017・0023・0024 の説明だけで、関係の向きも流れも変えていません。STORY-0002-SHARE の開く・保存・削除、30 日のごみ箱、「sync が止まっている間は消さずに残す」という答えと食い違いません。
+      reason: STORY-0002-SHARE の最後の答え（消えると明記し、画面の警告と説明を具体的にする）に必要な残す空きの受け渡しが、REL-0023-POOL-SHARING の rationale、用語「残す空き」「プールの利用状態」、provisioning と sharing の model.yaml でそろった。「残す空き」の定義も、ごみ箱へ移すときの実際の動きに合っている。
       concerns:
-          - 差し戻さない：INV-0318 では 1 件でも消した回は続けて sync しますが、context-map の公開契約 kuramori purge-trash にその記述がないので、次に直すときに足すとよいです。
-          - 差し戻さない：REL-0017 に足した「ごみ箱の自動削除を見送ったとき・始められなかったとき」の記録は、REQ-0015-07 と FEAT-0015 の受け入れ条件には見当たらないので、仕様側にも足してそろえるとよいです。
+          - 流れ（spec/flows）に約束を足さないなら、機能仕様で、初期値でない値の受け入れ条件を必ず置いてください。例は、下限 100 GB で 4 台の空きが 60 GB なら警告が出る、下限 20 GB で空きが 30 GB なら警告が出ない、の 2 つです。今の FEAT-0015-TRASH.yaml（16 行目、97〜102 行目）、src/sharing/presentation/share.rs の 60 行目、tests/acceptance/trash.rs の 163 行目は 50 GB 固定です。初期値だけで試すと、固定値のままでも合格します。
+          - 資料は「値は 1 か所（構築の設定）」としていますが、コードでは構築の記録と fstab の minfreespace の 2 か所にあります（src/provisioning/application/pool.rs の 124 行目付近と 158 行目付近）。戦術設計で、PoolAccess がどちらを読むかを決めてください。値を読めないときに 0 扱いになると、警告が一度も出ません。
     - panelist: skeptic-2
       stance: skeptic
       vote: approve
-      reason: 差分は REL-0017・REL-0023・REL-0024 の説明の書き足しだけで、関係の向き・流れ・用語は変わらず、STORY-0002-SHARE の共有、ごみ箱の 30 日、sync が止まっている間は消さないという答えと食い違いません。
+      reason: 差分は REL-0023 の説明と用語の追加・修正で、空きが少ないときは画面で警告するという答えと、警告と説明を具体的にするという最後の答え（questions）に向かっている。今回の修正で「残す空き」の定義は ENV-0011 の実際の動きに合い、「プールの利用状態」も context-map.yaml の REL-0023 と一致したので、次の工程は迷わない。
       concerns:
-          - '次の確認への注意（差し戻しの理由ではない）: REL-0017 の「ごみ箱の自動削除を見送った記録」は、REQ-0015-07（消したか失敗したときに 1 件、消すものが無かった回は残さない）に書かれていないので、残す条件と Discord へ通知するかを機能仕様でもそろえるとよい。'
+          - 前の票で挙げた「プールの利用状態の定義に残す空きが無い」は解消した。
+          - 用語「残す空き」に code_name が無いのは残る（model.yaml では minfree）。差し戻しの理由にはしない。
+          - '後の工程で直すこと: 実装はまだ固定値のまま。src/sharing/domain/trash_bin.rs の LOW_SPACE（50 GB）を src/sharing/application/trash.rs が使い、src/provisioning/application/pool.rs の access() が返す PoolAccess に minfree が無い。下限を 50 GB より大きくすると、ファイルが消える状態でも警告が出ないので、戦術設計・実装で必ず反映し、初期値以外の値（20 GB と 100 GB など）で試験する。'
+          - 値の流れ（spec/flows）を足さない判断は妥当と見る。ただし「警告に使う値は、マウントしている minfreespace と一致する」ことは、機能仕様の受け入れ条件で確かめる必要がある。
