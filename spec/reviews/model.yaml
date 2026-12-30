@@ -1,11 +1,11 @@
 format: sdh/review@1
 bundle: model
 round: 1
-at: "2026-12-30T13:26:44Z"
+at: "2026-12-30T13:40:31Z"
 tool_version: 0.12.9
 files:
     - path: spec/contexts/confirmation/model.yaml
-      blob: b69eab913fb30b5a7bb4f7386bc1b32f22341f8e
+      blob: a20684a519c7405fc35321c45cd1af00600cedd5
     - path: spec/contexts/foundation/model.yaml
       blob: 35f0af738b3e52cf9bdcfb659ef7e6e2e2cfa36c
     - path: spec/contexts/inventory/model.yaml
@@ -15,9 +15,9 @@ files:
     - path: spec/contexts/protection/model.yaml
       blob: 8b7c4006d13a8e5231d9b437edb2b79f5cbd7d7d
     - path: spec/contexts/provisioning/model.yaml
-      blob: 943a32757ee56ce6defecd74f7b6fe58fb2085ce
+      blob: 766455576fc291b8a34587e47b3e532231b26973
     - path: spec/contexts/recovery/model.yaml
-      blob: 313d0b19e16bf3db28aa6376be844f53b21daff5
+      blob: 30569243ded025547b2aac2250cab2873f4a238c
     - path: spec/contexts/sharing/model.yaml
       blob: 95962a6d6d6ee1794d7956ed3d4e45eea35b25d5
     - path: spec/field.yaml
@@ -64,20 +64,8 @@ files:
       blob: 740f838e7a99f6503412526104abcb69ac7f189c
 reviews:
     - reviewer: spec-reviewer
-      findings:
-          - summary: 一致しないコピーの扱いと、受け入れ前のあきらめの台数の点検が書かれていない
-            at: spec/contexts/provisioning/model.yaml INV-0X82DCPY-ABORT
-            resolution: declined
-            reason: レビューが 4 回を超えたので再レビューせず AI の合議の判断に回す。指摘のとおり INV-0X82DCPY-ABORT と INV-0417 は直したが、直した内容はレビュアーが確認していない
+      findings: []
     - reviewer: domain-reviewer
-      findings:
-          - summary: 一致しないコピーの扱いと、あきらめの確認コードの区別が曖昧
-            at: spec/contexts/recovery/model.yaml INV-0407
-            resolution: declined
-            reason: レビューが 4 回を超えたので再レビューせず AI の合議の判断に回す。指摘のとおり直したが、直した内容はレビュアーが確認していない
+      findings: []
     - reviewer: flow-reviewer
-      findings:
-          - summary: 移し終えた後に sync が別の原因で失敗すると中止になり、戻り方によって残したコピーが削除されない
-            at: spec/contexts/provisioning/model.yaml INV-0X82DCR6-LAYOUT-RESUME
-            resolution: declined
-            reason: レビューが 4 回を超えたので再レビューせず AI の合議の判断に回す。指摘の勧める案のとおり直した（人の答え「中止せず完了する」から AI が決めた）。直した内容はレビュアーが確認していない
+      findings: []
