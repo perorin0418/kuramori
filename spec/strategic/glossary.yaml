@@ -14,7 +14,7 @@ terms:
     code_name: DiskSlot
     meanings:
       - context: inventory
-        definition: "HDD の役割の名前。データ用は d と番号（構築のときは d1〜d4。追加した HDD は、使っていない番号）、パリティ用は parity1〜parity6（6 台は SnapRAID の上限）。パリティ用を別の HDD に変更するときは、新しい HDD が同じ割り当て名を使い、パリティの計算が成功した時点で対応表を置き換える。使い始めたら、HDD を交換しても変えない"
+        definition: "HDD の役割の名前。データ用は d と番号（構築のときは d1〜d4。追加した HDD は、使っていない番号）、パリティ用は parity1〜parity6（6 台は SnapRAID の上限）。パリティ用を別の HDD に変更するときは、新しい HDD が同じ割り当て名を使い、パリティの計算が成功した時点で対応表を置き換える。使い始めたら、HDD を交換しても変えない。ただし、番号の小さいパリティ用を取り外すときは、一番大きい番号のパリティ用の割り当て名を、取り外した番号に付け直す"
   - term: 割り当て案
     code_name: SlotProposal
     meanings:

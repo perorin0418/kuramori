@@ -104,13 +104,13 @@ relations:
     downstream: protection
     pattern: customer-supplier
     carries: [StorageLayout]
-    rationale: "AI が決めた：マウントされているべき HDD の一覧は、構成だけで判定する。1 台でも欠けていれば sync しない。最初の sync、動作の試験の合否の判定、タイマーの有効化は、点検と停止を必ず通すように protection が行い、provisioning は SnapRAID の設定ファイルの作成までを行う。ストーリー STORY-0X810RQ8-ADD-DISK から：構成の変更は provisioning が行う。変更の間の sync の停止と、変更の後のパリティの計算は protection が行う。依存を 1 方向にするため、その口（ポート）は provisioning が持ち、protection が実装して、起動の処理でつなぐ。始める前に必要な、sync の停止と実行中の sync・scrub・復元の状態も、同じ口で受け取る"
+    rationale: "AI が決めた：マウントされているべき HDD の一覧は、構成だけで判定する。1 台でも欠けていれば sync しない。最初の sync、動作の試験の合否の判定、タイマーの有効化は、点検と停止を必ず通すように protection が行い、provisioning は SnapRAID の設定ファイルの作成までを行う。ストーリー STORY-0X810RQ8-ADD-DISK から：構成の変更は provisioning が行う。変更の間の sync の停止と、変更の後のパリティの計算は protection が行う。依存を 1 方向にするため、その口（ポート）は provisioning が持ち、protection が実装して、起動の処理でつなぐ。始める前に必要な、sync の停止と実行中の sync・scrub・復元の状態も、同じ口で受け取る。故障の兆候、変更の中の sync の結果、停止の解除の依頼も同じ口で扱い、件数の上限から除くファイル（移したファイル、中止で削除するコピー、欠けた HDD）は、この口で protection に渡す"
   - id: REL-0014-LAYOUT-RECOVER
     upstream: provisioning
     downstream: recovery
     pattern: customer-supplier
     carries: [StorageLayout]
-    rationale: "AI が決めた：交換した HDD の初期化・マウント・fstab の書き直しは provisioning だけが行い、recovery はそれを依頼する。構成の変更では、確認が済んだ対象の初期化を受け付ける。交換用の HDD の初期化は、復元の確認とは別に、FLOW-0002 の初期化の確認が済んでいなければ実行しない。構築が済んだ割り当て名の初期化は、recovery からの交換の依頼と、確認が済んだ構成の変更だけで受け付ける"
+    rationale: "AI が決めた：交換した HDD の初期化・マウント・fstab の書き直しは provisioning だけが行い、recovery はそれを依頼する。構成の変更では、確認が済んだ対象の初期化を受け付ける。交換用の HDD の初期化は、復元の確認とは別に、FLOW-0002 の初期化の確認が済んでいなければ実行しない。構築が済んだ割り当て名の初期化は、recovery からの交換の依頼と、確認が済んだ構成の変更だけで受け付ける。中止中の構成の変更があることと書き換えていないパリティ用は構成と一緒に渡し、中止中の復元と交換の終了は recovery から provisioning に渡す"
   - id: REL-0015-HOLD-RECOVER
     upstream: protection
     downstream: recovery
@@ -163,7 +163,7 @@ relations:
     downstream: sharing
     pattern: customer-supplier
     carries: [StorageLayout, PoolAccess]
-    rationale: "AI が決めた：共有は構築が済んだプールだけを対象にする。構築が済んだか、プールのマウントの状態、プールの所有者は PoolAccess で受け取る。samba の導入は、了承を得てから入れる仕組みを持つ provisioning に依頼する。必要なソフトは sharing が指定し、samba は共有を始めるときだけ求めて、構築と交換の条件にしない。開いているファイルがあるかは、ストーリー STORY-0X810RQ8-ADD-DISK から、構成の変更の前に調べる。共有の端末が開いているファイルは、通知の口と同じく provisioning が持つ口を sharing が実装して返し、Pi 側は provisioning が調べる。プールのマウントを変えるのは provisioning だけなので、通知の口（ポート）を provisioning が持ち、sharing が実装して、起動の処理でつなぐ。provisioning から sharing への依存は作らない。ごみ箱は HDD ごとに調べるので、HDD ごとの使える状態・UUID・容量も受け取る。ごみ箱へ移せないことがある空きの少なさを警告するので、構築で決めた残す空きも PoolAccess で受け取る"
+    rationale: "AI が決めた：共有は構築が済んだプールだけを対象にする。構築が済んだか、プールのマウントの状態、プールの所有者は PoolAccess で受け取る。samba の導入は、了承を得てから入れる仕組みを持つ provisioning に依頼する。必要なソフトは sharing が指定し、samba は共有を始めるときだけ求めて、構築と交換の条件にしない。開いているファイルがあるかは、ストーリー STORY-0X810RQ8-ADD-DISK から、構成の変更の前に調べる。共有の端末が開いているファイルは、通知の口と同じく provisioning が持つ口を sharing が実装して返し、Pi 側は provisioning が調べる。プールのマウントを変えるのは provisioning だけなので、通知の口（ポート）を provisioning が持ち、sharing が実装して、起動の処理でつなぐ。provisioning から sharing への依存は作らない。構成の変更で移したごみ箱のファイルの元と先の場所も、同じように provisioning の口で sharing に渡す。ごみ箱は HDD ごとに調べるので、HDD ごとの使える状態・UUID・容量も受け取る。ごみ箱へ移せないことがある空きの少なさを警告するので、構築で決めた残す空きも PoolAccess で受け取る"
   - id: REL-0024-TRASH-PROTECT
     upstream: sharing
     downstream: protection
