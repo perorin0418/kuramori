@@ -138,6 +138,8 @@ pub fn summary(desk: &Desk) -> Outcome<Html> {
     let held = Hold::new(desk.env.clone()).load()?.reasons;
     let stopped = if absent {
         Some("停止中（HDD がそろうまで）")
+    } else if held.iter().any(|r| matches!(r, HoldReason::Changing { .. })) {
+        Some("停止中（構成の変更が終わるまで）")
     } else if held.iter().any(|r| !matches!(r, HoldReason::DiskSign { .. })) {
         Some("停止中（復元か交換が終わるまで）")
     } else if !held.is_empty() {

@@ -251,6 +251,14 @@ impl Change {
             None
         };
         if r.kind == ChangeKind::RemoveData {
+            for slot in register.data_slots() {
+                if let Some(path) = evacuation::temporary_named(&self.env.paths.disk(&slot.name()))? {
+                    return Err(Problem::new(
+                        format!("移している間の一時の名前と同じ形のファイルがあります：{}", path.display()),
+                        "そのファイルの名前を変えてから、もう一度始めてください。",
+                    ));
+                }
+            }
             let (needed, free) = self.space(target, &register.data_slots())?;
             check_space(needed, free)?;
         }
@@ -319,6 +327,21 @@ impl Change {
         let _lock = self.lock()?;
         let mut c = self.open(id)?;
         let mut also = true;
+        // 確認の画面を開いた後に差し替えられていたら、始めない。
+        if let Some(disk) = c.new_disk.as_ref().filter(|_| c.state == ChangeState::Requested) {
+            let key = disk.identity.key();
+            if !self.inventory.survey()?.disks.iter().any(|d| d.identity.key() == key) {
+                c.cancel()?;
+                c.reason = Some("確認の画面を開いた後に、HDD の接続が変わりました。".into());
+                self.confirmation.cancel(&c.confirmation_id, "HDD の接続が変わりました。")?;
+                self.save(&c)?;
+                self.record(&c, OperationOutcome::Cancelled)?;
+                return Err(Problem::new(
+                    "確認の画面を開いた後に、HDD の接続が変わりました。",
+                    "HDD をもう一度調べて、確認からやり直してください。",
+                ));
+            }
+        }
         if let Some(disk) = &c.new_disk {
             if !disk.is_blank() && !disposed {
                 return Err(Problem::new("HDD にデータが入っています。", "中身を確認して、「退避済みか不要」を選んでから、確認コードを入れてください。"));

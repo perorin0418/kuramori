@@ -8,8 +8,10 @@ use crate::foundation::infrastructure::store;
 use crate::journal::application::journal::{Ending, Journal, OpenRun};
 use crate::journal::domain::operation_record::{OperationKind, OperationOutcome};
 use crate::provisioning::application::pool::Pool;
+use crate::provisioning::domain::shared::CarriedFile;
+use crate::provisioning::domain::storage_layout::StorageLayout;
 use crate::provisioning::domain::storage_pool::PoolState;
-use crate::sharing::domain::trash_bin::{FOLDER, TrashedFile};
+use crate::sharing::domain::trash_bin::{Carried, FOLDER, TrashedFile};
 use std::collections::BTreeMap;
 use std::fs;
 use std::os::unix::fs::MetadataExt;
@@ -33,6 +35,9 @@ struct Walk<'a> {
     basis: Option<&'a Timestamp>,
     uuid: &'a str,
     old: &'a Records,
+    /// ほかの HDD から移してきて、まだ日時を引き継いでいないファイル。キーは old と同じ形。
+    carried: &'a BTreeMap<String, (CarriedFile, Carried)>,
+    applied: Vec<String>,
     new: Records,
     done: Purged,
     /// 最初の 1 件を消す前に呼ぶ。
@@ -72,12 +77,24 @@ impl Walk<'_> {
                 }
                 continue;
             }
-            let record = self
+            let mut record = self
                 .old
                 .get(&key)
                 .filter(|r| r.is_same(meta.ino(), meta.size(), meta.mtime()))
                 .cloned()
-                .unwrap_or_else(|| TrashedFile { inode: meta.ino(), size: meta.size(), modified: meta.mtime(), first_seen: self.now });
+                .unwrap_or_else(|| TrashedFile {
+                    inode: meta.ino(),
+                    size: meta.size(),
+                    modified: meta.mtime(),
+                    first_seen: self.now,
+                    carried: None,
+                });
+            if let Some((c, dates)) = self.carried.get(&key) {
+                if record.is_same(c.inode, c.size, c.modified) {
+                    record.carried = Some(dates.clone());
+                    self.applied.push(key.clone());
+                }
+            }
             let moved = Timestamp::from_micros(meta.atime().max(meta.ctime()).saturating_mul(1_000_000), &self.now);
             let due = self.basis.is_some_and(|basis| moved.is_some_and(|m| record.is_due(&m, &self.now, basis)));
             if due {
@@ -119,6 +136,10 @@ impl Trash {
         let old: Records = store::load(&path)?.unwrap_or_default();
         let writable = self.pool.state()? == PoolState::ReadWrite;
         let (layout, states) = (self.pool.layout()?, self.pool.states()?);
+        let carry_path = self.env.paths.var("trash-carry.json");
+        let pending: Vec<CarriedFile> = store::load(&carry_path)?.unwrap_or_default();
+        let carried = self.carried(&pending, &old, &layout);
+        let mut applied = vec![];
         let mut records = old.clone();
         let mut done = Purged::default();
         let mut run = None;
@@ -136,6 +157,8 @@ impl Trash {
                 basis: basis.filter(|_| writable),
                 uuid: &entry.uuid,
                 old: &old,
+                carried: &carried,
+                applied: vec![],
                 new: Records::new(),
                 done: Purged::default(),
                 before_delete: &mut begin,
@@ -144,6 +167,7 @@ impl Trash {
             let prefix = format!("{}/", entry.uuid);
             records.retain(|k, _| !k.starts_with(&prefix));
             records.extend(walk.new);
+            applied.extend(walk.applied);
             done.deleted.extend(walk.done.deleted);
             done.failed.extend(walk.done.failed);
         }
@@ -155,8 +179,31 @@ impl Trash {
                 return Err(p);
             }
             done.trouble = Some(p);
+        } else if !pending.is_empty() {
+            let left: Vec<&CarriedFile> = pending
+                .iter()
+                .filter(|c| layout.entries.iter().any(|(s, e)| s.name() == c.to && !applied.contains(&format!("{}/{}", e.uuid, c.path))))
+                .collect();
+            store::save(&carry_path, &left)?;
         }
         Ok(done)
+    }
+
+    /// 引き継ぐ日時。元の HDD の記録があれば、そこで初めて見た日時も使う。
+    fn carried(&self, pending: &[CarriedFile], old: &Records, layout: &StorageLayout) -> BTreeMap<String, (CarriedFile, Carried)> {
+        let now = self.env.now();
+        let at = |seconds: i64| Timestamp::from_micros(seconds.saturating_mul(1_000_000), &now).unwrap_or(now);
+        let mut found = BTreeMap::new();
+        for c in pending {
+            let Some((_, to)) = layout.entries.iter().find(|(s, _)| s.name() == c.to) else { continue };
+            // 外した HDD の UUID は対応表に残らないので、同じパスの記録を、今の構成に無い UUID から探す。
+            let source = old.iter().find(|(k, _)| {
+                k.split_once('/').is_some_and(|(uuid, path)| path == c.path && !layout.entries.values().any(|e| e.uuid == uuid))
+            });
+            let moved = source.map(|(_, r)| r.moved_at(&at(c.source_moved))).unwrap_or_else(|| at(c.source_moved));
+            found.insert(format!("{}/{}", to.uuid, c.path), (c.clone(), Carried { moved, copied: at(c.copied) }));
+        }
+        found
     }
 
     /// 消したか、失敗した回だけを、1 件残す。

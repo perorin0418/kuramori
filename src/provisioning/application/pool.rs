@@ -315,7 +315,12 @@ impl Pool {
             let (outcome, ending) = if is {
                 (OperationOutcome::Released, Ending::because("読み取り専用にする理由が無くなりました。"))
             } else {
-                (OperationOutcome::Restricted, Ending::because(pool.describe()).next("画面の「交換」で続けてください。"))
+                let next = if pool.reasons.iter().any(|r| matches!(r, PoolReason::Replacing { .. })) {
+                    "画面の「交換」で続けてください。"
+                } else {
+                    "画面の「構成」で続けてください。"
+                };
+                (OperationOutcome::Restricted, Ending::because(pool.describe()).next(next))
             };
             self.journal.finish(OWNER, &run, outcome, ending)?;
         }

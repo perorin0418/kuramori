@@ -14,7 +14,7 @@ const END: &str = "# <<< kuramori が書いた範囲 <<<";
 const LAN: &str = "127. 10. 172.16.0.0/12 192.168. 169.254.0.0/16 ::1 fe80::/10 fc00::/7";
 
 /// 端末から見せず、開けず、消せないようにする管理用のファイル（INV-0714）。
-const HIDDEN: &str = "/.kuramori-*/.snapraid.content*/snapraid.content*/snapraid.parity*/";
+const HIDDEN: &str = "/.kuramori-*/.snapraid.content*/snapraid.content*/snapraid.parity*/*.kuramori-moving/";
 
 /// 接続の受け付け方。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

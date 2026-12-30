@@ -26,7 +26,7 @@ use std::fs;
 use std::os::unix::fs::PermissionsExt;
 
 const HOST: &str = "192.168.1.10:8470";
-const PAGES: [&str; 7] = ["/", "/build", "/restore", "/replace", "/share", "/history", "/settings"];
+const PAGES: [&str; 8] = ["/", "/build", "/restore", "/replace", "/layout", "/share", "/history", "/settings"];
 const HOOK: &str = "https://discord.com/api/webhooks/123456/SECRET-token_1";
 
 /// 確認コードを求めない操作（AC-0003-06）のパス。
@@ -777,7 +777,7 @@ fn ac_0012_10_webhook_is_hidden() {
 
 /// 依頼だけをして、確認コード無しで実行を要求する。
 #[test]
-fn ac_0003_05_seven_need_a_code() {
+fn ac_0003_05_eight_need_a_code() {
     let mut refused = vec![];
     let mut check = |w: &World, b: &Browser, op: GuardedOperation, path: &str, form: &[(&str, &str)]| {
         assert_eq!(w.confirmation().waiting().unwrap().unwrap().operation.operation, op);
@@ -833,6 +833,12 @@ fn ac_0003_05_seven_need_a_code() {
     let id = w.confirmation().waiting().unwrap().unwrap().id;
     check(&w, &b, GuardedOperation::SharePassword, "/share/password/confirm", &[("id", &id)]);
     assert_eq!(w.ran("smbpasswd"), 0);
+
+    let w = World::built();
+    let b = Browser::new(&w);
+    b.ok("/layout/request", &[("kind", "remove_data"), ("slot", "d1")]);
+    let change = kuramori::protection::application::change_guard::layout_change(w.env()).current().unwrap().unwrap().id;
+    check(&w, &b, GuardedOperation::LayoutChange, "/layout/confirm", &[("id", &change)]);
     assert!(GuardedOperation::ALL.iter().all(|o| refused.contains(o)));
 }
 

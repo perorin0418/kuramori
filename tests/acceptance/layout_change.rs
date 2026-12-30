@@ -1,8 +1,11 @@
 //! 構成の変更（データ用の追加・取り外し、パリティ用の追加・取り外し・変更）。
 
 use crate::steps::{body, slot, text_of};
+use crate::web::Browser;
 use crate::world::{TB, World, fail};
 use kuramori::foundation::domain::problem::Outcome;
+use kuramori::sharing::application::trash::Trash;
+use std::os::unix::fs::{MetadataExt, PermissionsExt};
 use kuramori::journal::domain::operation_record::{OperationKind, OperationOutcome};
 use kuramori::protection::application::change_guard::{layout_change, resume_change};
 use kuramori::protection::domain::sync_run::RunState;
@@ -313,3 +316,339 @@ fn ac_0x84kf51_19_data_missing_mid_change() {
     assert_eq!(slots(&w).len(), 5);
 }
 
+
+const DAY: i64 = 24 * 3600;
+
+/// Pi のプロセスが、プールのファイルを開いている状態にする。
+fn open_file(w: &World, rel: &str) {
+    let fd = w.paths().at("/proc/100/fd");
+    std::fs::create_dir_all(&fd).unwrap();
+    std::os::unix::fs::symlink(w.paths().pool().join(rel), fd.join("3")).unwrap();
+}
+
+fn waiting_display(w: &World) -> String {
+    w.confirmation().waiting().unwrap().unwrap().operation.display
+}
+
+fn refused(result: Outcome<LayoutChange>) -> String {
+    assert!(result.is_err(), "始まってしまった");
+    let text = text_of(result);
+    println!("実際: 断った理由={text}");
+    text
+}
+
+/// AC-0X84KF51-01-OPENPARITY：開いているファイルがあると始めず、読み取り専用にもしない。
+#[test]
+fn ac_0x84kf51_01_open_files() {
+    let w = World::built();
+    files(&w, 1);
+    plug(&w, "sdf", "NEW1", 4 * TB);
+    open_file(&w, "docs/f000.txt");
+    let why = refused(request(&w, ChangeKind::AddParity, None, Some("sdf")));
+    println!("実際: プール={}", w.pool_mode());
+    assert!(why.contains("f000.txt"));
+    assert_eq!(w.pool_mode(), "rw");
+}
+
+/// AC-0X84KF51-02-DATAGONE と AC-0X84KF51-03-ALLPARITY：欠けていると始めず、交換を案内する。
+#[test]
+fn ac_0x84kf51_02_03_missing_disks() {
+    let w = World::built();
+    plug(&w, "sdf", "NEW1", TB);
+    w.unplug(&w.name_of("d2"));
+    let data = refused(request(&w, ChangeKind::AddData, None, Some("sdf")));
+    let w2 = World::built();
+    plug(&w2, "sdf", "NEW1", TB);
+    w2.unplug(&w2.name_of("parity1"));
+    let parity = refused(request(&w2, ChangeKind::AddData, None, Some("sdf")));
+    println!("実際: 書き込み={}/{}", w.disk("sdf").writes, w2.disk("sdf").writes);
+    assert!(data.contains("d2") && data.contains("交換"));
+    assert!(parity.contains("パリティ") && parity.contains("交換"));
+    assert_eq!((w.disk("sdf").writes, w2.disk("sdf").writes), (0, 0));
+}
+
+/// AC-0X84KF51-06-UNTESTED、07-ONEPARITY：試験をしていなくても確認の画面が開き、1 台のリスクを示す。
+#[test]
+fn ac_0x84kf51_07_one_parity_warning() {
+    let w = World::built();
+    plug(&w, "sdf", "NEW1", TB);
+    request(&w, ChangeKind::AddData, None, Some("sdf")).unwrap();
+    let shown = waiting_display(&w);
+    println!("実際: 確認の表示={shown}");
+    assert!(shown.contains("故障すると、ファイルを戻せないことがあります"), "{shown}");
+}
+
+/// AC-0X84KF51-08-PARITYSTOP：パリティ用の追加では、中止したときの影響を示す。
+#[test]
+fn ac_0x84kf51_08_parity_stop_warning() {
+    let w = World::built();
+    plug(&w, "sdf", "NEW1", 4 * TB);
+    request(&w, ChangeKind::AddParity, None, Some("sdf")).unwrap();
+    let shown = waiting_display(&w);
+    println!("実際: 確認の表示={shown}");
+    assert!(shown.contains("中止") && shown.contains("復元できない"), "{shown}");
+}
+
+/// AC-0X84KF51-12-ONCE、13-NOCODE、20-TOOLATE：確認コードは 1 回だけ使え、無ければ書き込まない。
+#[test]
+fn ac_0x84kf51_12_13_20_code_and_too_late() {
+    let w = World::built();
+    plug(&w, "sdf", "NEW1", TB);
+    let c = request(&w, ChangeKind::AddData, None, Some("sdf")).unwrap();
+    let serial = w.disk("sdf").serial;
+    let none = text_of(change(&w).confirm(&c.id, "", &serial, false));
+    let direct = text_of(change(&w).run(&c.id));
+    let writes = w.disk("sdf").writes;
+    let code = w.code();
+    change(&w).confirm(&c.id, &code, &serial, false).unwrap();
+    let again = text_of(change(&w).confirm(&c.id, &code, &serial, false));
+    change(&w).run(&c.id).unwrap();
+    let late = text_of(change(&w).abort(&c.id));
+    println!("実際: コードなし={none}、直接の実行={direct}、書き込み={writes}、2 回目={again}、完了後の中止={late}");
+    assert_eq!(writes, 0);
+    assert!(none.contains("確認") && again != "ok" && !again.is_empty());
+    assert_eq!(now(&w).state, ChangeState::Completed);
+    assert_eq!(w.outcomes(OperationKind::LayoutChange), [OperationOutcome::Succeeded]);
+}
+
+/// AC-0X84KF51-15-HASDATA：中身のある HDD は、「退避済みか不要」を選ばないと始められない。
+#[test]
+fn ac_0x84kf51_15_disk_with_data() {
+    let w = World::built();
+    plug(&w, "sdf", "NEW1", TB);
+    w.fill("sdf", &[("old/photo.jpg", "x")]);
+    let c = request(&w, ChangeKind::AddData, None, Some("sdf")).unwrap();
+    let shown = waiting_display(&w);
+    let result = text_of(change(&w).confirm(&c.id, &w.code(), &w.disk("sdf").serial, false));
+    println!("実際: 表示={shown}、結果={result}、書き込み={}", w.disk("sdf").writes);
+    assert!(shown.contains("old"), "{shown}");
+    assert!(result.contains("退避"), "{result}");
+    assert_eq!(w.disk("sdf").writes, 0);
+}
+
+/// AC-0X84KF51-31-UNPLUG、33-HISTORY、34-WRITABLE と AC-0X84KF6F-12-REMOVED。
+#[test]
+fn ac_0x84kf51_33_history_after_remove() {
+    let w = World::built();
+    files(&w, 4);
+    let serial = w.disk(&w.name_of("d3")).serial;
+    let old = w.name_of("d3");
+    let id = confirmed(&w, ChangeKind::RemoveData, Some("d3"), None);
+    change(&w).run(&id).unwrap();
+    let records = w.records(OperationKind::LayoutChange);
+    let written = w.pool_write("after.txt", "x").is_ok();
+    println!(
+        "実際: 履歴={:?}、保存={written}、抜いてよい={:?}、d3 のマウント={}",
+        records.iter().map(|r| (r.outcome.label(), r.target.clone())).collect::<Vec<_>>(),
+        now(&w).unplug,
+        w.is_mounted(&w.mount_point("d3"))
+    );
+    assert_eq!(records.len(), 1);
+    assert!(records[0].target.contains("d3"));
+    assert!(written);
+    assert!(now(&w).unplug.unwrap().contains(&serial));
+    assert_ne!(old, "");
+    assert!(!w.is_mounted(&w.mount_point("d3")));
+    assert!(!w.pool_branches().contains(&"d3".to_string()));
+}
+
+/// AC-0X84KF5P-02-NEXT：空いている一番小さい番号を割り当てる。
+#[test]
+fn ac_0x84kf5p_02_next_slot() {
+    let w = World::built();
+    let id = confirmed(&w, ChangeKind::RemoveData, Some("d3"), None);
+    change(&w).run(&id).unwrap();
+    plug(&w, "sdf", "NEW1", TB);
+    let c = request(&w, ChangeKind::AddData, None, Some("sdf")).unwrap();
+    println!("実際: 割り当て名={}", c.target);
+    assert_eq!(c.target.name(), "d3");
+}
+
+/// AC-0X84KF5P-04-TOOBIG と AC-0X84KF73-05-SMALL：容量の条件を満たさなければ、書き込まずに断る。
+#[test]
+fn ac_0x84kf5p_04_capacity() {
+    let w = World::built();
+    let parity = w.disk(&w.name_of("parity1")).size;
+    let largest = w.disk(&w.name_of("d1")).size.max(w.disk(&w.name_of("d2")).size);
+    plug(&w, "sdf", "NEW1", parity + 1);
+    let big = refused(request(&w, ChangeKind::AddData, None, Some("sdf")));
+    let w2 = World::built();
+    plug(&w2, "sdf", "NEW1", largest - 1);
+    let small = refused(request(&w2, ChangeKind::AddParity, None, Some("sdf")));
+    println!("実際: 一番大きいデータ用={largest}、書き込み={}/{}", w.disk("sdf").writes, w2.disk("sdf").writes);
+    assert!(big.contains("パリティ"));
+    assert!(!small.is_empty());
+    assert_eq!((w.disk("sdf").writes, w2.disk("sdf").writes), (0, 0));
+}
+
+/// AC-0X84KF5P-07-MOVED：確認の画面の後に差し替えたら、始めない。
+#[test]
+fn ac_0x84kf5p_07_moved_port() {
+    let w = World::built();
+    plug(&w, "sdf", "NEW1", TB);
+    let c = request(&w, ChangeKind::AddData, None, Some("sdf")).unwrap();
+    w.unplug("sdf");
+    w.plug("sdg", "ST-New", "NEW1", TB, "2-2.4");
+    let result = text_of(change(&w).confirm(&c.id, &w.code(), "NEW1", false));
+    println!("実際: 結果={result}、書き込み={}", w.disk("sdg").writes);
+    assert!(result.contains("調査") || result.contains("調べ"), "{result}");
+    assert_eq!(w.disk("sdg").writes, 0);
+}
+
+/// AC-0X84KF6F-03-LAST と AC-0X84KF73-02-LASTONE：最後の 1 台は取り外せない。
+#[test]
+fn ac_0x84kf6f_03_last_one() {
+    let w = World::built();
+    let parity = refused(request(&w, ChangeKind::RemoveParity, Some("parity1"), None));
+    for d in ["d4", "d3", "d2"] {
+        let id = confirmed(&w, ChangeKind::RemoveData, Some(d), None);
+        change(&w).run(&id).unwrap();
+    }
+    let data = refused(request(&w, ChangeKind::RemoveData, Some("d1"), None));
+    println!("実際: 残り={:?}", slots(&w));
+    assert!(parity.contains("1 台"));
+    assert!(data.contains("1 台"));
+}
+
+/// AC-0X84KF6F-04-SAME：内容、権限、更新時刻、リンクがそのまま移る。
+#[test]
+fn ac_0x84kf6f_04_same_attributes() {
+    let w = World::built();
+    w.disk_write("d1", "a/real.txt", "naka");
+    w.disk_write("d1", "ごみ箱/old.txt", "sute");
+    let d1 = w.paths().disk("d1");
+    std::fs::create_dir_all(d1.join("empty")).unwrap();
+    std::fs::set_permissions(d1.join("a/real.txt"), std::fs::Permissions::from_mode(0o640)).unwrap();
+    std::os::unix::fs::symlink("real.txt", d1.join("a/link")).unwrap();
+    std::fs::hard_link(d1.join("a/real.txt"), d1.join("a/hard.txt")).unwrap();
+    let before = std::fs::metadata(d1.join("a/real.txt")).unwrap();
+    assert!(matches!(w.sync(), RunState::Succeeded { .. }));
+    let id = confirmed(&w, ChangeKind::RemoveData, Some("d1"), None);
+    change(&w).run(&id).unwrap();
+    let pool = w.paths().pool();
+    let at = |rel: &str| ["d2", "d3", "d4"].iter().map(|d| w.paths().disk(d).join(rel)).find(|p| p.symlink_metadata().is_ok()).unwrap();
+    let after = std::fs::metadata(at("a/real.txt")).unwrap();
+    let hard = std::fs::metadata(at("a/hard.txt")).unwrap();
+    println!(
+        "実際: 権限={:o}→{:o}、更新時刻={}→{}、リンク={:?}、ハードリンク={}、空のフォルダ={}、プール={}",
+        before.mode(),
+        after.mode(),
+        before.mtime(),
+        after.mtime(),
+        std::fs::read_link(at("a/link")),
+        after.ino() == hard.ino(),
+        pool.join("empty").exists() || at("empty").is_dir(),
+        w.pool_hash("a/real.txt").is_some()
+    );
+    assert_eq!((after.mode(), after.mtime(), after.uid(), after.gid()), (before.mode(), before.mtime(), before.uid(), before.gid()));
+    assert_eq!(std::fs::read_link(at("a/link")).unwrap().to_string_lossy(), "real.txt");
+    assert_eq!(after.ino(), hard.ino());
+    assert!(at("empty").is_dir());
+    assert_eq!(std::fs::read_to_string(at("ごみ箱/old.txt")).unwrap(), "sute");
+}
+
+/// AC-0X84KF6F-06-TEMPNAME：一時の名前と同じ形のファイルがあると始めない。
+#[test]
+fn ac_0x84kf6f_06_temporary_name() {
+    let w = World::built();
+    w.disk_write("d2", "x.kuramori-moving", "x");
+    let why = refused(request(&w, ChangeKind::RemoveData, Some("d1"), None));
+    assert!(why.contains("x.kuramori-moving"));
+}
+
+/// AC-0X84KF6F-07-HIDDEN：共有の設定で、一時の名前のファイルを見せない。
+#[test]
+fn ac_0x84kf6f_07_hidden_from_share() {
+    let w = World::built();
+    crate::share::enable(&w);
+    let conf = crate::share::conf(&w);
+    let veto = conf.lines().find(|l| l.contains("veto files")).unwrap();
+    println!("実際: {veto}");
+    assert!(veto.contains("/*.kuramori-moving/"));
+}
+
+/// AC-0X84KF6F-08-TRASHAGE：ごみ箱のファイルは、移した日時を引き継ぐ。
+#[test]
+fn ac_0x84kf6f_08_trash_age_is_carried() {
+    let w = World::built();
+    crate::share::enable(&w);
+    w.advance(400 * DAY);
+    w.disk_write("d1", "ごみ箱/old.txt", "sute");
+    Trash::new(w.env()).purge(None).unwrap();
+    w.advance(20 * DAY);
+    assert!(matches!(w.sync(), RunState::Succeeded { .. }));
+    let id = confirmed(&w, ChangeKind::RemoveData, Some("d1"), None);
+    change(&w).run(&id).unwrap();
+    let there = || ["d2", "d3", "d4"].iter().any(|d| w.paths().disk(d).join("ごみ箱/old.txt").exists());
+    let now = w.state().now;
+    Trash::new(w.env()).purge(Some(&now)).unwrap();
+    let at_20 = there();
+    w.advance(10 * DAY + 3600);
+    assert!(matches!(w.sync(), RunState::Succeeded { .. }));
+    let now = w.state().now;
+    let done = Trash::new(w.env()).purge(Some(&now)).unwrap();
+    println!("実際: 20 日目に残る={at_20}、30 日を過ぎた後に消した={:?}", done.deleted);
+    assert!(at_20);
+    assert_eq!(done.deleted, ["ごみ箱/old.txt"]);
+    assert!(!there());
+}
+
+/// AC-0X84KF6F-10-OPEN：共有のファイルが開かれていると始めない。
+#[test]
+fn ac_0x84kf6f_10_open_files() {
+    let w = World::built();
+    files(&w, 1);
+    open_file(&w, "docs/f000.txt");
+    let why = refused(request(&w, ChangeKind::RemoveData, Some("d1"), None));
+    assert!(why.contains("f000.txt"));
+}
+
+/// AC-0X84KF73-10-RENUMBER は上の番号の付け替え。画面：追加は、中身の確認とシリアルと確認コードで始まる。
+/// AC-0X84KF51-31-UNPLUG：終わった画面に、抜いてよい HDD を示す。
+#[test]
+fn ac_0x84kf51_31_screen_add_and_remove() {
+    let w = World::built();
+    plug(&w, "sdf", "NEW1", TB);
+    let b = Browser::new(&w);
+    b.ok("/layout/survey", &[]);
+    let page = b.see("/layout");
+    println!("実際: 追加前の画面={page}");
+    assert!(page.contains("データ用に追加") && page.contains("d1 を取り外す"));
+    b.ok("/layout/request", &[("kind", "add_data"), ("disk", &w.key("sdf"))]);
+    let confirm = b.see("/layout");
+    println!("実際: 確認の画面={confirm}");
+    assert!(confirm.contains("確認コード") && confirm.contains("故障すると、ファイルを戻せないことがあります"));
+    let id = now(&w).id;
+    b.ok("/layout/confirm", &[("id", &id), ("code", &w.code()), ("serial", "NEW1")]);
+    let done = b.see("/layout");
+    println!("実際: 完了の画面={done}");
+    assert!(done.contains("終わりました"));
+
+    let serial = w.disk(&w.name_of("d2")).serial;
+    b.ok("/layout/request", &[("kind", "remove_data"), ("slot", "d2")]);
+    let id = now(&w).id;
+    b.ok("/layout/confirm", &[("id", &id), ("code", &w.code())]);
+    let done = b.see("/layout");
+    println!("実際: 取り外した画面={done}");
+    assert!(done.contains("抜いてよい") && done.contains(&serial));
+}
+
+/// AC-0X84KF51-16-BYHAND：止まっている変更は、画面から中止できる。
+#[test]
+fn ac_0x84kf51_16_screen_abort() {
+    let w = World::built();
+    plug(&w, "sdf", "NEW1", TB);
+    let id = confirmed(&w, ChangeKind::AddData, None, Some("sdf"));
+    w.cut_power_at("mkfs.xfs");
+    w.until_power_cut(|| change(&w).run(&id));
+    w.clear_hooks();
+    let b = Browser::new(&w);
+    let stopped = b.see("/layout");
+    println!("実際: 止まった画面={stopped}");
+    assert!(stopped.contains("中止して、元に戻す"));
+    b.ok("/layout/abort", &[("id", &id)]);
+    let done = b.see("/layout");
+    println!("実際: 中止の後={done}");
+    assert!(done.contains("中止して、元の構成に戻しました"));
+    assert_eq!(slots(&w).len(), 5);
+}

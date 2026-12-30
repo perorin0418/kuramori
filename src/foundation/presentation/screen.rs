@@ -30,6 +30,7 @@ pub struct Action {
 pub enum Topic {
     Recovery,
     MissingDisk,
+    Layout,
     Unrecoverable,
     DiskSign,
     Protection,
@@ -75,11 +76,12 @@ impl Advice {
     }
 }
 
-pub const PAGES: [(&str, &str); 7] = [
+pub const PAGES: [(&str, &str); 8] = [
     ("/", "状態"),
     ("/build", "構築"),
     ("/restore", "復元"),
     ("/replace", "交換"),
+    ("/layout", "構成"),
     ("/share", "共有"),
     ("/history", "履歴"),
     ("/settings", "設定"),

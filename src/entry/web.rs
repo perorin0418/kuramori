@@ -13,7 +13,7 @@ use crate::foundation::presentation::web::{Form, Request, Response, encode};
 use crate::html;
 use crate::inventory::presentation::survey;
 use crate::journal::presentation::history;
-use crate::protection::presentation::{control, status as protection};
+use crate::protection::presentation::{control, layout, status as protection};
 use crate::provisioning::presentation::{build, initialization, status as provisioning};
 use crate::recovery::presentation::{replacement, restore};
 use crate::sharing::presentation::share;
@@ -49,6 +49,7 @@ pub fn actions() -> impl Iterator<Item = &'static Action> {
         control::ACTIONS,
         restore::ACTIONS,
         replacement::ACTIONS,
+        layout::ACTIONS,
         share::ACTIONS,
         std::slice::from_ref(&DISMISS),
     ]
@@ -135,6 +136,7 @@ impl Site {
             "/build" => ("構築", "上から順に進めます。途中でやめても、続きから始められます。", build_page(&desk)),
             "/restore" => ("復元", "間違えて消したファイルを、最後の sync の時点に戻します。", restore_page(&desk, query)),
             "/replace" => ("交換", "欠けたか、故障の兆候がある HDD を、新しい HDD に替えます。", replace_page(&desk)),
+            "/layout" => ("構成", "HDD を追加したり、外したり、パリティ用を変えたりします。", layout::page(&desk)),
             "/share" => ("共有", "家の中の PC やスマートフォンから、/srv/pool のファイルを開きます。", share::page(&desk)),
             "/history" => ("履歴", "sync や復元などの記録です。1 年間残します。", Ok(history::page(&desk, query))),
             "/settings" => ("設定", "", settings_page(&desk)),
@@ -152,7 +154,7 @@ fn is_live(desk: &Desk, path: &str) -> bool {
         || desk.jobs.running().is_some()
         || protection::running(desk).is_some()
         || build::open_initialization(desk).is_some()
-        || matches!(path, "/restore" | "/replace" | "/build")
+        || matches!(path, "/restore" | "/replace" | "/build" | "/layout")
 }
 
 fn banners(desk: &Desk, path: &str, body: &Html) -> Html {
@@ -190,8 +192,8 @@ fn banners(desk: &Desk, path: &str, body: &Html) -> Html {
 /// 各コンテキストの「次にすること」を、決まった順に並べる（REQ-0013-01）。
 /// 調べられなかったものがあれば、安全とは示さない。
 pub fn advice(desk: &Desk) -> (Vec<Advice>, Vec<Problem>) {
-    let parts: [Outcome<Vec<Advice>>; 5] =
-        [replacement::advice(desk), restore::advice(desk), provisioning::advice(desk), protection::advice(desk), history::advice(desk)];
+    let parts: [Outcome<Vec<Advice>>; 6] =
+        [replacement::advice(desk), restore::advice(desk), provisioning::advice(desk), protection::advice(desk), history::advice(desk), layout::advice(desk)];
     let (mut all, mut problems) = (vec![], vec![]);
     for part in parts {
         match part {

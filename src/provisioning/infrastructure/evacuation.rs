@@ -4,6 +4,7 @@
 use crate::foundation::domain::problem::{Outcome, Problem};
 use crate::foundation::infrastructure::env::Env;
 use crate::foundation::infrastructure::store;
+use crate::provisioning::domain::shared::{CarriedFile, TRASH_FOLDER};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::fs::{self, File, FileTimes};
@@ -16,7 +17,7 @@ pub const SUFFIX: &str = ".kuramori-moving";
 
 /// 移さないもの（HDD ごとの管理用のファイル）。
 fn is_own(name: &str) -> bool {
-    name.starts_with(".kuramori-") || name == "lost+found"
+    name.starts_with(".kuramori-") || name.starts_with(".snapraid.content") || name == "lost+found"
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -61,6 +62,11 @@ pub fn needed_bytes(from: &Path) -> Outcome<u64> {
         }
     }
     Ok(total)
+}
+
+/// 一時の名前と同じ形のファイルがあれば、そのパス。
+pub fn temporary_named(from: &Path) -> Outcome<Option<PathBuf>> {
+    Ok(walk(from)?.into_iter().find(|p| p.to_string_lossy().ends_with(SUFFIX)).map(|p| from.join(p)))
 }
 
 /// 相対パスの一覧。親のフォルダが先に並ぶ。
@@ -162,6 +168,9 @@ pub fn copy(env: &Env, from: &Path, mut targets: Vec<Target>, stop: &dyn Fn() ->
             let _ = chown(&temporary, Some(meta.uid()), Some(meta.gid()));
             stamp(&temporary, &meta)?;
             fs::rename(&temporary, &dest).map_err(|e| io(&dest, e))?;
+            if rel.starts_with(TRASH_FOLDER) {
+                carry(env, from, &mount, &rel, &meta, &dest)?;
+            }
             links.insert(identity, dest);
         } else {
             let target = fs::read_link(&source).map_err(|e| io(&source, e))?;
@@ -186,6 +195,32 @@ pub fn copy(env: &Env, from: &Path, mut targets: Vec<Target>, stop: &dyn Fn() ->
         }
     }
     Ok(())
+}
+
+/// ごみ箱のファイルは、移した日時を引き継げるように記録する。
+fn carry(env: &Env, from: &Path, to: &Path, rel: &Path, source: &fs::Metadata, dest: &Path) -> Outcome<()> {
+    let store_path = env.paths.var("trash-carry.json");
+    let mut all: Vec<CarriedFile> = store::load(&store_path)?.unwrap_or_default();
+    let slot = |mount: &Path| mount.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    let path = rel.to_string_lossy().into_owned();
+    let written = fs::symlink_metadata(dest).map_err(|e| io(dest, e))?;
+    let mut source_moved = source.atime().max(source.ctime());
+    // まだ引き継いでいないコピーを、もう一度移すときは、元の日時を保つ。
+    if let Some(before) = all.iter().find(|c| c.to == slot(from) && c.path == path && c.inode == source.ino() && source_moved <= c.copied) {
+        source_moved = before.source_moved;
+    }
+    all.retain(|c| !(c.path == path && (c.to == slot(from) || c.to == slot(to))));
+    all.push(CarriedFile {
+        path,
+        from: slot(from),
+        to: slot(to),
+        inode: written.ino(),
+        size: written.size(),
+        modified: written.mtime(),
+        source_moved,
+        copied: written.atime().max(written.ctime()),
+    });
+    store::save(&store_path, &all)
 }
 
 fn exists(path: &Path) -> bool {
