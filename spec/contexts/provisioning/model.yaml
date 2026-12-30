@@ -10,7 +10,7 @@ value_objects:
   - name: DiskRegister
     convention: { key: "割り当て名", uuid: "ファイルシステムの UUID（小文字、ハイフン区切り）" }
   - name: PoolAccess
-    convention: { form: "構築が済んだか・マウントの状態・所有者の Linux のユーザー", values: "unmounted・read_write・read_only" }
+    convention: { form: "構築が済んだか・マウントの状態・所有者の Linux のユーザー・残す空き", values: "unmounted・read_write・read_only", minfree: "残す空き（バイトの整数。構築で決めた値で、初期値は 50 GB）" }
   - name: StorageLayout
     convention: { key: "割り当て名", uuid: "ファイルシステムの UUID（小文字、ハイフン区切り）", mount: "絶対パス" }
   - name: ConfirmedOperation

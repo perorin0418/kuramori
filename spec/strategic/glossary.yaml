@@ -35,6 +35,10 @@ terms:
     meanings:
       - context: provisioning
         definition: "対応表に、マウント先と /srv/pool へのまとめ方を加えたもの。使うたびに対応表から作り、UUID を別に保存しない"
+  - term: 残す空き
+    meanings:
+      - context: provisioning
+        definition: "構築のときに決める、HDD ごとの空きの下限（mergerfs の minfreespace。初期値は 50 GB で、変えられる）。空きがこれを下回った HDD には、新しいファイルやフォルダを作らない"
   - term: 初期化
     code_name: Initialization
     meanings:

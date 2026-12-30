@@ -162,7 +162,7 @@ relations:
     downstream: sharing
     pattern: customer-supplier
     carries: [StorageLayout, PoolAccess]
-    rationale: "AI が決めた：共有は構築が済んだプールだけを対象にする。構築が済んだか、プールのマウントの状態、プールの所有者は PoolAccess で受け取る。samba の導入は、了承を得てから入れる仕組みを持つ provisioning に依頼する。必要なソフトは sharing が指定し、samba は共有を始めるときだけ求めて、構築と交換の条件にしない。プールのマウントを変えるのは provisioning だけなので、通知の口（ポート）を provisioning が持ち、sharing が実装して、起動の処理でつなぐ。provisioning から sharing への依存は作らない。ごみ箱は HDD ごとに調べるので、HDD ごとの使える状態・UUID・容量も受け取る"
+    rationale: "AI が決めた：共有は構築が済んだプールだけを対象にする。構築が済んだか、プールのマウントの状態、プールの所有者は PoolAccess で受け取る。samba の導入は、了承を得てから入れる仕組みを持つ provisioning に依頼する。必要なソフトは sharing が指定し、samba は共有を始めるときだけ求めて、構築と交換の条件にしない。プールのマウントを変えるのは provisioning だけなので、通知の口（ポート）を provisioning が持ち、sharing が実装して、起動の処理でつなぐ。provisioning から sharing への依存は作らない。ごみ箱は HDD ごとに調べるので、HDD ごとの使える状態・UUID・容量も受け取る。ごみ箱へ移せないことがある空きの少なさを警告するので、構築で決めた残す空きも PoolAccess で受け取る"
   - id: REL-0024-TRASH-PROTECT
     upstream: sharing
     downstream: protection
