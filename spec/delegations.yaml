@@ -18,3 +18,8 @@ delegations:
       completed:
           - bundle: verify
             at: "2026-12-30T05:09:07Z"
+    - story: STORY-0X810RQ8-ADD-DISK
+      cycle: new
+      by: 16815485+perorin0418@users.noreply.github.com
+      at: "2026-12-30T12:30:43Z"
+      until: completed
