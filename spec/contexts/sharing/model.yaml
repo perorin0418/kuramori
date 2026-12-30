@@ -16,7 +16,7 @@ value_objects:
 aggregates:
   - name: SharedFolder
     root: SharedFolder
-    states: [unconfigured, available, unavailable]
+    states: [unconfigured, available, read_only, unavailable]
     invariants:
       - id: INV-0701-BUILT-POOL
         statement: "共有は、構築が済み、プールがマウントされ、samba が入っているときにだけ始められる。共有するのは /srv/pool だけとし、名前は pool にする"
@@ -28,10 +28,10 @@ aggregates:
         statement: "プールのマウントが変わったら、接続中の端末をすべて、認証済みのセッションごと切断する。プールをマウントしていない間は接続を受け付けず、microSD に保存させない。読み取り専用の間は、開くことだけができる。接続のたびに /srv/pool がマウントされていることを確かめ、されていなければ拒否する。通知だけに頼らず、起動したときと 5 分ごとに PoolAccess を読み、受け付けの可否と接続をいまの状態に合わせる。失敗した切断は、次の回にやり直す"
         rationale: "ストーリー STORY-0002-SHARE から：保存できる・できないが画面の状態と食い違わないようにする。AI が決めた：空のフォルダが見えると、ファイルが消えたと思う。Samba は kuramori と別のプロセスなので、通知が届かない場合がある"
       - id: INV-0704-CONFIG-SCOPE
-        statement: "smb.conf は、目印の行で囲んだ範囲だけを書き換え、範囲の外の設定は残す。書き換える前にバックアップを取り、書き換えた後に testparm で検査して、通らなければ元に戻す。SELinux と firewalld は、共有に要る許可だけを加え、SELinux は無効にしない"
+        statement: "smb.conf は、目印の行で囲んだ範囲だけを書き換え、範囲の外の設定は残す。書き換える前にバックアップを取り、書き換えた後に testparm で検査して、通らなければ元に戻す。SELinux と firewalld は、共有に要る許可だけを加え、SELinux は無効にしない。範囲の外の [global] に接続元の制限（hosts allow・hosts deny）があると pool の制限より優先されるので、あるときは共有を始めない"
         rationale: "STORY-0001 に残した手順書の要点から：既存のファイルは変更前にバックアップを取る。SELinux を無効にしない"
       - id: INV-0713-EXISTING-TRASH
-        statement: "共有を始めるときに、/srv/pool の直下に ごみ箱 という名前のフォルダがあって中身があれば、始めずに、名前を変えるか中を空にするように画面で伝える"
+        statement: "共有を始めるときに、データ用の 4 台の ごみ箱 フォルダを直接確かめる。HDD が欠けている、読めない、フォルダでない、持ち主が書けない、中身がある、のどれかなら始めずに、画面で伝える"
         rationale: "AI が決めた：利用者が前から置いていたファイルが、30 日後に自動で消えるのを防ぐ"
       - id: INV-0714-HIDE-ADMIN
         statement: "アプリと SnapRAID が /srv/pool に置く管理用のファイル（対応表のコピー、構築のときに作るファイル、SnapRAID の content ファイル）は、共有から見せず、開けず、消せないようにする"
@@ -44,8 +44,9 @@ aggregates:
         rationale: "人から聞いた（STORY-0001 の問い）：画面とログに必ず残す"
     commands:
       - { name: enable, from: [unconfigured], to: available }
-      - { name: suspend, from: [available], to: unavailable }
-      - { name: resume, from: [unavailable], to: available }
+      - { name: restrict, from: [available, unavailable], to: read_only }
+      - { name: suspend, from: [available, read_only], to: unavailable }
+      - { name: resume, from: [read_only, unavailable], to: available }
       - { name: disconnect, from: [available], to: available }
   - name: ShareAccount
     root: ShareAccount
@@ -68,7 +69,7 @@ aggregates:
     root: TrashBin
     invariants:
       - id: INV-0710-MOVE
-        statement: "共有から消したファイルは、すぐには消さず、共有の直下の ごみ箱 フォルダへ、元のフォルダの階層・中身・更新時刻を保って移す。同じ場所の同じ名前をもう一度消しても、前のものは残す。ごみ箱の中のファイルを共有から消したときは、そのまま消す。ごみ箱は共有から見え、ファイルを外へ移して戻せる。大きさや名前で移す対象から外す設定はしない。ごみ箱の名前は、SnapRAID の対象から外す指定に当たらないものにする。ただし、移せないとき（HDD がほぼ満杯のときなど）は、Samba はファイルを完全に消す。この限界を画面に書き、データ用のすべての HDD の空きが 50 GB を下回っている間は、画面で警告する"
+        statement: "共有から消したファイルは、すぐには消さず、共有の直下の ごみ箱 フォルダへ、元のフォルダの階層・中身・更新時刻を保って移す。同じ場所の同じ名前をもう一度消しても、前のものは残す。ごみ箱の中のファイルを共有から消したときは、そのまま消す。どの階層でも、ごみ箱 という名前のフォルダの中で消したときは同じ（Samba の指定はフォルダ名の完全一致で、階層を限れない。人はこの限界を受け入れた）。ごみ箱は共有から見え、ファイルを外へ移して戻せる。大きさや名前で移す対象から外す設定はしない。ごみ箱の名前は、SnapRAID の対象から外す指定に当たらないものにする。ただし、移せないとき（HDD がほぼ満杯のときなど）は、Samba はファイルを完全に消す。この限界を画面に書き、データ用のすべての HDD の空きが 50 GB を下回っている間は、画面で警告する"
         rationale: "人から聞いた（STORY-0002-SHARE の問い）：ごみ箱に 30 日残す。移せないと完全に消える限界は受け入れて注意を出す。AI が決めた：隠しフォルダにすると、端末から戻せない。対象から外れると、ごみ箱の中身を復元できない"
       - id: INV-0711-AGE
         statement: "ごみ箱へ移した日時は、ファイルのアクセス時刻、属性の変更時刻、毎日の回がごみ箱の中で初めて見た日時の、いちばん新しいものとする。初めて見た日時は、消せない回でも記録する。記録は、パスと、ファイルを区別する値（デバイス・inode 番号・大きさ・更新時刻）の組で照合し、どれか 1 つでも違えば初めて見たものとする。毎回の回で、ごみ箱に無くなったファイルの記録は捨てる。移してから 30 日（720 時間）を過ぎ、かつ protection が渡した基準の日時より前に移したファイルだけを、プールが読み書きできる状態のときに消す。日時が読めないファイルと、記録の無いファイルは消さない。空になったフォルダは消し、ごみ箱のフォルダは残す"
