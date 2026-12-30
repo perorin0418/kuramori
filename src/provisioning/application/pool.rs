@@ -77,11 +77,20 @@ impl Pool {
         disks::states(&self.env, &self.layout()?)
     }
 
+    /// 登録してある割り当て名（対応表がまだ無ければ、最初の構築の 5 台）。
+    pub fn slots(&self) -> Vec<DiskSlot> {
+        self.inventory.slots()
+    }
+
+    pub fn data_slots(&self) -> Vec<DiskSlot> {
+        self.inventory.data_slots()
+    }
+
     /// 欠けている HDD。読み取り専用の理由に残っているものも数える。
     pub fn missing(&self) -> Outcome<Vec<DiskSlot>> {
         let (reasons, states) = (self.reasons()?, self.states()?);
         let ready = |slot: &DiskSlot| states.iter().any(|(s, st)| s == slot && st.is_ready());
-        Ok(DiskSlot::ALL.into_iter().filter(|s| reasons.is_missing(*s) || !ready(s)).collect())
+        Ok(self.slots().into_iter().filter(|s| reasons.is_missing(*s) || !ready(s)).collect())
     }
 
     pub fn state(&self) -> Outcome<PoolState> {
@@ -121,8 +130,8 @@ impl Pool {
     fn plan(&self) -> Outcome<Option<Plan>> {
         let Some(build) = self.build()?.filter(StorageBuild::has_pool) else { return Ok(None) };
         let layout = self.layout()?;
-        if layout.entries.len() < DiskSlot::ALL.len() {
-            return Err(Problem::new("対応表に、構築した 5 台がそろっていません。", "データ用の HDD にある対応表のコピーから、/var/lib/kuramori/register.json を戻してください。"));
+        if !self.inventory.register()?.is_some_and(|r| r.is_complete()) {
+            return Err(Problem::new("対応表に、データ用とパリティ用がそろっていません。", "データ用の HDD にある対応表のコピーから、/var/lib/kuramori/register.json を戻してください。"));
         }
         Ok(Some(Plan { id: build.id, owner: build.owner, minfree: build.minfree, layout }))
     }
@@ -134,7 +143,7 @@ impl Pool {
     /// HDD の大きさと、使っている量（バイト）。マウントされていなければ None。
     pub fn usage(&self, slot: DiskSlot) -> Outcome<Option<(u64, u64)>> {
         let ready = self.states()?.iter().any(|(s, st)| *s == slot && st.is_ready());
-        Ok(if ready { disks::usage(&self.env, &text(&self.env.paths.disk(slot.name()))) } else { None })
+        Ok(if ready { disks::usage(&self.env, &text(&self.env.paths.disk(&slot.name()))) } else { None })
     }
 
     /// 動作の試験が HDD をアンマウントしている間、点検を止める。
@@ -227,14 +236,15 @@ impl Pool {
         let usable = |slot: &DiskSlot| {
             states.iter().any(|(s, st)| s == slot && st.is_ready()) && !pool.is_some_and(|p| p.is_detached(*slot))
         };
-        let complete = DiskSlot::ALL.iter().all(usable);
+        let complete = layout.entries.keys().all(usable);
         let writable = complete && pool.is_some_and(|p| p.reasons.is_empty());
         // 先に fstab を変える。切り替えの途中で電源が切れても、書き込みできる状態で起動しない（INV-0218）。
         let keep_read_only = pool.is_none_or(|p| !p.reasons.is_empty());
         let before = fstab::saved(&self.env)?.map(|(_, row)| row.minfree);
         let written = fstab::write(&self.env, layout, Some(fstab::PoolRow { minfree: plan.minfree, read_only: keep_read_only }));
 
-        let branches: Vec<String> = DiskSlot::DATA
+        let data: Vec<DiskSlot> = layout.entries.keys().copied().filter(DiskSlot::is_data).collect();
+        let branches: Vec<String> = data
             .iter()
             .filter(|s| usable(s))
             .filter_map(|s| layout.entries.get(s))
@@ -251,7 +261,7 @@ impl Pool {
             // minfree を残していなかったころの記録では、0 になる。
             Some(m) => m.branches == branches && (m.minfree == plan.minfree || m.minfree == 0),
             // OS が fstab からマウントしたときは、データ用の 4 台がすべてあり、残す空きは、その行の値になる。
-            None => branches.len() == DiskSlot::DATA.len() && before == Some(plan.minfree),
+            None => branches.len() == data.len() && before == Some(plan.minfree),
         };
         if now == wanted && (now == PoolState::Unmounted || same) {
             return written;
@@ -338,7 +348,7 @@ impl Pool {
 
     pub fn begin_replacing(&self, slot: DiskSlot, work_id: &str) -> Outcome<()> {
         let _lock = self.lock()?;
-        self.change(slot.name(), |p| {
+        self.change(&slot.name(), |p| {
             if !p.reasons.iter().any(|r| matches!(r, PoolReason::Replacing { work_id: w, .. } if w == work_id)) {
                 p.begin_replacing(slot, work_id);
             }
@@ -348,7 +358,7 @@ impl Pool {
     /// 取り外せるように、その HDD をプールとマウントから除く。
     pub fn detach(&self, slot: DiskSlot) -> Outcome<()> {
         let _lock = self.lock()?;
-        self.change(slot.name(), |p| p.set_detached(slot, true))?;
+        self.change(&slot.name(), |p| p.set_detached(slot, true))?;
         match self.layout()?.entries.get(&slot) {
             Some(e) => disks::unmount(&self.env, &e.mount),
             None => Ok(()),
@@ -364,7 +374,7 @@ impl Pool {
             Some(e) => mounts::at(&mounted, &e.mount).is_some() || disks::mount_disk(&self.env, e).is_ok(),
             None => false,
         };
-        self.change(slot.name(), |p| {
+        self.change(&slot.name(), |p| {
             if !back {
                 p.add_missing(slot);
             }
@@ -381,13 +391,13 @@ impl Pool {
         {
             let _ = disks::mount_disk(&self.env, e);
         }
-        self.change(slot.name(), |p| p.set_detached(slot, false))
+        self.change(&slot.name(), |p| p.set_detached(slot, false))
     }
 
     /// 交換の中の復元が終わった。管理用のファイルを確かめてから、2 つの理由を取り除く。
     pub fn finish_replacing(&self, slot: DiskSlot, work_id: &str) -> Outcome<()> {
         let _lock = self.lock()?;
-        self.change(slot.name(), |p| {
+        self.change(&slot.name(), |p| {
             p.remove_missing(slot);
             p.end_replacing(work_id);
         })
@@ -400,7 +410,7 @@ impl Pool {
     /// 構築が済む前に、別の HDD の初期化が完了した。
     pub fn replaced_before_built(&self, slot: DiskSlot) -> Outcome<()> {
         let _lock = self.lock()?;
-        self.change(slot.name(), |p| p.remove_missing(slot))
+        self.change(&slot.name(), |p| p.remove_missing(slot))
     }
 
     /// プールをいまの理由に合わせる。

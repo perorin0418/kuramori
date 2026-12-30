@@ -9,7 +9,6 @@ use crate::journal::application::journal::{Ending, Journal};
 use crate::journal::domain::operation_record::{OperationKind, OperationOutcome};
 use crate::provisioning::application::pool::Pool;
 use crate::provisioning::application::software::Software;
-use crate::provisioning::domain::shared::DiskSlot;
 use crate::provisioning::domain::storage_pool::PoolState;
 use crate::sharing::domain::share_account::{ShareAccount, USER};
 use crate::sharing::domain::shared::{ConfirmedOperation, PoolAccess};
@@ -235,7 +234,7 @@ impl Sharing {
     /// どちらも起きないと確かめられるときだけ、共有を始める（INV-0713）。
     fn require_usable_trash(&self) -> Outcome<()> {
         let states = self.pool.states()?;
-        for slot in DiskSlot::DATA {
+        for slot in self.pool.data_slots() {
             let name = slot.name();
             if !states.iter().any(|(s, st)| *s == slot && st.is_ready()) {
                 return Err(Problem::new(
@@ -243,7 +242,7 @@ impl Sharing {
                     "画面の「状態」で HDD を確認してから、もう一度始めてください。",
                 ));
             }
-            let disk = self.env.paths.disk(name);
+            let disk = self.env.paths.disk(&name);
             let trash = disk.join(FOLDER);
             let unusable = |why: &str| {
                 Problem::new(

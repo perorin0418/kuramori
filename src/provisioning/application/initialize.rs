@@ -290,7 +290,7 @@ impl Initialize {
         layout.entries.insert(i.slot, entry.clone());
         fstab::write(&self.env, &layout, self.pool_row()?)?;
         disks::mount_disk(&self.env, &entry)?;
-        let single = StorageLayout { entries: [(i.slot, entry)].into() };
+        let single = StorageLayout { entries: [(i.slot, entry)].into(), ..Default::default() };
         if !disks::states(&self.env, &single)?.iter().all(|(_, st)| st.is_ready()) {
             return Err(Problem::new("初期化した HDD をマウントできたことを確認できません。", again));
         }

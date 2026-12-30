@@ -77,6 +77,7 @@ pub mod confirmation {
 pub mod provisioning {
     pub mod domain {
         pub mod disk_initialization;
+        pub mod layout_change;
         pub mod shared;
         pub mod software_setup;
         pub mod storage_build;

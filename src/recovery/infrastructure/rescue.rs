@@ -50,7 +50,10 @@ pub fn clear_way(env: &Env, targets: &mut [Target]) -> Outcome<()> {
                 .map_err(|e| Problem::new(format!("書きかけのファイル {} を消せません: {e}", path.display()), "HDD の接続を確認してください。"))?;
         }
         t.partial = None;
-        let taken = DiskSlot::DATA.iter().any(|d| fs::symlink_metadata(at(env, d.name(), &t.path)).is_ok());
+        let taken = crate::inventory::application::inventory::Inventory::new(env.clone())
+            .data_slots()
+            .iter()
+            .any(|d| fs::symlink_metadata(at(env, &d.name(), &t.path)).is_ok());
         t.state = if taken { TargetState::Lost("同じ名前のファイルが、後から作られています".into()) } else { TargetState::Pending };
     }
     Ok(())
@@ -143,15 +146,15 @@ fn leftover(fixed: &Report, checked: &Report, what: &str, of: impl Fn(&str) -> b
 
 pub fn restore_disk(env: &Env, slot: DiskSlot) -> Outcome<Vec<String>> {
     let name = slot.name();
-    let fixed = snapraid::run(env, &snapraid::args(&["-d", name, "fix"]))?;
-    flush(env, name)?;
-    let checked = snapraid::run(env, &snapraid::args(&["-d", name, "-a", "check"]))?;
+    let fixed = snapraid::run(env, &snapraid::args(&["-d", &name, "fix"]))?;
+    flush(env, &name)?;
+    let checked = snapraid::run(env, &snapraid::args(&["-d", &name, "-a", "check"]))?;
     leftover(&fixed, &checked, "check", |d| d == name)
 }
 
 pub fn rebuild_parity(env: &Env) -> Outcome<Vec<String>> {
     let fixed = parity_state::rebuild(env)?;
-    flush(env, DiskSlot::Parity1.name())?;
+    flush(env, &DiskSlot::PARITY1.name())?;
     let checked = parity_state::check(env)?;
     leftover(&fixed, &checked, "check", |_| true)
 }
@@ -169,6 +172,6 @@ pub fn set_owner(env: &Env, owner: &str, paths: &[PathBuf]) -> Outcome<()> {
 }
 
 pub fn set_owner_of_disk(env: &Env, owner: &str, slot: DiskSlot) -> Outcome<()> {
-    let disk = text(&env.paths.disk(slot.name()));
+    let disk = text(&env.paths.disk(&slot.name()));
     env.must(Cmd::new("chown", &["--recursive", "--no-dereference", &format!("{owner}:"), "--", &disk]).timeout(0)).map(|_| ())
 }

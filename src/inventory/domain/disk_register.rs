@@ -105,7 +105,26 @@ impl DiskRegister {
             && self.disks.values().any(|d| other.disks.values().all(|o| d.registered_at.millis_since(&o.registered_at) > 0))
     }
 
+    /// データ用と parity1 が 1 台ずつ以上ある（以後の操作で台数は増減する）。
     pub fn is_complete(&self) -> bool {
-        DiskSlot::ALL.iter().all(|s| self.disks.contains_key(s))
+        self.disks.contains_key(&DiskSlot::PARITY1) && !self.data_slots().is_empty()
+    }
+
+    /// 最初の構築の 5 台がすべて登録されている。
+    pub fn has_initial_layout(&self) -> bool {
+        DiskSlot::INITIAL.iter().all(|s| self.disks.contains_key(s))
+    }
+
+    /// 登録してある割り当て名（データ用の番号順、続けてパリティ用のレベル順）。
+    pub fn slots(&self) -> Vec<DiskSlot> {
+        self.disks.keys().copied().collect()
+    }
+
+    pub fn data_slots(&self) -> Vec<DiskSlot> {
+        self.disks.keys().copied().filter(DiskSlot::is_data).collect()
+    }
+
+    pub fn parity_slots(&self) -> Vec<DiskSlot> {
+        self.disks.keys().copied().filter(DiskSlot::is_parity).collect()
     }
 }

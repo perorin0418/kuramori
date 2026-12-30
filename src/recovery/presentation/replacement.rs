@@ -103,7 +103,7 @@ pub fn page(desk: &Desk) -> Outcome<Html> {
 fn returned_panel(desk: &Desk) -> Outcome<Html> {
     let pool = Pool::new(desk.env.clone());
     let reasons = pool.reasons()?;
-    let back: Vec<&str> =
+    let back: Vec<String> =
         pool.states()?.iter().filter(|(s, st)| st.is_ready() && reasons.is_missing(*s)).map(|(s, _)| s.name()).collect();
     if back.is_empty() {
         return Ok(Html::none());
@@ -138,7 +138,7 @@ fn html_start(desk: &Desk) -> Outcome<Html> {
         let name = register.disks.get(&slot).map(|d| d.identity.describe()).unwrap_or_default();
         html!(
             r#"<li><div><strong>{}</strong><span>{}</span>{}</div><div class="side">{}</div></li>"#,
-            slot.name(), name, why, button("/replace/begin", Press::Main, "この HDD の交換を始める", &[("slot", slot.name())])
+            &slot.name(), name, why, button("/replace/begin", Press::Main, "この HDD の交換を始める", &[("slot", &slot.name())])
         )
     }));
     let body = if rows.is_empty() {

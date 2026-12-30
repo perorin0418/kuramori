@@ -139,10 +139,10 @@ impl World {
         let survey = self.survey();
         self.build().assign(&survey.propose().unwrap().0).unwrap();
         self.build().set_options("alice", 50_000_000_000).unwrap();
-        for s in DiskSlot::ALL {
+        for s in DiskSlot::INITIAL {
             let port = self.build().current().unwrap().unwrap().assigned[&s].port.clone();
             let name = self.state().disks.iter().find(|d| d.port == port).unwrap().name.clone();
-            self.initialize(s.name(), &name, Purpose::Build).unwrap();
+            self.initialize(&s.name(), &name, Purpose::Build).unwrap();
         }
     }
 

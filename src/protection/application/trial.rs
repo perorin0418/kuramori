@@ -147,8 +147,8 @@ impl Trial {
                 system::write_random(&self.env.paths.pool().join(Self::file(setup, n)), self.file_bytes)?;
             }
             empty.clear();
-            for slot in DiskSlot::DATA {
-                let disk = self.env.paths.disk(slot.name());
+            for slot in self.pool.data_slots() {
+                let disk = self.env.paths.disk(&slot.name());
                 let open = system::free_bytes(&self.env, &text(&disk))? > minfree;
                 let files = std::fs::read_dir(disk.join(folder)).map(|d| d.count()).unwrap_or(0);
                 if open && files == 0 {

@@ -8,7 +8,6 @@ use crate::foundation::infrastructure::store;
 use crate::journal::application::journal::{Ending, Journal, OpenRun};
 use crate::journal::domain::operation_record::{OperationKind, OperationOutcome};
 use crate::provisioning::application::pool::Pool;
-use crate::provisioning::domain::shared::DiskSlot;
 use crate::provisioning::domain::storage_pool::PoolState;
 use crate::sharing::domain::trash_bin::{FOLDER, TrashedFile};
 use std::collections::BTreeMap;
@@ -129,7 +128,7 @@ impl Trash {
             }
             Ok(())
         };
-        for slot in DiskSlot::DATA {
+        for slot in self.pool.data_slots() {
             let ready = states.iter().any(|(s, st)| *s == slot && st.is_ready());
             let Some(entry) = layout.entries.get(&slot).filter(|_| ready) else { continue };
             let mut walk = Walk {
@@ -141,7 +140,7 @@ impl Trash {
                 done: Purged::default(),
                 before_delete: &mut begin,
             };
-            walk.folder(&self.env.paths.disk(slot.name()).join(FOLDER), FOLDER);
+            walk.folder(&self.env.paths.disk(&slot.name()).join(FOLDER), FOLDER);
             let prefix = format!("{}/", entry.uuid);
             records.retain(|k, _| !k.starts_with(&prefix));
             records.extend(walk.new);
@@ -185,7 +184,7 @@ impl Trash {
     pub fn low_space(&self) -> Outcome<Option<u64>> {
         let minfree = self.pool.access()?.minfree;
         let mut free = vec![];
-        for slot in DiskSlot::DATA {
+        for slot in self.pool.data_slots() {
             if let Some((size, used)) = self.pool.usage(slot)? {
                 free.push(size.saturating_sub(used));
             }

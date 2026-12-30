@@ -29,7 +29,7 @@ fn block(env: &Env, layout: &StorageLayout, pool: Option<PoolRow>) -> String {
     }
     if let Some(p) = pool {
         let branches: Vec<&str> =
-            DiskSlot::DATA.iter().filter_map(|s| layout.entries.get(s)).map(|e| e.mount.as_str()).collect();
+            layout.entries.iter().filter(|(s, _)| s.is_data()).map(|(_, e)| e.mount.as_str()).collect();
         // 5 台のどれかがマウントされなければ、OS はプールをマウントしない（INV-0214）。
         let requires: String =
             layout.entries.values().map(|e| format!(",x-systemd.requires-mounts-for={}", e.mount)).collect();
@@ -58,7 +58,7 @@ pub fn saved(env: &Env) -> Outcome<Option<(StorageLayout, PoolRow)>> {
             entries.insert(slot, LayoutEntry { uuid: uuid.into(), mount: mount.into() });
         }
     }
-    Ok(pool.map(|p| (StorageLayout { entries }, p)))
+    Ok(pool.map(|p| (StorageLayout { entries, evacuating: false }, p)))
 }
 
 /// 人が書いた行を残し、kuramori の部分だけを入れ替える。

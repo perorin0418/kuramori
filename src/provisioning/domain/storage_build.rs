@@ -3,6 +3,7 @@
 use super::shared::{DiskCapacity, DiskIdentity, DiskSlot};
 use crate::foundation::domain::problem::{Outcome, Problem};
 use serde::{Deserialize, Serialize};
+use super::storage_layout::{content_parity_capacity, content_slots};
 use std::collections::BTreeMap;
 
 pub const DEFAULT_MINFREE: u64 = 50_000_000_000;
@@ -96,7 +97,7 @@ impl StorageBuild {
 
     /// パリティ用と同じ容量のデータ用の HDD。残す空きを小さくすると、パリティが収まらないおそれがある。
     pub fn as_large_as_parity(&self) -> Vec<DiskSlot> {
-        let Some(parity) = self.assigned.get(&DiskSlot::Parity1) else { return vec![] };
+        let Some(parity) = self.assigned.get(&DiskSlot::PARITY1) else { return vec![] };
         self.assigned.iter().filter(|(s, d)| !s.is_parity() && d.capacity == parity.capacity).map(|(s, _)| *s).collect()
     }
 
@@ -114,11 +115,22 @@ impl StorageBuild {
 }
 
 pub fn check_parity(capacities: &BTreeMap<DiskSlot, DiskCapacity>) -> Outcome<()> {
-    if crate::inventory::domain::disk_survey::parity_is_largest(capacities) {
-        return Ok(());
+    if !crate::inventory::domain::disk_survey::parity_is_largest(capacities) {
+        return Err(Problem::new(
+            "パリティ用の HDD の容量が足りません。",
+            "パリティ用には、データ用のどの HDD の容量以上でもある HDD を割り当ててください。",
+        ));
     }
-    Err(Problem::new(
-        "パリティ用の HDD の容量が足りません。",
-        "parity1 には、データ用のどの HDD の容量以上でもある HDD を割り当ててください。",
-    ))
+    // content ファイルを置くパリティ用は、その分の余裕が要る（INV-0X84Z462-CONTENT-PLACE）。
+    let Some(largest) = capacities.iter().filter(|(s, _)| s.is_data()).map(|(_, c)| c.0).max() else { return Ok(()) };
+    let required = content_parity_capacity(largest);
+    for slot in content_slots(capacities.keys().copied()).into_iter().filter(DiskSlot::is_parity) {
+        if capacities[&slot].0 < required {
+            return Err(Problem::new(
+                format!("{slot} には content ファイルも置くので、容量が {required} バイト以上必要です。"),
+                format!("{required} バイト以上の HDD を割り当ててください。"),
+            ));
+        }
+    }
+    Ok(())
 }

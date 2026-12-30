@@ -36,6 +36,18 @@ impl Inventory {
     }
 
     /// 対応表。無ければ None、壊れていれば Err。
+    /// 登録してある割り当て名。対応表がまだ無ければ、最初の構築の 5 台。
+    pub fn slots(&self) -> Vec<DiskSlot> {
+        match self.register() {
+            Ok(Some(r)) => r.slots(),
+            _ => DiskSlot::INITIAL.to_vec(),
+        }
+    }
+
+    pub fn data_slots(&self) -> Vec<DiskSlot> {
+        self.slots().into_iter().filter(DiskSlot::is_data).collect()
+    }
+
     pub fn register(&self) -> Outcome<Option<DiskRegister>> {
         store::load(&self.path())
     }
@@ -248,12 +260,12 @@ impl Inventory {
         let Some(register) = self.register()? else { return Ok(vec![]) };
         let mounted = mounts::list(&self.env)?;
         let stale = |slot: &DiskSlot| {
-            let folder = self.env.paths.disk(slot.name());
+            let folder = self.env.paths.disk(&slot.name());
             register.disks.contains_key(slot)
                 && mounts::at(&mounted, &text(&folder)).is_some()
                 && !store::load::<DiskRegister>(&folder.join(probe::REGISTER_COPY)).is_ok_and(|c| c.as_ref() == Some(&register))
         };
-        Ok(DiskSlot::DATA.into_iter().filter(stale).collect())
+        Ok(register.data_slots().into_iter().filter(stale).collect())
     }
 
     /// マウントされているデータ用の HDD のうち、Pi の対応表より新しいコピーがあるもの。その中でいちばん新しいコピーのパスを返す。
@@ -261,8 +273,9 @@ impl Inventory {
     pub fn newer_copy(&self) -> Outcome<Option<PathBuf>> {
         let Some(register) = self.register()? else { return Ok(None) };
         let mounted = mounts::list(&self.env)?;
-        let copies = DiskSlot::DATA.iter().filter_map(|slot| {
-            let folder = self.env.paths.disk(slot.name());
+        let slots = register.data_slots();
+        let copies = slots.iter().filter_map(|slot| {
+            let folder = self.env.paths.disk(&slot.name());
             mounts::at(&mounted, &text(&folder))?;
             let path = folder.join(probe::REGISTER_COPY);
             // 読めないコピーは比べられない。書き直す対象として、stale_copies が示す。
@@ -302,15 +315,15 @@ impl Inventory {
         store::save(&self.path(), register)?;
         let mut report = CopyReport::default();
         let mounted_now = mounts::list(&self.env).unwrap_or_default();
-        for slot in DiskSlot::DATA.iter().filter(|s| register.disks.contains_key(s)) {
-            let folder = self.env.paths.disk(slot.name());
+        for slot in register.data_slots().iter() {
+            let folder = self.env.paths.disk(&slot.name());
             let mounted = mounts::at(&mounted_now, &text(&folder)).is_some();
             if !mounted || store::save_mode(&folder.join(probe::REGISTER_COPY), register, 0o644).is_err() {
                 report.failed.push(*slot);
             }
         }
         if !report.failed.is_empty() {
-            let names: Vec<&str> = report.failed.iter().map(DiskSlot::name).collect();
+            let names: Vec<String> = report.failed.iter().map(|s| s.name()).collect();
             self.env.warn(format!("対応表のコピーを書けなかった HDD：{}", names.join("、")));
         }
         Ok(report)

@@ -75,7 +75,7 @@ impl CapacityRange {
         // 2% と 1 GB は、XFS の管理領域の分。端数は切り上げる。
         let needed = file_bytes + file_bytes.div_ceil(50) + GB;
         let old = capacities.get(&slot).map_or(needed, |c| c.0);
-        Self { min: DiskCapacity::from_bytes(needed.min(old)), max: capacities.get(&DiskSlot::Parity1).copied() }
+        Self { min: DiskCapacity::from_bytes(needed.min(old)), max: capacities.get(&DiskSlot::PARITY1).copied() }
     }
 
     pub fn check(&self, capacity: DiskCapacity) -> Outcome<()> {

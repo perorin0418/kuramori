@@ -196,7 +196,12 @@ pub fn shelf(desk: &Desk) -> Outcome<Html> {
     let cautions = Health::new(desk.env.clone()).cautions()?;
     let (mut size_all, mut used_all) = (0, 0);
     let mut bays = vec![];
-    for slot in DiskSlot::ALL {
+        // 最初の構築の途中なら、まだ初期化していない割り当て名も空きの枠として示す。
+    let mut shown: std::collections::BTreeSet<DiskSlot> = register.slots().into_iter().collect();
+    if !register.has_initial_layout() && register.removed.is_empty() {
+        shown.extend(DiskSlot::INITIAL);
+    }
+    for slot in shown {
         let Some(d) = register.disks.get(&slot) else {
             bays.push(html!(r#"<li class="bay empty-bay"><strong>{}</strong><p>まだ初期化していません</p></li>"#, slot.name()));
             continue;

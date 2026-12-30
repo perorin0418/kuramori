@@ -6,21 +6,30 @@ use crate::foundation::infrastructure::env::{Env, text};
 use crate::foundation::infrastructure::store;
 use crate::inventory::infrastructure::probe::REGISTER_COPY;
 use crate::provisioning::domain::shared::DiskSlot;
-use crate::provisioning::domain::storage_layout::StorageLayout;
+use crate::provisioning::domain::storage_layout::{MOVING_PATTERN, StorageLayout};
 
 pub fn render(env: &Env, layout: &StorageLayout) -> String {
     let at = |slot: &DiskSlot| layout.entries.get(slot).map(|e| e.mount.clone()).unwrap_or_default();
     let mut lines = vec![
         "# kuramori が対応表から作ったファイルです。手で書き換えても、次に作り直すと消えます。".to_string(),
-        format!("parity {}/snapraid.parity", at(&DiskSlot::Parity1)),
-        format!("content {}", text(&env.paths.at("/var/lib/snapraid/snapraid.content"))),
-        format!("content {}/.snapraid.content", at(&DiskSlot::D1)),
-        format!("content {}/.snapraid.content", at(&DiskSlot::D2)),
     ];
-    lines.extend(DiskSlot::DATA.iter().map(|s| format!("data {s} {}/", at(s))));
+    // レベル 1 は parity、レベル n は n-parity。ファイル名はレベルによらず同じにして、番号の付け替えをマウント先の変更だけで済ませる。
+    for slot in layout.entries.keys().filter(|s| s.is_parity()) {
+        let key = match slot.number() {
+            1 => "parity".to_string(),
+            n => format!("{n}-parity"),
+        };
+        lines.push(format!("{key} {}/snapraid.parity", at(slot)));
+    }
+    lines.push(format!("content {}", text(&env.paths.at("/var/lib/snapraid/snapraid.content"))));
+    lines.extend(layout.content_slots().iter().map(|s| format!("content {}/.snapraid.content", at(s))));
+    lines.extend(layout.entries.keys().filter(|s| s.is_data()).map(|s| format!("data {s} {}/", at(s))));
     lines.push(format!("exclude /{REGISTER_COPY}"));
     for pattern in ["*.unrecoverable", "*.partial", "/lost+found/", ".Trash-*/", ".DS_Store", "Thumbs.db"] {
         lines.push(format!("exclude {pattern}"));
+    }
+    if layout.evacuating {
+        lines.push(format!("exclude {MOVING_PATTERN}"));
     }
     lines.push("autosave 500".into());
     lines.join("\n") + "\n"

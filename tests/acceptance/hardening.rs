@@ -739,9 +739,9 @@ fn trial_disables_old_timers() {
 /// すべての割り当て名で、欠けている間も交換を最後まで進められる。
 #[test]
 fn every_slot_can_be_replaced() {
-    for s in DiskSlot::ALL {
+    for s in DiskSlot::INITIAL {
         let w = synced(8);
-        begin_missing(&w, s.name(), "sdf", w.disk(&w.name_of(s.name())).size);
+        begin_missing(&w, &s.name(), "sdf", w.disk(&w.name_of(&s.name())).size);
         initialize(&w, "sdf");
         restore(&w);
         println!("実際: {s}={:?}、プール={}", now(&w).state, w.pool_mode());

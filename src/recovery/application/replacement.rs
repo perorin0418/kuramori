@@ -74,7 +74,7 @@ impl Replacement {
     pub fn eligible(&self) -> Outcome<Vec<DiskSlot>> {
         let missing = self.pool.missing()?;
         let mut all = vec![];
-        for slot in DiskSlot::ALL {
+        for slot in self.pool.slots() {
             if missing.contains(&slot) || self.health.has_sign(slot)? {
                 all.push(slot);
             }
@@ -191,7 +191,7 @@ impl Replacement {
                 if !r.slot.is_parity() && snapraid::has_content(&self.env) {
                     // 読み取れなければ、元の HDD と同じ容量を求める。
                     r.file_bytes =
-                        snapraid::file_sizes(&self.env).ok().and_then(|s| s.get(r.slot.name()).copied()).unwrap_or(r.old.capacity.0);
+                        snapraid::file_sizes(&self.env).ok().and_then(|s| s.get(&r.slot.name()).copied()).unwrap_or(r.old.capacity.0);
                 }
                 self.pool.detach(r.slot)?;
                 r.can_unplug = true;

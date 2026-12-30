@@ -27,7 +27,7 @@ impl Scope {
         match self {
             Self::Files => None,
             Self::Disk { slot, .. } => Some(*slot),
-            Self::Parity(_) => Some(DiskSlot::Parity1),
+            Self::Parity(_) => Some(DiskSlot::PARITY1),
         }
     }
 }

@@ -170,7 +170,7 @@ impl Runner {
         let states = self.pool.states()?;
         let mut missing: Vec<(DiskSlot, String)> =
             states.iter().filter(|(_, s)| !s.is_ready()).map(|(slot, s)| (*slot, s.describe().to_string())).collect();
-        for slot in DiskSlot::ALL {
+        for slot in self.pool.slots() {
             if !states.iter().any(|(s, _)| *s == slot) {
                 missing.push((slot, "対応表に無い".into()));
             }

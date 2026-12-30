@@ -120,9 +120,9 @@ fn old_nas_steps_bring_back_the_settings() {
     let build = w.build().current().unwrap().unwrap();
     println!("実際: 構築の段階={:?}、所有者={}、プール={}", build.state, build.owner, w.pool_mode());
     assert!(build.is_configured());
-    assert!(DiskSlot::ALL.iter().all(|s| w.is_mounted(&w.mount_point(s.name()))));
+    assert!(DiskSlot::INITIAL.iter().all(|s| w.is_mounted(&w.mount_point(&s.name()))));
     assert_eq!(w.pool_mode(), "rw");
-    assert!(DiskSlot::ALL.iter().all(|s| before.contains(&w.uuid_of(s.name()))));
+    assert!(DiskSlot::INITIAL.iter().all(|s| before.contains(&w.uuid_of(&s.name()))));
 }
 
 #[test]
@@ -173,14 +173,14 @@ fn ac_0001_10_proposal_by_capacity() {
     }
     let p = sizes(&w);
     println!("実際: 割り当て案={p:?}");
-    assert_eq!(p, [(DiskSlot::D1, 3 * TB), (DiskSlot::D2, 2 * TB), (DiskSlot::D3, TB), (DiskSlot::D4, 500 * GB), (DiskSlot::Parity1, 4 * TB)]);
+    assert_eq!(p, [(DiskSlot::D1, 3 * TB), (DiskSlot::D2, 2 * TB), (DiskSlot::D3, TB), (DiskSlot::D4, 500 * GB), (DiskSlot::PARITY1, 4 * TB)]);
 }
 
 #[test]
 fn ac_0001_11_same_capacity() {
     let w = World::with_disks();
     w.with(|s| s.disks.iter_mut().filter(|d| !d.os).for_each(|d| d.size = TB));
-    let picks: Vec<String> = (0..2).map(|_| w.survey().propose().unwrap().0[&DiskSlot::Parity1].serial.clone()).collect();
+    let picks: Vec<String> = (0..2).map(|_| w.survey().propose().unwrap().0[&DiskSlot::PARITY1].serial.clone()).collect();
     println!("実際: parity1={picks:?}");
     assert_eq!(picks, ["WX11", "WX11"]);
 }
@@ -199,8 +199,8 @@ fn ac_0001_13_swap_equal() {
     let w = World::with_disks();
     w.edit("sdd", |d| d.size = 4 * TB);
     let mut p = w.survey().propose().unwrap().0;
-    let (a, b) = (p[&DiskSlot::Parity1].clone(), p[&DiskSlot::D1].clone());
-    p.insert(DiskSlot::Parity1, b);
+    let (a, b) = (p[&DiskSlot::PARITY1].clone(), p[&DiskSlot::D1].clone());
+    p.insert(DiskSlot::PARITY1, b);
     p.insert(DiskSlot::D1, a);
     let r = w.build().assign(&p);
     println!("実際: 結果={}", text_of(r.clone()));
@@ -212,8 +212,8 @@ fn ac_0001_14_swap_smaller_parity() {
     let w = World::with_disks();
     w.edit("sdd", |d| d.size = 4 * TB - 1);
     let mut p = w.survey().propose().unwrap().0;
-    let (a, b) = (p[&DiskSlot::Parity1].clone(), p[&DiskSlot::D1].clone());
-    p.insert(DiskSlot::Parity1, b);
+    let (a, b) = (p[&DiskSlot::PARITY1].clone(), p[&DiskSlot::D1].clone());
+    p.insert(DiskSlot::PARITY1, b);
     p.insert(DiskSlot::D1, a);
     let e = text_of(w.build().assign(&p));
     println!("実際: 結果={e}");
@@ -223,7 +223,7 @@ fn ac_0001_14_swap_smaller_parity() {
 #[test]
 fn ac_0001_15_register_again() {
     let w = World::built();
-    let uuids: Vec<String> = DiskSlot::ALL.iter().map(|s| w.uuid_of(s.name())).collect();
+    let uuids: Vec<String> = DiskSlot::INITIAL.iter().map(|s| w.uuid_of(&s.name())).collect();
     w.with(|s| s.disks.iter_mut().filter(|d| !d.os).for_each(|d| d.port = d.port.replace("2-1.", "2-2.")));
     w.reboot();
     let r = w.inventory().update_ports(&w.survey()).unwrap();
@@ -231,7 +231,7 @@ fn ac_0001_15_register_again() {
     let copies: Vec<String> = ["d1", "d2", "d3", "d4"].iter().map(|d| fs::read_to_string(w.paths().disk(d).join(".kuramori-register.json")).unwrap()).collect();
     println!("実際: 接続位置={:?}、書けなかったコピー={:?}", register.disks.values().map(|d| &d.identity.port).collect::<Vec<_>>(), r.failed);
     assert!(register.disks.values().all(|d| d.identity.port.starts_with("2-2.")));
-    assert_eq!(uuids, DiskSlot::ALL.iter().map(|s| w.uuid_of(s.name())).collect::<Vec<_>>());
+    assert_eq!(uuids, DiskSlot::INITIAL.iter().map(|s| w.uuid_of(&s.name())).collect::<Vec<_>>());
     let saved = fs::read_to_string(w.paths().var("register.json")).unwrap();
     assert!(copies.iter().all(|c| *c == saved));
 }

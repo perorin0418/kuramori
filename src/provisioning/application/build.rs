@@ -80,8 +80,10 @@ impl Build {
     /// 設定を削除して、構築の前の状態に戻す端末のコマンド。HDD の中のファイルは消さない。
     pub fn teardown_commands(&self) -> Vec<String> {
         let p = &self.env.paths;
-        let disk = |s: &DiskSlot| text(&p.disk(s.name()));
-        let copies: Vec<String> = DiskSlot::DATA
+        let disk = |s: &DiskSlot| text(&p.disk(&s.name()));
+        let copies: Vec<String> = self
+            .inventory
+            .data_slots()
             .iter()
             .map(|s| format!("{}/{}", disk(s), crate::inventory::infrastructure::probe::REGISTER_COPY))
             .collect();
@@ -91,7 +93,7 @@ impl Build {
             format!("sudo umount {}", text(&p.pool())),
             format!("sudo rm -f {}", copies.join(" ")),
         ];
-        commands.extend(DiskSlot::ALL.iter().map(|s| format!("sudo umount {}", disk(s))));
+        commands.extend(self.inventory.slots().iter().map(|s| format!("sudo umount {}", disk(s))));
         commands.extend([
             format!("sudo sed -i '/^# kuramori-begin/,/^# kuramori-end/d' {}", text(&p.fstab())),
             format!("sudo mv {0} {0}.old", text(&p.snapraid_conf())),
@@ -232,7 +234,7 @@ impl Build {
     /// 1 台の登録が済んだ。5 台そろっていれば、次の段階に進める。
     pub fn note_registered(&self) -> Outcome<()> {
         let Some(mut build) = self.current()? else { return Ok(()) };
-        if self.inventory.register()?.is_some_and(|r| r.is_complete()) && build.state <= BuildState::Assigned {
+        if self.inventory.register()?.is_some_and(|r| r.has_initial_layout()) && build.state <= BuildState::Assigned {
             build.finish_initialization();
             self.save(&build)?;
         }
@@ -241,7 +243,7 @@ impl Build {
 
     fn require_all_registered(&self) -> Outcome<()> {
         let register = self.inventory.register()?.unwrap_or_default();
-        let left: Vec<&str> = DiskSlot::ALL.iter().filter(|s| !register.disks.contains_key(s)).map(DiskSlot::name).collect();
+        let left: Vec<String> = DiskSlot::INITIAL.iter().filter(|s| !register.disks.contains_key(s)).map(|s| s.name()).collect();
         if left.is_empty() {
             return Ok(());
         }
@@ -307,7 +309,7 @@ impl Build {
             ));
         }
         disks::set_owner(&self.env, &self.pool.layout()?, &build.owner)?;
-        for slot in DiskSlot::DATA {
+        for slot in self.inventory.data_slots() {
             disks::write_keep_file(&self.env, slot)?;
         }
         snapraid_conf::write(&self.env, &self.pool.layout()?)?;
@@ -329,7 +331,7 @@ impl Build {
         // 新しい HDD を割り当てた後に、前の NAS の対応表を戻したとき。いまの割り当てではなく、対応表に合わせる。
         if let (Some(b), Some(r)) = (&current, self.inventory.register()?)
             && !b.is_configured()
-            && r.is_complete()
+            && r.has_initial_layout()
             && !b.owns(&r.disks.iter().map(|(s, d)| (*s, d.identity.clone())).collect())
         {
             self.finish_run(OperationOutcome::Interrupted, Ending::because("前の NAS の対応表が戻されたので、途中の構築をやめました。"))?;
@@ -346,7 +348,7 @@ impl Build {
     }
 
     fn readopt(&self) -> Outcome<()> {
-        let Some(register) = self.inventory.register()?.filter(|r| r.is_complete()) else { return Ok(()) };
+        let Some(register) = self.inventory.register()?.filter(|r| r.has_initial_layout()) else { return Ok(()) };
         let _lock = self.pool.lock()?;
         let layout = StorageLayout::from_register(&register, &disks_root(&self.env));
         for e in layout.entries.values() {
@@ -363,7 +365,7 @@ impl Build {
             let _ = disks::mount_disk(&self.env, e);
         }
         // 所有者は、前の NAS で設定した、HDD の最上位の所有者から分かる。
-        let owner = DiskSlot::DATA.iter().find_map(|s| {
+        let owner = self.inventory.data_slots().iter().find_map(|s| {
             let out = self.env.run(Cmd::new("stat", &["--format=%U", &layout.entries[s].mount])).ok()?;
             let name = out.stdout.trim().to_string();
             self.check_owner(&name).is_ok().then_some(name)

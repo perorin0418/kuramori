@@ -97,7 +97,9 @@ impl Restore {
     /// 5 台が正しい UUID でマウントされていて、読めるか（INV-0417）。
     pub fn check_mounts(&self) -> Outcome<()> {
         let states = self.pool.states()?;
-        let bad: Vec<String> = DiskSlot::ALL
+        let bad: Vec<String> = self
+            .pool
+            .slots()
             .iter()
             .filter_map(|slot| match states.iter().find(|(s, _)| s == slot) {
                 Some((_, st)) if st.is_ready() => None,
@@ -129,7 +131,7 @@ impl Restore {
             .into_iter()
             .filter(|c| c.kind == ChangeKind::Removed)
             // 別の HDD に同じパスのファイルがあれば、今もあるファイルなので除く。
-            .filter(|c| !DiskSlot::DATA.iter().any(|d| std::fs::symlink_metadata(rescue::at(&self.env, d.name(), &c.path)).is_ok()))
+            .filter(|c| !self.pool.data_slots().iter().any(|d| std::fs::symlink_metadata(rescue::at(&self.env, &d.name(), &c.path)).is_ok()))
             .map(|c| (c.disk, c.path))
             .collect();
         let found = Candidates { id: random_hex(8), at: self.env.now(), synced_run, synced_at, files };
@@ -453,7 +455,7 @@ impl Restore {
         let expected = match &run.scope {
             Scope::Files => None,
             Scope::Disk { slot, uuid } => Some((*slot, uuid.clone())),
-            Scope::Parity(p) => Some((DiskSlot::Parity1, p.uuid.clone())),
+            Scope::Parity(p) => Some((DiskSlot::PARITY1, p.uuid.clone())),
         };
         if let Some((slot, uuid)) = expected
             && self.pool.layout()?.entries.get(&slot).is_none_or(|e| e.uuid != uuid)
@@ -500,7 +502,7 @@ impl Restore {
             Scope::Disk { slot, .. } => {
                 run.lost = rescue::restore_disk(&self.env, slot)?;
                 rescue::set_owner_of_disk(&self.env, &owner, slot)?;
-                rescue::flush(&self.env, slot.name())
+                rescue::flush(&self.env, &slot.name())
             }
             Scope::Parity(_) => {
                 run.lost = rescue::rebuild_parity(&self.env)?;

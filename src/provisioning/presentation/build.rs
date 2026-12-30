@@ -47,12 +47,12 @@ fn assign(desk: &Desk, form: &Form) -> Outcome<()> {
         .ok_or_else(|| Problem::new("HDD の調査がまだです。", "先に、HDD を調べてください。"))?;
     let register = Inventory::new(desk.env.clone()).register()?.unwrap_or_default();
     let mut wanted: BTreeMap<DiskSlot, DiskIdentity> = BTreeMap::new();
-    for slot in DiskSlot::ALL {
+    for slot in DiskSlot::INITIAL {
         if let Some(d) = register.disks.get(&slot) {
             wanted.insert(slot, d.identity.clone());
             continue;
         }
-        let key = form.get(slot.name());
+        let key = form.get(&slot.name());
         let disk = survey.disks.iter().find(|d| d.identity.key() == key).ok_or_else(|| {
             Problem::new(format!("{slot} の HDD が選ばれていません。"), "5 台すべてに、別々の HDD を選んでください。")
         })?;
@@ -96,8 +96,8 @@ pub fn stage(desk: &Desk) -> Outcome<(Stage, Vec<DiskSlot>)> {
         return Ok((Stage::Software, vec![]));
     }
     let register = Inventory::new(desk.env.clone()).register()?.unwrap_or_default();
-    let left: Vec<DiskSlot> = DiskSlot::ALL.into_iter().filter(|s| !register.disks.contains_key(s)).collect();
-    let assigned = build.is_some_and(|b| DiskSlot::ALL.iter().all(|s| b.assigned.contains_key(s)));
+    let left: Vec<DiskSlot> = DiskSlot::INITIAL.into_iter().filter(|s| !register.disks.contains_key(s)).collect();
+    let assigned = build.is_some_and(|b| DiskSlot::INITIAL.iter().all(|s| b.assigned.contains_key(s)));
     Ok(match (assigned, left.is_empty()) {
         (_, true) => (Stage::Pool, left),
         (true, false) => (Stage::Initialize, left),
@@ -226,7 +226,7 @@ pub fn registration(desk: &Desk) -> Outcome<Html> {
     let stale = if stale.is_empty() {
         Html::none()
     } else {
-        let names: Vec<&str> = stale.iter().map(DiskSlot::name).collect();
+        let names: Vec<String> = stale.iter().map(|s| s.name()).collect();
         notice(
             Tone::Warn,
             &format!("{} に、対応表のコピーを書けていません", names.join("、")),
@@ -292,7 +292,7 @@ fn assign_step(desk: &Desk, _: &[DiskSlot]) -> Outcome<Html> {
         "/build/assign",
         html!(
             r#"<div class="fields two">{}</div><div class="row">{}{}</div>"#,
-            Html::join([DiskSlot::Parity1, DiskSlot::D1, DiskSlot::D2, DiskSlot::D3, DiskSlot::D4].into_iter().map(choose)),
+            Html::join([DiskSlot::PARITY1, DiskSlot::D1, DiskSlot::D2, DiskSlot::D3, DiskSlot::D4].into_iter().map(choose)),
             submit(Press::Main, "この割り当てにする"),
             aside("/survey/build", "HDD を調べ直す")
         ),
@@ -331,7 +331,7 @@ fn initialize_step(desk: &Desk, left: &[DiskSlot]) -> Outcome<Html> {
             if ready {
                 badge(Tone::Good, "初期化済み")
             } else {
-                html!("{}{}", badge(Tone::Bad, "接続が切れています"), button("/build/drop", Press::Plain, "この HDD は故障した", &[("slot", slot.name())]))
+                html!("{}{}", badge(Tone::Bad, "接続が切れています"), button("/build/drop", Press::Plain, "この HDD は故障した", &[("slot", &slot.name())]))
             }
         } else if open.is_some_and(|i| i.slot == slot) {
             badge(Tone::Info, "確認中")
@@ -349,7 +349,7 @@ fn initialize_step(desk: &Desk, left: &[DiskSlot]) -> Outcome<Html> {
     };
     let list = html!(
         r#"<ul class="rows">{}</ul>"#,
-        Html::join(DiskSlot::ALL.into_iter().map(|s| if open.is_some_and(|i| i.slot == s) { html!("{}{}", row(s), panel) } else { row(s) }))
+        Html::join(DiskSlot::INITIAL.into_iter().map(|s| if open.is_some_and(|i| i.slot == s) { html!("{}{}", row(s), panel) } else { row(s) }))
     );
     let below = match &latest {
         Some(i) if i.is_open() => Html::none(),
@@ -370,7 +370,7 @@ fn initialize_step(desk: &Desk, left: &[DiskSlot]) -> Outcome<Html> {
 
 fn request_side(slot: DiskSlot, identity: Option<&DiskIdentity>, found: Option<&DiskSurvey>, first: bool) -> Html {
     let press = if first { Press::Main } else { Press::Plain };
-    let ask = |d: &SurveyedDisk| button("/initialize/request", press, "初期化に進む", &[("slot", slot.name()), ("disk", &d.identity.key())]);
+    let ask = |d: &SurveyedDisk| button("/initialize/request", press, "初期化に進む", &[("slot", &slot.name()), ("disk", &d.identity.key())]);
     match (identity, found) {
         (Some(i), Some(f)) => match f.find(i) {
             Some(d) => match f.refusal(d) {
@@ -434,7 +434,7 @@ fn failed_disks(desk: &Desk) -> Outcome<Html> {
         .states()?
         .into_iter()
         .filter(|(_, s)| !s.is_ready())
-        .map(|(slot, s)| html!(r#"<li><div><strong>{}</strong><span>{}</span></div><div class="side">{}</div></li>"#, slot.name(), s.describe(), button("/build/drop", Press::Plain, "この HDD は故障した", &[("slot", slot.name())])))
+        .map(|(slot, s)| html!(r#"<li><div><strong>{}</strong><span>{}</span></div><div class="side">{}</div></li>"#, &slot.name(), s.describe(), button("/build/drop", Press::Plain, "この HDD は故障した", &[("slot", &slot.name())])))
         .collect();
     Ok(if bad.is_empty() { Html::none() } else { html!(r#"<ul class="rows">{}</ul>"#, Html::join(bad)) })
 }
