@@ -1,0 +1,21 @@
+format: sdh/flow@1
+id: FLOW-0X81NFVM-EVACUATION
+title: 取り外す HDD のファイルの移動と停止
+carries: StorageLayout
+steps:
+  - context: provisioning
+  - context: protection
+    via: REL-0013-LAYOUT-PROTECT
+end_to_end:
+  - id: E2E-0X81NFXF-EVACUATION
+    statement: "取り外すデータ用の HDD にあったファイルは、すべて同じパス・内容・所有者で残りの HDD にある。コピー先の内容の一致を確認し、残す HDD だけの構成で sync が成功するまで元を削除しない。一致しないファイルが 1 つでもあれば取り外さない。移したごみ箱のファイルは、ごみ箱に移した日時を保つ。移している間は /srv/pool を読み取り専用にし、定時の sync・scrub・ごみ箱の自動削除をしない。再起動しても同じ状態を続ける"
+    tolerance: 0
+    rationale: "人から聞いた（STORY-0X810RQ8-ADD-DISK の問い）：残りのデータ用にファイルを移してから外し、移している間は読み取り専用にする。AI が決めた：移している途中で sync すると、移したファイルが削除として扱われる。元を先に削除すると、sync の前にほかの HDD が故障したときに、古いパリティで復元できなくなる"
+  - id: E2E-0X81ZMJB-CHANGE-COUNT
+    statement: "構成の変更の前に、今の件数の上限と確認で sync を実行し、成功してから始める。変更の後の sync で件数の上限から除くのは、コピー先の内容の一致を確認して移したファイルだけとする。それ以外の削除と書き換えは、今の上限と確認の対象にする"
+    tolerance: 0
+    rationale: "AI が決めた：移したファイルを削除に数えると変更が完了できず、上限を外すと利用者が消したファイルが確認なしに復元できなくなる"
+  - id: E2E-0X81ZMK1-CHANGE-ABORT
+    statement: "ファイルの移動かパリティの計算が失敗したとき、人が中止を選んだときは、元の構成と読み書きできる状態に戻し、作ったコピーを削除する。元のファイルは 1 つも失わない。新しい構成の sync が成功した後は中止できない"
+    tolerance: 0
+    rationale: "人から聞いた（STORY-0X810RQ8-ADD-DISK の問い）：途中でやめて元に戻せるようにする"

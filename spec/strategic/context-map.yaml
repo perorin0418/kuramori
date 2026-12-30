@@ -1,17 +1,18 @@
 format: sdh/context-map@1
 name: kuramori
-purpose: 容量の違う USB HDD を 1 つのフォルダにまとめ、1 台が故障しても元のデータに復元できる NAS ストレージを、ブラウザーの画面から構築・運用・復元し、そのフォルダを家の中の PC とスマホから使えるようにする
+purpose: 容量の違う USB HDD を 1 つのフォルダにまとめ、HDD が故障しても元のデータに復元できる NAS ストレージを、ブラウザーの画面から構築・運用・復元・台数の変更をし、そのフォルダを家の中の PC とスマホから使えるようにする
 background: |
   自宅の NAS を管理する人は、大事な動画や画像を失いたくない。mergerfs と SnapRAID を使えば実現できるが、手作業では、初期化する HDD を取り違える、
   大量に消えた状態のままパリティを更新して復元できなくする、復元の途中で sync が動く、といった操作の間違いが怖い。
   手順書のとおりにコマンドを実行する代わりに、アプリが状態を調べ、危険な操作の前に確認し、異常があれば更新せずに停止して通知する。
   まとめたフォルダは Pi の中にあるだけなので、Pi を操作しないと動画や画像を出し入れできず不便である。そこで、家の中の端末から開ける共有フォルダにする。
+  使い続けると空きが足りなくなるが、NAS を作り直したりデータを退避したりせずに、HDD を追加して容量を増やしたい。
 contexts:
   - name: inventory
     title: HDD の調査と割り当て
     layers: [domain, application, infrastructure, presentation]
   - name: provisioning
-    title: ストレージの構築
+    title: ストレージの構築と構成の変更
     layers: [domain, application, infrastructure, presentation]
   - name: protection
     title: パリティの更新と点検
@@ -67,7 +68,7 @@ relations:
     downstream: provisioning
     pattern: customer-supplier
     carries: [DiskIdentity, DiskSlot, DiskCapacity, DiskRegister]
-    rationale: "ストーリー STORY-0001 から：初期化する HDD を取り違えないように、inventory が調べた識別情報と割り当て案だけを使って初期化する。初期化の直前にも inventory に調べ直しを依頼して照合する。割り当て名・識別情報・UUID の正しい値は inventory の対応表だけに保存し、provisioning は構築と交換のたびに登録する。データ用の HDD に置くコピーの保存先は、登録のときに provisioning が渡す"
+    rationale: "ストーリー STORY-0001 から：初期化する HDD を取り違えないように、inventory が調べた識別情報と割り当て案だけを使って初期化する。初期化の直前にも inventory に調べ直しを依頼して照合する。割り当て名・識別情報・UUID の正しい値は inventory の対応表だけに保存し、provisioning は構築・交換・構成の変更のたびに登録し、取り外した割り当て名は削除する。データ用の HDD に置くコピーの保存先は、登録のときに provisioning が渡す"
   - id: REL-0008-DISK-PROTECT
     upstream: inventory
     downstream: protection
@@ -85,7 +86,7 @@ relations:
     downstream: provisioning
     pattern: customer-supplier
     carries: [ConfirmedOperation]
-    rationale: "人から聞いた（STORY-0001 の問い）：初期化の前に、端末に出る 1 回限りの確認コードと、その HDD のシリアルの入力を求める。何を確認するか（照合用の値と表示用の文）は依頼する側が同じ識別情報から作り、confirmation は内容を解釈しない。シリアルを読めない HDD では、その 1 台だけを接続していることと確認コードで確認し、シリアルの入力は求めない"
+    rationale: "人から聞いた（STORY-0001 の問い）：初期化の前に、端末に出る 1 回限りの確認コードと、その HDD のシリアルの入力を求める。AI が決めた：HDD の取り外しとパリティ用の HDD の変更でも確認コードを求める。何を確認するか（照合用の値と表示用の文）は依頼する側が同じ識別情報から作り、confirmation は内容を解釈しない。シリアルを読めない HDD では、その 1 台だけを接続していることと確認コードで確認し、シリアルの入力は求めない"
   - id: REL-0011-CONFIRM-PROTECT
     upstream: confirmation
     downstream: protection
@@ -103,13 +104,13 @@ relations:
     downstream: protection
     pattern: customer-supplier
     carries: [StorageLayout]
-    rationale: "AI が決めた：マウントされているべき HDD の一覧は、構成だけで判定する。1 台でも欠けていれば sync しない。最初の sync、動作の試験の合否の判定、タイマーの有効化は、点検と停止を必ず通すように protection が行い、provisioning は SnapRAID の設定ファイルの作成までを行う"
+    rationale: "AI が決めた：マウントされているべき HDD の一覧は、構成だけで判定する。1 台でも欠けていれば sync しない。最初の sync、動作の試験の合否の判定、タイマーの有効化は、点検と停止を必ず通すように protection が行い、provisioning は SnapRAID の設定ファイルの作成までを行う。ストーリー STORY-0X810RQ8-ADD-DISK から：構成の変更は provisioning が行う。変更の間の sync の停止と、変更の後のパリティの計算は protection が行う。依存を 1 方向にするため、その口（ポート）は provisioning が持ち、protection が実装して、起動の処理でつなぐ。始める前に必要な、sync の停止と実行中の sync・scrub・復元の状態も、同じ口で受け取る"
   - id: REL-0014-LAYOUT-RECOVER
     upstream: provisioning
     downstream: recovery
     pattern: customer-supplier
     carries: [StorageLayout]
-    rationale: "AI が決めた：交換した HDD の初期化・マウント・fstab の書き直しは provisioning だけが行い、recovery はそれを依頼する。交換用の HDD の初期化は、復元の確認とは別に、FLOW-0002 の初期化の確認が済んでいなければ実行しない。構築が済んだ割り当て名の初期化は、recovery からの交換の依頼だけで受け付ける"
+    rationale: "AI が決めた：交換した HDD の初期化・マウント・fstab の書き直しは provisioning だけが行い、recovery はそれを依頼する。構成の変更では、確認が済んだ対象の初期化を受け付ける。交換用の HDD の初期化は、復元の確認とは別に、FLOW-0002 の初期化の確認が済んでいなければ実行しない。構築が済んだ割り当て名の初期化は、recovery からの交換の依頼と、確認が済んだ構成の変更だけで受け付ける"
   - id: REL-0015-HOLD-RECOVER
     upstream: protection
     downstream: recovery
@@ -162,7 +163,7 @@ relations:
     downstream: sharing
     pattern: customer-supplier
     carries: [StorageLayout, PoolAccess]
-    rationale: "AI が決めた：共有は構築が済んだプールだけを対象にする。構築が済んだか、プールのマウントの状態、プールの所有者は PoolAccess で受け取る。samba の導入は、了承を得てから入れる仕組みを持つ provisioning に依頼する。必要なソフトは sharing が指定し、samba は共有を始めるときだけ求めて、構築と交換の条件にしない。プールのマウントを変えるのは provisioning だけなので、通知の口（ポート）を provisioning が持ち、sharing が実装して、起動の処理でつなぐ。provisioning から sharing への依存は作らない。ごみ箱は HDD ごとに調べるので、HDD ごとの使える状態・UUID・容量も受け取る。ごみ箱へ移せないことがある空きの少なさを警告するので、構築で決めた残す空きも PoolAccess で受け取る"
+    rationale: "AI が決めた：共有は構築が済んだプールだけを対象にする。構築が済んだか、プールのマウントの状態、プールの所有者は PoolAccess で受け取る。samba の導入は、了承を得てから入れる仕組みを持つ provisioning に依頼する。必要なソフトは sharing が指定し、samba は共有を始めるときだけ求めて、構築と交換の条件にしない。開いているファイルがあるかは、ストーリー STORY-0X810RQ8-ADD-DISK から、構成の変更の前に調べる。共有の端末が開いているファイルは、通知の口と同じく provisioning が持つ口を sharing が実装して返し、Pi 側は provisioning が調べる。プールのマウントを変えるのは provisioning だけなので、通知の口（ポート）を provisioning が持ち、sharing が実装して、起動の処理でつなぐ。provisioning から sharing への依存は作らない。ごみ箱は HDD ごとに調べるので、HDD ごとの使える状態・UUID・容量も受け取る。ごみ箱へ移せないことがある空きの少なさを警告するので、構築で決めた残す空きも PoolAccess で受け取る"
   - id: REL-0024-TRASH-PROTECT
     upstream: sharing
     downstream: protection
@@ -219,15 +220,15 @@ public_contracts:
         data: "TOML。消えたファイルの上限と書き換わったファイルの上限（0 以上の整数・件）。Webhook の URL は、root だけが読める別のファイルに書く"
         change_risk: "項目の名前を変えると、RPM の更新後に人の設定が無視され、既定の件数に戻る。読める人を増やすと Webhook の URL が漏れる"
       - name: /var/lib/kuramori と、データ用の HDD に置く対応表のコピー
-        description: HDD の対応表・構築のときに指定したユーザー・sync の停止の状態・復元の進み具合・待っている確認・履歴
-        data: "JSON。対応表は、名前（d1〜d4・parity1）・型番・シリアル・容量（バイト）・ファイルシステムの UUID。日時は時差つきの RFC 3339。確認コードは root だけが読めるファイルに書き、使うか期限が切れたら削除する"
+        description: HDD の対応表・構築のときに指定したユーザー・構成の変更の進み具合・sync の停止の状態・復元の進み具合・待っている確認・履歴
+        data: "JSON。対応表は、名前（d と番号・parity1〜parity6）・型番・シリアル・容量（バイト）・ファイルシステムの UUID。日時は時差つきの RFC 3339。確認コードは root だけが読めるファイルに書き、使うか期限が切れたら削除する"
         change_risk: "形を変えると、更新した後に前のバージョンの対応表を読めず、どの HDD が故障したかを調べられない。容量の単位を変えると、交換用の HDD の大きさの確認を誤る"
       - name: /etc/fstab・/etc/snapraid.conf に書く行
         description: HDD と /srv/pool のマウントと、SnapRAID の構成
-        data: "HDD ごとの UUID とマウント先（/mnt/disks/d1〜d4・parity1）、/srv/pool の mergerfs の行、SnapRAID の data の名前"
+        data: "HDD ごとの UUID とマウント先（/mnt/disks/ の下の割り当て名）、/srv/pool の mergerfs の行、SnapRAID の data の名前"
         change_risk: "SnapRAID の data の名前を変えると、それまでのパリティと対応しなくなり、復元できなくなる"
       - name: /srv/pool
-        description: 4 台のデータ用の HDD をまとめたフォルダ。人や、ほかのソフトが読み書きする
+        description: データ用の HDD をまとめたフォルダ。人や、ほかのソフトが読み書きする
         data: "利用者のファイル。所有者は、構築のときに指定した Linux のユーザー"
         change_risk: "パスや所有者を変えると、ここに書き込む人やソフトが失敗する"
   - name: RPM のパッケージ

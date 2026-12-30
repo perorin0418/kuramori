@@ -1,0 +1,17 @@
+format: sdh/flow@1
+id: FLOW-0X81NFW8-PARITY-CHANGE
+title: 構成の変更とパリティの計算
+carries: StorageLayout
+steps:
+  - context: provisioning
+  - context: protection
+    via: REL-0013-LAYOUT-PROTECT
+end_to_end:
+  - id: E2E-0X81NFY3-PARITY-CHANGE
+    statement: "パリティ用の追加・取り外し・変更の間も、パリティ用は 1 台以上あり、変更の前に計算したパリティのうち少なくとも 1 台分は、新しいパリティの計算が成功するまで書き換えない。別の HDD に変更するときの元のパリティ用の HDD は、新しい方の計算が成功するまで構成から外さない。新しい構成で sync が成功するまで、変更の完了を画面に出さない"
+    tolerance: 0
+    rationale: "データ用の追加・取り外しでは同じパリティを書き換えるので、この約束の対象にしない（人から聞いた（STORY-0X810RQ8-ADD-DISK の問い）：計算中に故障すると戻せないことがあると表示して進める）。人から聞いた（STORY-0X810RQ8-ADD-DISK の問い）：パリティ用は 1 台以上を必ず残す。パリティの HDD を変更できるようにする。AI が決めた：計算の途中で故障すると、古いパリティも無ければ復元できない"
+  - id: E2E-0X81ZMKM-CHANGE-WARNING
+    statement: "構成の変更を始める前に、故障の兆候がある HDD・欠けている HDD・解けていない sync の停止と、変更で復元できなくなるファイルがあればその範囲、計算中の故障で戻せないことがあることを画面に表示する。表示した内容を人が確認コードで確認してから始め、確認した後に状態が悪化したら、始めず（実行中なら停止して）確認し直す。変更の間（再起動後を含む）は、定時の sync・scrub・ごみ箱の自動削除をしない。sync・scrub・復元の実行中は始めない"
+    tolerance: 0
+    rationale: "人から聞いた（STORY-0X810RQ8-ADD-DISK の問い）：兆候や欠けがあっても、警告を表示して確認させ、問題なければ進める"
