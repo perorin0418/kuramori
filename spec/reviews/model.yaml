@@ -1,7 +1,7 @@
 format: sdh/review@1
 bundle: model
-round: 1
-at: "2026-12-30T13:00:46Z"
+round: 2
+at: "2026-12-30T13:09:50Z"
 tool_version: 0.12.9
 files:
     - path: spec/contexts/confirmation/model.yaml
@@ -13,11 +13,11 @@ files:
     - path: spec/contexts/journal/model.yaml
       blob: 48269b850503c5c4b68a27caa250cc30a876928c
     - path: spec/contexts/protection/model.yaml
-      blob: 3546e93d77544e4ee3c8c8fd22d20343f2977bd0
+      blob: 7e9884281c8691e913eb4ecb7f41d12d0b05ffa3
     - path: spec/contexts/provisioning/model.yaml
-      blob: 613ddd0dc5d5430c7d783407af9f417bb0ea0141
+      blob: 20696de92185b8848b05f3f8c226cb848400a5b8
     - path: spec/contexts/recovery/model.yaml
-      blob: 9cf24038b919b9aec97d4528421fac95043546aa
+      blob: 7aeb58eef9bb5dec0c683eabdf19048ac762f70f
     - path: spec/contexts/sharing/model.yaml
       blob: 1ad627955598acb79ef3c14a7e6c7352c93fe30b
     - path: spec/field.yaml
@@ -37,7 +37,7 @@ files:
     - path: spec/flows/FLOW-0007-DISK-HEALTH.yaml
       blob: 2b28f0485db1e76925df52300ae5c60ad49c2918
     - path: spec/flows/FLOW-0008-REPLACED-DISK.yaml
-      blob: 809c4c8a5c5c806710c8c2abe2bcc3abb8f62cd6
+      blob: 94d1f8483524298a3164a100e3ff4ad7dfced4e1
     - path: spec/flows/FLOW-0009-SLOT-CAPACITY.yaml
       blob: 1e4d61b7738e5bce04e7557b49d9d84838bdc10f
     - path: spec/flows/FLOW-0010-REPLACEMENT-CAPACITY.yaml
@@ -55,7 +55,7 @@ files:
     - path: spec/flows/FLOW-0X81NFVM-EVACUATION.yaml
       blob: 440985a41638568ff758d7c15aa9edfe633c9d40
     - path: spec/flows/FLOW-0X81NFW8-PARITY-CHANGE.yaml
-      blob: afec0f4d3fc81e99d62706dbf56e8a0ac56c0836
+      blob: 7660704727773ed1c56e6cbe278f9ea82b1a7d59
     - path: spec/strategic/context-map.yaml
       blob: cebf3ca530a2973119f2eaa5812a4e06c313e786
     - path: spec/strategic/glossary.yaml
@@ -65,11 +65,19 @@ files:
 reviews:
     - reviewer: spec-reviewer
       findings:
-          - summary: parity1 の取り外しで parity2 の書き換えを始めた後に parity1 が欠けると、中止後は INV-0407 で使えるパリティ用が 0 と数えられて parity1 の交換が断られ、元の構成の sync もできず行き詰まる。データ用が全部そろっていればパリティ用の交換は台数の条件に関係なく始められるようにする。
-            at: spec/contexts/recovery/model.yaml INV-0407
-            resolution: declined
-            reason: 4 回で収束しないため、直さずに AI の合議の判断に回す。指摘は実際の行き詰まりを示していると見ている。
+          - summary: あきらめを受け入れた後の交換が、INV-0417 の台数の点検で断られて行き詰まる
+            at: spec/contexts/recovery/model.yaml INV-0417
+            resolution: open
+            reason: 4 回目のレビューの指摘を受けて直した。直した内容はレビュアーが確認していないので、AI の合議で確認する
     - reviewer: domain-reviewer
-      findings: []
+      findings:
+          - summary: あきらめを受け入れた後の交換に INV-0417 の例外が無く、交換がまだ無いときのあきらめの手順が決まっていない
+            at: spec/contexts/recovery/model.yaml INV-0407
+            resolution: open
+            reason: 4 回目のレビューの指摘を受けて直した。直した内容はレビュアーが確認していないので、AI の合議で確認する
     - reviewer: flow-reviewer
-      findings: []
+      findings:
+          - summary: 同上：INV-0417 の例外と、交換が無い状態であきらめた後の交換の始め方が決まっていない
+            at: spec/contexts/recovery/model.yaml INV-0417
+            resolution: open
+            reason: 4 回目のレビューの指摘を受けて直した。直した内容はレビュアーが確認していないので、AI の合議で確認する
