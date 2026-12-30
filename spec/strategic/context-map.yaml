@@ -68,7 +68,7 @@ relations:
     downstream: provisioning
     pattern: customer-supplier
     carries: [DiskIdentity, DiskSlot, DiskCapacity, DiskRegister]
-    rationale: "ストーリー STORY-0001 から：初期化する HDD を取り違えないように、inventory が調べた識別情報と割り当て案だけを使って初期化する。初期化の直前にも inventory に調べ直しを依頼して照合する。割り当て名・識別情報・UUID の正しい値は inventory の対応表だけに保存し、provisioning は構築・交換・構成の変更のたびに登録し、取り外した割り当て名は削除する。データ用の HDD に置くコピーの保存先は、登録のときに provisioning が渡す"
+    rationale: "ストーリー STORY-0001 から：初期化する HDD を取り違えないように、inventory が調べた識別情報と割り当て案だけを使って初期化する。初期化の直前にも inventory に調べ直しを依頼して照合する。割り当て名・識別情報・UUID の正しい値は inventory の対応表だけに保存し、provisioning は構築・交換・構成の変更のたびに登録し、取り外した割り当て名は削除する。構成の変更の途中の新しい HDD の UUID は変更の進行状態に保存し、完了した時点で対応表に登録する。データ用の HDD に置くコピーの保存先は、登録のときに provisioning が渡す"
   - id: REL-0008-DISK-PROTECT
     upstream: inventory
     downstream: protection
@@ -220,7 +220,7 @@ public_contracts:
         data: "TOML。消えたファイルの上限と書き換わったファイルの上限（0 以上の整数・件）。Webhook の URL は、root だけが読める別のファイルに書く"
         change_risk: "項目の名前を変えると、RPM の更新後に人の設定が無視され、既定の件数に戻る。読める人を増やすと Webhook の URL が漏れる"
       - name: /var/lib/kuramori と、データ用の HDD に置く対応表のコピー
-        description: HDD の対応表・構築のときに指定したユーザー・構成の変更の進み具合・sync の停止の状態・復元の進み具合・待っている確認・履歴
+        description: HDD の対応表・構築のときに指定したユーザー・構成の変更の進行状態・sync の停止の状態・復元の進み具合・待っている確認・履歴
         data: "JSON。対応表は、名前（d と番号・parity1〜parity6）・型番・シリアル・容量（バイト）・ファイルシステムの UUID。日時は時差つきの RFC 3339。確認コードは root だけが読めるファイルに書き、使うか期限が切れたら削除する"
         change_risk: "形を変えると、更新した後に前のバージョンの対応表を読めず、どの HDD が故障したかを調べられない。容量の単位を変えると、交換用の HDD の大きさの確認を誤る"
       - name: /etc/fstab・/etc/snapraid.conf に書く行

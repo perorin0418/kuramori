@@ -29,12 +29,12 @@ terms:
     code_name: DiskRegister
     meanings:
       - context: inventory
-        definition: "割り当て名ごとの、HDD の識別情報とファイルシステムの UUID の一覧。UUID の正しい値はここだけに保存する。構成の変更の途中の新しい HDD の識別情報と UUID は、変更の進み具合に保存し、完了した時点で対応表に登録する"
+        definition: "割り当て名ごとの、HDD の識別情報とファイルシステムの UUID の一覧。UUID の正しい値はここだけに保存する。構成の変更の途中の新しい HDD の識別情報と UUID は、変更の進行状態に保存し、完了した時点で対応表に登録する"
   - term: 構成
     code_name: StorageLayout
     meanings:
       - context: provisioning
-        definition: "対応表に、マウント先と /srv/pool へのまとめ方を加えたもの。使うたびに対応表から作り、UUID を別に保存しない"
+        definition: "対応表に、マウント先と /srv/pool へのまとめ方を加えたもの。使うたびに対応表から作り、UUID を別に保存しない。ただし、構成の変更の途中の新しい HDD の UUID は変更の進行状態に保存し、変更の間の構成は、対応表に進行状態を反映して作る"
   - term: 残す空き
     meanings:
       - context: provisioning
