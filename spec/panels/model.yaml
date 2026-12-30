@@ -1,103 +1,121 @@
 format: sdh/panel@1
 bundle: model
-story: STORY-0002-SHARE
-delegation: "2026-12-29T13:57:24Z"
+story: STORY-0X810RQ8-ADD-DISK
+delegation: "2026-12-30T12:30:43Z"
 round: 1
 result: approved
-at: "2026-12-30T04:05:26Z"
-tool_version: 0.12.8
+at: "2026-12-30T13:25:04Z"
+tool_version: 0.12.9
 files:
     - path: spec/contexts/confirmation/model.yaml
-      blob: e2f01ab29e8e6a2544632f86b1b13aad09ed40fd
+      blob: b69eab913fb30b5a7bb4f7386bc1b32f22341f8e
     - path: spec/contexts/foundation/model.yaml
       blob: 35f0af738b3e52cf9bdcfb659ef7e6e2e2cfa36c
     - path: spec/contexts/inventory/model.yaml
-      blob: 7f69fe2c6e27ba315752d8ce5c121ef72a5e2942
+      blob: a3b207b06541914c77236f65793b2250e81fe0f5
     - path: spec/contexts/journal/model.yaml
       blob: 48269b850503c5c4b68a27caa250cc30a876928c
     - path: spec/contexts/protection/model.yaml
-      blob: 810b7d4978cff5501575e371d0bf347f0f3e2c99
+      blob: 7e9884281c8691e913eb4ecb7f41d12d0b05ffa3
     - path: spec/contexts/provisioning/model.yaml
-      blob: 021b4ac5856f3f630602ef3d0e8a91ab6fa200b8
+      blob: e9df1593dc2dc97711cda215f45a409e264e3b49
     - path: spec/contexts/recovery/model.yaml
-      blob: ea095884475b7ad6583b17408235c9c489fdfd4a
+      blob: 313d0b19e16bf3db28aa6376be844f53b21daff5
     - path: spec/contexts/sharing/model.yaml
-      blob: af3b9eba920091bb599b0814fe177243dc5e1cdf
+      blob: 1ad627955598acb79ef3c14a7e6c7352c93fe30b
     - path: spec/field.yaml
       blob: a6112209fe92640bd151c3df023ba23b06459f51
     - path: spec/flows/FLOW-0001-DISK-IDENTITY.yaml
-      blob: 9b8e053586d8a568b5a636ad1e71e9cc46631a35
+      blob: ee96a7c226c6e09e14ab691d08bb065bce48fbad
     - path: spec/flows/FLOW-0002-CONFIRMED-TARGET.yaml
-      blob: f614879f8398cc24c7bf47ace2361a730465d89b
+      blob: e1ae0482fd46e55302c6c587dcf7421f34b45fc7
     - path: spec/flows/FLOW-0003-CONFIRMED-RECOVERY.yaml
       blob: ce11d9c782e8f6114dcaab133c152d0cb7e72816
     - path: spec/flows/FLOW-0004-CONFIRMED-SYNC.yaml
       blob: 8a351c85969c6ae8664551e89bfb9e2283d37fec
     - path: spec/flows/FLOW-0005-LAYOUT.yaml
-      blob: 1dacb159747921866578bfc41331db5098bc8813
+      blob: 20e0ca01060f51b1ed77efd7588ca69f53ffa245
     - path: spec/flows/FLOW-0006-RECOVERY-HOLD.yaml
       blob: 89018d2faf3272d87ced1d27c592403f76a7cdd3
     - path: spec/flows/FLOW-0007-DISK-HEALTH.yaml
-      blob: fac6184d79f524ef99b9cb0d18a5416e4eeb8742
+      blob: 2b28f0485db1e76925df52300ae5c60ad49c2918
     - path: spec/flows/FLOW-0008-REPLACED-DISK.yaml
-      blob: 4ee58bc90c741828e173e32c6e470513e4652151
+      blob: 94d1f8483524298a3164a100e3ff4ad7dfced4e1
     - path: spec/flows/FLOW-0009-SLOT-CAPACITY.yaml
-      blob: d25ff1031eb5fae7336ab87be0c52a99501cd799
+      blob: 1e4d61b7738e5bce04e7557b49d9d84838bdc10f
     - path: spec/flows/FLOW-0010-REPLACEMENT-CAPACITY.yaml
-      blob: 51d6159a1145820c62a6cd0fa43cb5fd02cd0ae7
+      blob: c8ba412b4c2c694898f618c0a0ed7e529d1bf721
     - path: spec/flows/FLOW-0011-SYNC-RECORD.yaml
       blob: 81e8c977130478498cf4a7c3e2947db668ae7dae
     - path: spec/flows/FLOW-0012-CONFIRMED-PASSWORD.yaml
       blob: fdefaf1d8fc9a678934fbb30d7a6e4b38d728b93
     - path: spec/flows/FLOW-0013-TRASH-COUNT.yaml
-      blob: 140d06ed722a2daaa1cfee486c5c5ccf1860edee
+      blob: 5e3e5ab49f0114c7917afa72de22153ce5997389
     - path: spec/flows/FLOW-0014-SHARE-REMOUNT.yaml
-      blob: f6a5625a31afee9174069a41f0d3fd69fb3b71f5
+      blob: b98d77a673687964e8f47beaa0829fa86f0bc79a
+    - path: spec/flows/FLOW-0X81NFV0-CONFIRMED-CHANGE.yaml
+      blob: faa1c11946165f833fed1c3def9ef61d7435d9bb
+    - path: spec/flows/FLOW-0X81NFVM-EVACUATION.yaml
+      blob: 05b3c7db1033568b45eafd663d108c19bfd046ca
+    - path: spec/flows/FLOW-0X81NFW8-PARITY-CHANGE.yaml
+      blob: 84754495a0a6045be9b340a8f7acaca5180cef34
     - path: spec/strategic/context-map.yaml
-      blob: aa70f296f29b27709f0d147ff722ad5fa5f6647b
+      blob: cebf3ca530a2973119f2eaa5812a4e06c313e786
     - path: spec/strategic/glossary.yaml
-      blob: 187100b09626aae13e89971ae28719d08be548e7
+      blob: 305898985bae1ae8e17e147274511a6a9cba09b8
     - path: spec/strategic/quality.yaml
       blob: 740f838e7a99f6503412526104abcb69ac7f189c
 votes:
     - panelist: advocate-1
       stance: advocate
       vote: approve
-      reason: STORY-0002-SHARE の最後の答え（消えると明記して公開し、画面の警告と説明を具体的にする）に応えて、構築で決めた「残す空き」を PoolAccess で provisioning から sharing へ渡し、INV-0710-MOVE が移せない条件と警告の文を実際の動き（ENV-0011）に合わせています。保存・削除と 30 日のごみ箱（「何をしたい」と人の答え）も保たれ、次の工程は迷わず進めます。
+      reason: ストーリーの「今の 5 台とファイルはそのままで追加し、追加分も復元できる」を、追加した HDD を新しい構成の sync が成功してから使う順序、台数上限の撤廃、パリティ用の複数化と容量の条件で実現する形になっており、困りごと（作り直しや退避をせずに済む）も解ける。問いの答え（開いているファイルがあれば始めない、移す間は読み取り専用、中止で元に戻す、移し終えた後の取り外し対象の故障では中止しない）とも食い違いは見つからず、以前の反対理由 2 点も直っているので、機能仕様へ進める。
       concerns:
-          - 後の工程で直すこと（資料にある予定どおり）。spec/features/FEAT-0015-TRASH.yaml の警告の要求と受け入れ基準（16 行目、97〜104 行目）はまだ 50 GB 固定です。構築で決めた残す空きに合わせ、初期値でない値（例えば 100 GB と 20 GB）の受け入れ基準と試験を足してください。
-          - INV-0710-MOVE の「この限界を画面に書き」は、機能仕様で文言を決めるときに「データ用の HDD の空きがどれも残す空きを下回ると」という条件と、その値が利用者に分かる形にしてください。
-          - PoolAccess の minfree を構築の記録とマウント中の fstab のどちらから読むかは、実装で実際に効いている値と一致させてください。読めないときに 0 扱いにすると警告が出なくなります。
+          - 戦略の答え「パリティ用が 1 台のときは、追加や取り外しの後の計算中に故障すると一部のファイルを戻せないことがあると画面に表示して進める」は、戦術設計では FLOW-0X81NFW8 の rationale にしか見当たらない。INV-0X82DCMH-LAYOUT-START の確認画面の記述は中止した場合だけなので、機能仕様で、追加と取り外しの確認画面にこの表示を必ず入れる（1 文足すだけで済む）。
+          - パリティ用を最大 6 台、データ用を 1 台以上にできるので、SnapRAID の content ファイルの置き場所と数（パリティの段数より多いコピーが別々のディスクに要る）を、機能仕様か実装で確かめる。今回の差分では扱いが見当たらない。
+          - --force 系のオプションの要否と、欠けたパリティ用が設定にあるまま sync できるかは、実装のときに実物の SnapRAID で確かめる前提になっている（INV-0307-NO-FORCE）。確かめた結果しだいで仕様を直すことになる。
+          - INV-0407 の「あきらめて交換を始めるための確認コード」は、POL-0501 の確認コードを求める 8 操作に独立しては挙がっていない（復元の扱いに含まれると読める）。機能仕様で扱いを明示するとよい。
+          - 直さないとした AI レビューの 3 件は、INV-0X82DCPY-ABORT、INV-0407、INV-0X82DCR6 に直しが反映されていて、ストーリーに背く欠けは見当たらない。ただしレビュアーの再確認は受けていないので、機能仕様の受け入れ条件で、残したコピーの削除、あきらめの確認、移し終えた後の sync 失敗を確かめる。
+          - sdh check は条件付きの合格で、警告は承認の失効（合議の後に再承認する）だけ。未観測 34 件と仮定 1 件の中身は見ていない。
     - panelist: advocate-2
       stance: advocate
       vote: approve
-      reason: 差分の INV-0710-MOVE と両方の PoolAccess は、STORY-0002-SHARE の最後の答え「消えると明記して公開する。画面の警告と説明を具体的にする」に沿い、ENV-0011 の「どの HDD の空きも下限を切ると消える」とも一致する。構築で決めた残す空きが sharing に渡るので、「保存・削除もしたい」の限界を実際の値で知らせる形に次の工程が迷わず進める。
+      reason: 今の 5 台とファイルを残して HDD・SSD を 1 台ずつ追加し、d<n> と最大 6 台のパリティで /srv/pool を広げ、追加分もパリティで復元できる形になっており、ストーリーの「何をしたい」と「作り直しや退避をせずに済む」に応えている。人の答え（開いているファイル、読み取り専用、中止と復帰、欠けや兆候の扱い、移し終えた後の故障は中止せず完了）は不変条件に反映され、前回の反対理由も直っていて、check にエラーと要判断事項は無い。
       concerns:
-          - 後の工程で直すこと。spec/features/FEAT-0015-TRASH.yaml の警告の要求は 50 GB 固定なので、残す空きに合わせ、初期値でない値の受け入れ基準と試験を足す（資料にある予定どおり）。
-          - 前の合議の指摘では、コード側の残す空きは構築の記録と fstab の 2 か所にある。実装では、実際にマウントしている minfreespace と一致する値を PoolAccess に渡し、読めないときに 0 扱いで警告が出なくならないようにする。今回はコードを読んでいない。
+          - AI レビューで直さなかった 3 件（中止で残すコピーとあきらめの台数の点検、あきらめの確認コードの区別、移し終えた後の sync 失敗）は、差分上は指摘どおりの記述があり（INV-0X82DCPY-ABORT、INV-0407、INV-0X82DCR6）、次の工程へ進む妨げにはならないと判断した。
+          - '機能仕様で決めること: 中止の後に中身が一致せず残るコピーや、電源断などで記録に入らなかった書きかけのコピーは、元と同じパスが 2 台の HDD に並ぶ。プールでどちらが見えるかと、片付け方を決めること。元のファイルは残るので、失われるわけではない。'
+          - '機能仕様で決めること: INV-0407 の「あきらめて交換を始める確認コード」が、POL-0501 の 8 操作のどれに当たるか（復元の扱いか）を明記すること。'
+          - '実装で確かめること: INV-0307 の強制オプションと、欠けたパリティ用が設定にあるまま sync できるかは、仕様自身が実物の SnapRAID での確認を条件にしている。'
+          - check の SIGNOFF-STALE（feature・model・verify）は今回の変更による失効で、後の工程で承認し直せばよい。
     - panelist: neutral-1
       stance: neutral
       vote: approve
-      reason: STORY-0002-SHARE の最後の答え「消えると明記して公開する。画面の警告と説明を具体的にする」に対し、sharing の INV-0710-MOVE は消える条件（データ用のすべての HDD の空きが残す空きを下回り、移し先のフォルダを新しく作る必要がある）と、当てにしない範囲、残す空きの値を示す警告を決めている。 値は provisioning と sharing の PoolAccess で同じ定義（構築で決めたバイトの整数、初期値 50 GB）になり、ENV-0011・戦略設計とも合うので、次の工程へ進めてよいと見ます。
+      reason: ストーリーの「今の 5 台と中のファイルはそのままで容量を増やし、追加分も故障から復元できる」と人の答えが、追加・取り外し・パリティ用の変更の不変条件に反映されています。前回の反対理由も直っていて、NAS を作り直さずに済む形で機能仕様へ進めます。
       concerns:
-          - '後の工程で直すこと: 機能仕様に、初期値でない残す空きの受け入れ基準と試験を必ず足す（例: 下限 100 GB で全 HDD の空きが 60 GB なら警告が出る、下限 20 GB で空きが 30 GB なら出ない）。 初期値だけで試すと、50 GB 固定の実装でも合格する。資料にも予定として書かれているので、差し戻す理由にはしない。'
-          - PoolAccess の「構築で決めた値」を、実装で構築の記録と fstab の minfreespace のどちらから読むかは、model には書かれていない（前の戦略設計の合議の指摘では 2 か所にある。今回コードは読んでいない）。 読めないときに 0 として扱うと警告が出ないので、実装では、マウントに使っている値と一致することを確かめる。
-          - INV-0710-MOVE の rationale は「限界は受け入れて注意を出す」までで、最後の答え（仕様と試験を実際の動きに合わせる）には触れていない。内容は一致しているので、直さなくても後の工程は困らない。
-          - sdh check は条件付きの合格だが、資料に条件（未観測の範囲）の内訳が無く、確かめていない。git diff も実行できないため、差分は資料の記述と現在の model.yaml で確かめた。
+          - 移動の途中でやめたり失敗したりしたときの、書きかけのコピー（一致の確認前で記録が無いもの）の扱いが曖昧です（provisioning の INV-0X82DCPY-ABORT と INV-0X82DCPB-EVACUATE）。文字どおりに読むと「中身が一致しないもの」として残り、同じパスの元ファイルより先に /srv/pool に見えるおそれがあります。機能仕様で、一時的な名前で書いて一致の確認後に名前を変え、中止で一時ファイルを消すことなどを決めてください。
+          - SnapRAID の content ファイル（ファイル一覧とハッシュ値の記録）の置き場所が model にありません。今のコード（src/provisioning/infrastructure/snapraid_conf.rs）は microSD・d1・d2 に固定しています。d1 や d2 は今後取り外せます。また SnapRAID はパリティ用の台数 + 1 個以上を別の HDD に置くことを求めるはずで（実物では未確認）、パリティ用が 3 台以上の場合や、データ用が少ない場合に足りなくなります。機能仕様で置き場所と、足りない変更を断る条件を決めてください。
+          - 最初の sync（変更前の段階）が、HDD の故障ではない原因（強制オプションが要る異常終了など）で失敗すると、何も変えていなくても中止の完了に同じ sync の成功が必要です。原因を端末で直すまで読み取り専用が続き、復元も始められません。INV-0307 の端末の手順が逃げ道ですが、画面でそう案内することを機能仕様に入れてください。
+          - レビューの 4 回目より後の直し 3 件はレビュアーが未確認です。中止中の復元と、あきらめの手順は、機能仕様の受け入れ条件で場合ごとに確かめてください。
     - panelist: skeptic-1
       stance: skeptic
-      vote: approve
-      reason: STORY-0002-SHARE の最後の答え（消えると明記し、画面の警告と説明を具体的にする）に対し、INV-0710 は移せない条件を「データ用のすべての HDD の空きが残す空きを下回る」とし、ENV-0011 と一致する。警告に使う値は provisioning から PoolAccess で sharing へ渡ると両方の model.yaml で決まっており、次の工程は迷わず進める。
+      vote: reject
+      reason: ストーリーの「中のファイルはそのままで」と、人の答え「移す」「途中でやめたら元に戻す」に照らすと、データ用の取り外しで移動中に電源が切れるかコピーが失敗した場合に、書きかけや記録の無いコピーが残ります。元のファイルより壊れたコピーが /srv/pool に見える経路と、再開や中止で行き詰まる経路が塞がれていません。
       concerns:
-          - '後の工程で直すこと: spec/features/FEAT-0015-TRASH.yaml 16 行目の警告条件、src/sharing の LOW_SPACE と share.rs の「50 GB」の文言、tests/acceptance/trash.rs 163 行目がまだ固定値。下限を 50 GB より大きくすると、消える状態でも警告が出ない。資料のとおり、初期値でない残す空きの受け入れ基準と試験が必要。'
-          - packaging/check-trash-on-mergerfs.sh は、前の合議の指摘では minfreespace=1000T でもごみ箱に残ることを期待していて、ENV-0011 と逆（今回はスクリプトの先頭だけを検索で確認）。試験の工程で ENV-0011 の verify の 3 条件に合わせる。
-          - model.yaml は PoolAccess の残す空きを「構築で決めた値」とするが、実装には構築の記録と fstab の行の 2 つの出どころがある（pool.rs 124・158 行目付近）。実装の工程で、警告の値がマウント中の minfreespace と一致することを確かめる。
-          - sdh check の「条件付きの合格」の条件の中身は資料に無く、確認していない。git diff と sdh story tree は実行できないため、対象ファイルを直接読んで確認した。
+          - "[要修正] 途中で切れたコピーと、記録の無いコピーの扱いがありません。\n場所は spec/contexts/provisioning/model.yaml の INV-0X82DCPB-EVACUATE、INV-0X82DCR6-LAYOUT-RESUME、INV-0X82DCPY-ABORT です。\n- 記録は「中身の一致を確認したもの」だけで、保存は「各段階の前後」です。移動は何時間もかかる 1 つの段階なので、途中で電源が切れると移した記録を失うと読めます。\n- 書きかけのコピーは記録がありません。仮に記録があっても「中身が一致しない」ので、中止では残す側になります。\n- 再開では「コピー先に同じパスがある HDD は保存先にせず、上書きしない」に当たります。同じファイルを 3 台目へ重ねてコピーするか、保存先が無くなります。\n- 中止でも完了でも書きかけが残ります。/srv/pool（複数の HDD をまとめて見せる mergerfs）では、同じパスの書きかけが元のファイルより先に見えることがあります。E2E-0X81NFXF の「同じパス・内容」と、E2E-0X81ZMK1 の「中止でファイルを 1 つも失わない」を守れません。\n"
+          - "直し方の案です。\n(1) コピーを書き始める前に、元と先の組を 1 ファイルごとに永続化する。\n(2) 書きかけは、プール・共有・SnapRAID から見えない一時の名前にし、中身の一致を確認してから本来の名前にする。名前を変えた事実も 1 ファイルごとに残す。\n(3) 再開では、確認済みのコピーはそのまま使い、書きかけは消してやり直す。\n(4) 失敗や中止では、アプリが作った未完了のコピーを必ず消す。上書きしない規則があるので、記録した先を消しても利用者のファイルは消えません。\nE2E-0X81NFXF にも「移動の途中の電源断や失敗の後に、書きかけが見えず残らない」ことを足してください。\n"
+          - "[賛成の条件ではないが確認したい点] 取り外しの新しい構成の sync の途中で別のデータ用が故障すると、中止で健全な HDD 上のコピーを削除してから復元する順になります。途中まで書き換わったパリティにコピーの分が含まれていれば、先に削除すると戻せるファイルが減る可能性があります（SnapRAID の実物では未確認）。データ用が故障した中止では、復元が終わってからコピーを削除する順にするのが安全です。\n"
+          - AI レビューで直さずに残した 3 件は、直した後の文面を読んだ限り、差し戻す理由にはしません。
+          - sdh check の SIGNOFF-STALE 3 件は、変更に伴う想定どおりの失効と判断しました。未観測 34 件と仮定 1 件の内容は確認していません。--force-full などの SnapRAID の挙動は、INV-0307 のとおり実装のときに実物で確かめる必要があります。
     - panelist: skeptic-2
       stance: skeptic
-      vote: approve
-      reason: STORY-0002-SHARE の最後の答え（消えると明記し、画面の警告と説明を具体的にし、仕様を実際の動きに合わせる）に対し、INV-0710-MOVE は移せない条件と警告の条件・示す値を書いており、ENV-0011 とも合う。 両コンテキストの PoolAccess に残す空きがそろったので、次の工程は構築で変えた値を使って迷わず進める。
+      vote: reject
+      reason: ストーリーの「中のファイルはそのまま」と人の答え「残りのデータ用にファイルを移してから外す」「途中でやめて元に戻す」に照らすと、移動の途中の再起動や失敗で残るコピーの扱いが決まっていません。重複や壊れたファイルが /srv/pool に残り、取り外しを二度と進められなくなることがあります。
       concerns:
-          - '後の工程で決めること: PoolAccess の minfree を構築の記録と fstab のどちらから読むか。読めないときに 0 扱いにすると警告が一度も出ないので、初期値を使うか、判定できないと示すかを機能仕様か実装で決める（前の strategy の合議の指摘で、model.yaml には「構築で決めた値」としか書かれていない）。'
-          - '受け入れ基準と試験: 初期値以外の値（20 GB と 100 GB など）で確かめる。境界は「下回る」なので、1 台でも空きが残す空きと同じかそれ以上なら警告せず、全台が未満なら警告する、の両側を入れる。'
-          - '後の工程で直すこと: FEAT-0015-TRASH.yaml の 16 行目の要求は 50 GB 固定のままで、INV-0710 と食い違う。資料のとおり機能仕様の工程で直し、画面の常設の説明にも値と条件が出るようにする。'
+          - "[直す] 移動の途中で電源が切れた場合（spec/contexts/provisioning/model.yaml の INV-0X82DCR6-LAYOUT-RESUME と INV-0X82DCPB-EVACUATE）。\n移したファイルの記録は「各段階の前後で保存する」だけで、1 ファイルごとに保存するとは書いていません。移動は何時間もかかります。\n再起動すると移動の段階をやり直しますが、前にコピーしたファイルは記録がありません。\n「コピー先に同じパスがある HDD は保存先にせず、上書きしない」ので、別の HDD へ二重にコピーするか、保存先が無くなります。\n中止しても削除するのは「記録したコピー」だけなので、記録の無いコピーや書きかけのファイルは残り続けます。\n残すデータ用が 1 台なら、以後の取り外しは常に「保存先が無い」になります。\n"
+          - "[直す] 記録があっても、書きかけのコピー（コピー中の電源断や書き込みの失敗）は中身が一致しません。\nINV-0X82DCPY-ABORT の「中身が一致しないものは残して一覧を表示」に当たり、同じパスの壊れたファイルが元の構成の /srv/pool に残ります（元と壊れた方のどちらが見えるかは決まっていません）。やり直しの取り外しも、上と同じく塞がれます。\n直し方の案は次のとおりです。(a) 各ファイルは、コピーを始める前に「元・先の HDD・パス」を保存し、一致を確認したら完了を保存する。(b) 再開のときは、完了していないコピー先（アプリが作ったと記録から分かるもの）を、元が読めることを確認してから消してコピーし直すか、一致すれば完了にする。(c) 中止でも、コピー元が読めれば、完了していない書きかけは削除する。コピー元が読めないときは今のとおり残す。(d) 再起動や書き込みの失敗の後にやり直せることを、E2E-0X81NFXF か E2E-0X81ZMK1 に足す。\n"
+          - "[直す、または文言をそろえる] 故障の兆候の停止がある構成の変更（spec/contexts/protection/model.yaml）。\nINV-0303 と E2E-0X81ZMKM は、確認した兆候があっても変更の中の sync を実行するとしています。\nINV-0X82DCT0-CHANGE-SYNC は「飛び越える停止は、構成の変更中の停止だけ」としています。\n保存済みの故障の兆候の停止がある状態で確認して始めると、(1) の sync が held になるのか実行するのかが、機能仕様で決められません。\n人の答えは「警告を表示して確認させ、問題なければ進める」です。確認に含めた兆候の停止は飛び越えるのか、始める前に INV-0310 の確認で解除させるのかを、どちらか一方に決めてください。\n"
+          - '[軽微] INV-0X82DCPB-EVACUATE が移すのは利用者のファイルとごみ箱のファイルだけです。取り外す HDD にしか無い空のフォルダが消えます。フォルダ（所有者と権限を含む）も移すと書くと、「中のファイルはそのまま」に合います。'
+          - '[軽微] recovery の INV-0407 の「あきらめて交換を始めるための確認コード」は、confirmation の POL-0501（確認コードは 8 つの操作だけで、ほかには求めない）のどれに当たるかが書かれていません。「復元」に含めるなら、そう書くと迷いません。'
+          - '[軽微] integrating で元のファイルを削除するとき、取り外す HDD が読めるのに書き込めない（読み取り専用に再マウントされたなど）場合の扱いがありません。HDD を抜けば「欠け」として完了できるので行き詰まりではありませんが、削除に失敗しても完了してよいかを書くとよいです。'
+          - '[軽微] 新しい構成の sync の成功後に、残すデータ用が欠けた場合も、取り外す HDD の元のファイルを削除して完了します。欠けた HDD の復元が終わるまで元を残すほうが、ファイルを失いにくいです。'
+          - レビューで直さずに回した 3 件（一致しないコピー、あきらめの確認コードと台数の点検、移し終えた後の sync の失敗）は、直した内容を読んだ限り、差し戻す問題は上の 1、2 件目（書きかけと記録の無いコピー）以外に見つけていません。
