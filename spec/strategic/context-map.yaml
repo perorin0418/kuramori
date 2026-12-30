@@ -86,7 +86,7 @@ relations:
     downstream: provisioning
     pattern: customer-supplier
     carries: [ConfirmedOperation]
-    rationale: "人から聞いた（STORY-0001 の問い）：初期化の前に、端末に出る 1 回限りの確認コードと、その HDD のシリアルの入力を求める。AI が決めた：HDD の取り外しとパリティ用の HDD の変更でも確認コードを求める。何を確認するか（照合用の値と表示用の文）は依頼する側が同じ識別情報から作り、confirmation は内容を解釈しない。シリアルを読めない HDD では、その 1 台だけを接続していることと確認コードで確認し、シリアルの入力は求めない"
+    rationale: "人から聞いた（STORY-0001 の問い）：初期化の前に、端末に出る 1 回限りの確認コードと、その HDD のシリアルの入力を求める。AI が決めた：HDD の追加・取り外しとパリティ用の HDD の変更でも確認コードを求める。何を確認するか（照合用の値と表示用の文）は依頼する側が同じ識別情報から作り、confirmation は内容を解釈しない。シリアルを読めない HDD では、その 1 台だけを接続していることと確認コードで確認し、シリアルの入力は求めない。人から聞いた（STORY-0X810RQ8-ADD-DISK の問い）：構築の後の追加とパリティ用の変更では、使用中の HDD を接続したままでよい"
   - id: REL-0011-CONFIRM-PROTECT
     upstream: confirmation
     downstream: protection
