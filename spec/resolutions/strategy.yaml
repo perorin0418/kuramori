@@ -145,3 +145,11 @@ entries:
       by: ai-panel
       at: "2026-12-30T12:46:46Z"
       via: panel
+    - key: S4:sec-e2e-FLOW-0X81NFVM-EVACUATION
+      rule: S4
+      title: 流れ FLOW-0X81NFVM-EVACUATION（取り外す HDD のファイルの移動と停止）の通しの約束 3 件は、この内容でよいですか。
+      how: fixed
+      note: 追加するデータ用の HDD は新しい構成の sync の成功後に組み込む。変更前の sync を変更の中の sync にし、表示した欠けた HDD のファイルは件数の上限から除く。空き不足では始めない
+      by: 16815485+perorin0418@users.noreply.github.com
+      at: "2026-12-30T12:47:07Z"
+      via: resolve
