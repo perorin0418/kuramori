@@ -14,7 +14,7 @@ use std::sync::OnceLock;
 const REPO: &str = env!("CARGO_MANIFEST_DIR");
 const TIMERS: [&str; 2] = ["kuramori-sync.timer", "kuramori-scrub.timer"];
 const OLD: &str = "0.0.1";
-const NEW: &str = "0.0.2";
+const NEW: &str = "0.0.3";
 
 fn repo(path: &str) -> PathBuf {
     Path::new(REPO).join(path)
