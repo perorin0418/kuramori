@@ -220,7 +220,9 @@ impl Build {
         let entry = layout.entries.remove(&slot).expect("登録されている割り当て名");
         // 先に fstab から消す。この後のどこで電源が切れても、故障した HDD を含むプールで起動しない。
         fstab::write(&self.env, &layout, None)?;
-        disks::unmount_pool(&self.env, true)?;
+        let unmounted = disks::unmount_pool(&self.env, true);
+        self.pool.notify();
+        unmounted?;
         disks::unmount(&self.env, &entry.mount)?;
         build.replace_failed(slot);
         self.save(&build)?;
@@ -281,7 +283,9 @@ impl Build {
     fn drop_pool(&self) -> Outcome<()> {
         let _lock = self.pool.lock()?;
         let removed = fstab::write(&self.env, &self.pool.layout()?, None);
-        disks::unmount_pool(&self.env, true)?;
+        let unmounted = disks::unmount_pool(&self.env, true);
+        self.pool.notify();
+        unmounted?;
         store::remove(&self.env.paths.run("pool-mounted.json"))?;
         removed
     }

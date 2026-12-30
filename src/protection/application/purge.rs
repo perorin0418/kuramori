@@ -50,7 +50,10 @@ impl TrashPurge {
         if !done.deleted.is_empty() {
             Runner::new(self.env.clone()).sync_with(&lock, SyncMode::Nightly);
         }
-        Ok(done)
+        match done.trouble.clone() {
+            Some(p) => Err(p),
+            None => Ok(done),
+        }
     }
 
     fn basis(&self) -> Outcome<Option<Timestamp>> {

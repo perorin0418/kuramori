@@ -12,19 +12,24 @@ pub const KEEP_SECONDS: i64 = 30 * 24 * 3600;
 /// 空きがこれを下回ると、ごみ箱へ移せず完全に消えることがある。
 pub const LOW_SPACE: u64 = 50_000_000_000;
 
-/// 同じファイルかを見分ける値と、ごみ箱の中で初めて見た日時。
+/// 共有の直下のごみ箱。
+pub struct TrashBin;
+
+impl TrashBin {
+    /// 共有の直下のフォルダの名前。
+    pub const FOLDER: &str = FOLDER;
+}
+
+/// ごみ箱の中の 1 つのファイル。同じファイルかを見分ける値と、初めて見た日時。
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct TrashBin {
+pub struct TrashedFile {
     pub inode: u64,
     pub size: u64,
     pub modified: i64,
     pub first_seen: Timestamp,
 }
 
-impl TrashBin {
-    /// 共有の直下のフォルダの名前。
-    pub const FOLDER: &str = FOLDER;
-
+impl TrashedFile {
     pub fn is_same(&self, inode: u64, size: u64, modified: i64) -> bool {
         (self.inode, self.size, self.modified) == (inode, size, modified)
     }

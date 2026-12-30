@@ -137,14 +137,17 @@ mod trash {
     use super::{Change, ChangeKind};
     use crate::protection::domain::shared::TrashBin;
 
+    /// ごみ箱の中にあったファイルが消えても、件数の上限と照合には数えない（INV-0320）。
+    pub fn drop_emptied(changes: &mut Vec<Change>) {
+        changes.retain(|c| c.kind != ChangeKind::Removed || !inside(&c.path));
+    }
+
     fn inside(path: &str) -> bool {
         path.strip_prefix(TrashBin::FOLDER).is_some_and(|rest| rest.starts_with('/'))
     }
 
     /// ごみ箱の外にあったファイルがごみ箱へ移っていれば、元のパスの削除に数える。
-    /// ごみ箱の中にあったファイルが消えても、数えない（INV-0320）。
     pub fn apply(changes: &mut Vec<Change>, log: &[Vec<String>]) {
-        changes.retain(|c| c.kind != ChangeKind::Removed || !inside(&c.path));
         for l in log.iter().filter(|l| l.first().is_some_and(|f| f == "scan")) {
             let moved = match (l.get(1).map(String::as_str), l.len()) {
                 (Some("move"), 5) => Some((&l[2], &l[3], &l[4])),
@@ -180,6 +183,13 @@ pub struct Diff {
     pub changes: Vec<Change>,
     /// 追加や移動も含めて、何も変わっていない。
     pub unchanged: bool,
+}
+
+/// sync で数える変更。ごみ箱を空にした分は含めない。
+pub fn diff_for_sync(env: &Env) -> Outcome<Diff> {
+    let mut found = diff(env)?;
+    trash::drop_emptied(&mut found.changes);
+    Ok(found)
 }
 
 /// 最後の sync から後の変更。件数を読み取れなければ Err（INV-0304）。

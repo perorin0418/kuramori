@@ -103,7 +103,7 @@ impl Pool {
     }
 
     /// マウントを変えた後に、いまの状態を渡す。受け取る側の失敗で、切り替えは取り消さない。
-    fn notify(&self) {
+    pub(super) fn notify(&self) {
         let Some(listener) = LISTENER.get() else { return };
         if let Err(p) = self.access().and_then(|access| listener(&self.env, &access)) {
             self.env.warn(format!("プールの状態の変化を、ファイル共有に反映できませんでした：{p}"));

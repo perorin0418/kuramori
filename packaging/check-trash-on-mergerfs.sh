@@ -32,7 +32,8 @@ cat > "$work/smb.conf" <<CONF
    read only = no
    valid users = root
    vfs objects = recycle
-   recycle:repository = ごみ箱
+   recycle:repository = ./ごみ箱
+   recycle:exclude_dir = ごみ箱
    recycle:keeptree = yes
    recycle:versions = yes
    recycle:touch = yes

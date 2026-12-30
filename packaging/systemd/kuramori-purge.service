@@ -1,7 +1,11 @@
 [Unit]
 Description=kuramori: delete files older than 30 days from the shared trash
-After=local-fs.target
+# HDD のマウントが済む前に点検すると、欠けと判定して停止する。夜の sync の結果を使うので、sync の後に動かす。
+After=local-fs.target kuramori.service kuramori-sync.service
 
 [Service]
 Type=oneshot
 ExecStart=/usr/bin/kuramori purge-trash
+Nice=10
+IOSchedulingClass=idle
+UMask=0077

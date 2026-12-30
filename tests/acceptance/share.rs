@@ -654,3 +654,22 @@ fn failed_start_is_not_published() {
     println!("実際: {e}、smb.conf に pool={}", conf(&w).contains("[pool]"));
     assert!(!e.is_empty() && !conf(&w).contains("[pool]") && !sharing(&w).state().unwrap().enabled);
 }
+
+/// AC-0014-32-INTERRUPTED：開始の途中で電源が切れたら、起動したときに残りの手順を行う。
+#[test]
+fn ac_0014_32_resumes_an_interrupted_start() {
+    let w = ready();
+    w.cut_power_at("systemctl enable");
+    w.until_power_cut(|| set_password(&w, PASSWORD));
+    let before = sharing(&w).state().unwrap();
+    // 公開した後に削除されたファイルがあっても、続きを行える。
+    w.disk_write("d1", "ごみ箱/a.txt", "x");
+    w.clear_log();
+    sharing(&w).check().unwrap();
+    let after = sharing(&w).state().unwrap();
+    let commands = w.commands();
+    let enabled = commands.iter().any(|c| c.starts_with("systemctl enable") && c.contains("kuramori-purge.timer"));
+    println!("実際: 起動前={before:?}、起動後={after:?}、有効化={enabled}");
+    assert!(before.starting && !before.enabled);
+    assert!(after.enabled && !after.starting && enabled && conf(&w).contains("[pool]"));
+}

@@ -77,10 +77,14 @@ impl Runner {
 
     /// 実行権を持って呼ぶ。
     pub fn sync_with(&self, _lock: &Lock, mode: SyncMode) -> SyncRun {
+        // 途中で電源が切れても、記録を始められなくても、前の回の成功が残らないようにする。
+        let path = self.env.paths.var(LAST_RUN);
+        let mut last = LastRun { started_at: self.env.now(), succeeded: false };
+        if let Err(p) = store::save(&path, &last) {
+            let _ = store::remove(&path);
+            return SyncRun { mode, state: p.into() };
+        }
         let state = self.recorded(OperationKind::Sync, mode.is_trial(), || {
-            let mut last = LastRun { started_at: self.env.now(), succeeded: false };
-            // 途中で電源が切れたときに、前の回の成功が残らないようにする。
-            store::save(&self.env.paths.var(LAST_RUN), &last)?;
             let state = self.try_sync(&mode)?;
             last.succeeded = state.is_success();
             store::save(&self.env.paths.var(LAST_RUN), &last)?;
@@ -231,7 +235,7 @@ impl Runner {
 
     /// 最後の sync と比べる。sync してよければ変更が無いかどうかを、だめなら終わり方を返す。
     fn compare(&self, mode: &SyncMode) -> Outcome<Result<bool, RunState>> {
-        let found = snapraid::diff(&self.env);
+        let found = snapraid::diff_for_sync(&self.env);
         // 比べている間に HDD が外れると、その HDD のファイルがすべて消えたように見える。件数より先に確かめる。
         if let Some(state) = self.check_again()? {
             return Ok(Err(state));

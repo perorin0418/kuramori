@@ -35,6 +35,9 @@ pub struct Confirmed(String);
 pub struct State {
     pub password_set: bool,
     pub enabled: bool,
+    /// 開始の手順の途中。終わっていなければ、起動したときと 5 分ごとにやり直す（INV-0703）。
+    #[serde(default)]
+    pub starting: bool,
     /// 接続の切断が、まだ済んでいない。
     #[serde(default)]
     pub unapplied: bool,
@@ -187,7 +190,9 @@ impl Sharing {
         let _lock = self.lock()?;
         let access = self.require_pool()?;
         let mut state = self.state()?;
-        if !state.enabled {
+        // 途中からのやり直しでは、公開した後に削除されたファイルがごみ箱にあってもよい。
+        let (was_enabled, resumed) = (state.enabled, state.starting);
+        if !was_enabled && !resumed {
             self.require_usable_trash()?;
         }
         let before = samba::read_conf(&self.env)?;
@@ -198,19 +203,26 @@ impl Sharing {
             ));
         }
         let after = SharedFolder::replace(&before, &self.block(&access));
-        if before != after {
-            samba::write_conf(&self.env, &before, &after)?;
+        // 途中で電源が切れても、続きを行えるように、書き換える前に残す。
+        if !was_enabled {
+            state.starting = true;
+            state.unapplied = true;
+            self.save(&state)?;
         }
-        if let Err(p) = samba::enable(&self.env).and_then(|()| samba::restart(&self.env)) {
+        let written = if before == after { Ok(()) } else { samba::write_conf(&self.env, &before, &after) };
+        if let Err(p) = written.and_then(|()| samba::enable(&self.env)).and_then(|()| samba::restart(&self.env)) {
             // 始まっていないのに共有が公開されたまま残らないように、設定を戻す。
-            if !state.enabled && before != after {
+            // 途中からのやり直しは、次の回にもう一度行う。
+            if !was_enabled && !resumed {
                 samba::restore_conf(&self.env, &before)?;
                 let _ = samba::restart(&self.env);
+                state.starting = false;
+                state.unapplied = false;
+                self.save(&state)?;
             }
             return Err(p);
         }
-        state.enabled = true;
-        state.unapplied = false;
+        (state.enabled, state.starting, state.unapplied) = (true, false, false);
         self.save(&state)
     }
 
@@ -256,7 +268,7 @@ impl Sharing {
     }
 
     fn apply(&self, state: &mut State) -> Outcome<()> {
-        if state.enabled && state.unapplied {
+        if (state.enabled || state.starting) && state.unapplied {
             samba::restart(&self.env)?;
             state.unapplied = false;
             self.save(state)?;
@@ -272,26 +284,28 @@ impl Sharing {
 
     fn follow_locked(&self, access: &PoolAccess, remounted: bool) -> Outcome<()> {
         let mut state = self.state()?;
-        if !state.enabled {
+        if !state.enabled && !state.starting {
             return Ok(());
         }
         // 読み込み・書き換え・切断に失敗しても、次の回にやり直せるように、先に残す。
+        // microSD に書けなくても切断は行い、誤りは後で返す。
+        let mut kept = Ok(());
         if remounted {
             state.unapplied = true;
-            self.save(&state)?;
+            kept = self.save(&state);
         }
-        let before = samba::read_conf(&self.env)?;
-        let after = SharedFolder::replace(&before, &self.block(access));
-        let written = if before == after {
-            Ok(())
-        } else {
+        let written = samba::read_conf(&self.env).and_then(|before| {
+            let after = SharedFolder::replace(&before, &self.block(access));
+            if before == after {
+                return Ok(());
+            }
             state.unapplied = true;
-            self.save(&state)?;
+            kept = self.save(&state);
             samba::write_conf(&self.env, &before, &after)
-        };
+        });
         // 書き換えに失敗しても、接続中の端末は切断する。
         self.apply(&mut state)?;
-        written
+        written.and(kept)
     }
 
     /// 起動したとき。途中で終わった実行を、失敗として記録する。
@@ -306,12 +320,18 @@ impl Sharing {
     /// 起動したときと 5 分ごと。通知が届かなくても、いまの状態に合わせる。
     pub fn check(&self) -> Outcome<()> {
         // 期限が切れた依頼のパスワードを、メモリに残さない。
-        self.pending()?;
-        if !self.state()?.enabled {
-            return Ok(());
+        let pending = self.pending().map(|_| ());
+        let state = self.state()?;
+        if !state.enabled && !state.starting {
+            return pending;
         }
-        let _lock = self.lock()?;
-        self.follow_locked(&self.pool.access()?, false)
+        let followed = {
+            let _lock = self.lock()?;
+            self.follow_locked(&self.pool.access()?, false)
+        };
+        // 開始の途中なら、残りの手順を行う。失敗は「共有の開始」として履歴に残る。
+        let resumed = if state.starting { self.enable() } else { Ok(()) };
+        followed.and(resumed).and(pending)
     }
 }
 

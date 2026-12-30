@@ -89,6 +89,17 @@ fn ac_0015_04_delete_inside_is_final() {
     assert_eq!(listing(&share), Vec::<String>::new());
 }
 
+/// AC-0015-33-NESTED：下の階層の ごみ箱 という名前のフォルダの中の削除は、完全に消える。
+#[test]
+fn ac_0015_33_nested_trash_name_is_final() {
+    let (_w, share) = real();
+    put(&share, "写真/ごみ箱/a.jpg", "x");
+    assert_eq!(client(&share, "del 写真/ごみ箱/a.jpg"), 0);
+    let left = listing(&share);
+    println!("実際: 残ったファイル={left:?}");
+    assert!(left.is_empty());
+}
+
 #[test]
 fn ac_0015_30_every_file_goes_to_the_trash() {
     let (w, share) = real();
@@ -253,6 +264,8 @@ fn ac_0015_13_gate() {
     let file = trashed(&w, "old.txt");
     record(&w);
     w.advance(721 * HOUR);
+    // この成功だけなら消える。
+    assert!(w.sync().is_success());
     (0..101).for_each(|i| fs::remove_file(at(&w, i)).unwrap());
     let state = w.sync();
     assert!(matches!(state, RunState::Skipped(_)));
@@ -579,8 +592,36 @@ fn ac_0015_32_sync_after_deletion() {
     w.clear_log();
     purge(&w);
     let after_deletion = syncs(&w);
+    // 削除より後の sync なので、消したファイルはもうパリティに残っていない。
+    assert!(snapraid::diff(&w.env()).unwrap().changes.is_empty());
     purge(&w);
     let after_nothing = syncs(&w);
     println!("実際: ファイル={}、消した回の後={after_deletion} 回、何も無い回の後={after_nothing} 回", old.exists());
     assert_eq!((after_deletion, after_nothing), (1, 1));
+}
+
+/// ごみ箱の中で消したファイルは、件数の上限には数えないが、復元の一覧には出る。
+#[test]
+fn emptied_files_can_still_be_restored() {
+    let w = synced(8);
+    move_to_trash(&w, 0..1);
+    assert!(w.sync().is_success());
+    let trash = w.paths().disk("d1").join("ごみ箱");
+    fs::remove_file(trash.join("photos/0000.jpg")).unwrap();
+    let counted = snapraid::diff_for_sync(&w.env()).unwrap().changes;
+    let restorable = w.restore().search().map(|_| snapraid::diff(&w.env()).unwrap().changes).unwrap();
+    println!("実際: 数える={counted:?}、復元の候補={restorable:?}");
+    assert!(counted.is_empty() && restorable.iter().any(|c| c.path.starts_with("ごみ箱/")));
+}
+
+/// AC-0015-34-HELDRECORD：点検で停止を始めた回は、消さずに、見送りを 1 件残す。
+#[test]
+fn ac_0015_34_held_run_is_recorded() {
+    let (w, file) = due();
+    w.edit(&w.name_of("d2"), |d| d.smart.reallocated = 1);
+    let deleted = purge(&w);
+    let outcomes: Vec<_> = w.records(OperationKind::TrashPurge).into_iter().map(|r| r.outcome).collect();
+    println!("実際: 削除={deleted:?}、ファイル={}、履歴={outcomes:?}", file.exists());
+    assert!(deleted.is_empty() && file.exists());
+    assert_eq!(outcomes, [OperationOutcome::Held]);
 }
