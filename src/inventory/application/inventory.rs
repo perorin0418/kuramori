@@ -232,6 +232,23 @@ impl Inventory {
         self.save(&register)
     }
 
+    /// 登録する内容。初期化の直後に作り、構成の変更の終わりに対応表に書く。
+    pub fn registration(&self, disk: &SurveyedDisk, uuid: &str) -> Outcome<RegisteredDisk> {
+        self.entry(disk, uuid)
+    }
+
+    pub fn apply_change(
+        &self,
+        remove: Option<DiskSlot>,
+        rename: Option<(DiskSlot, DiskSlot)>,
+        insert: Option<(DiskSlot, RegisteredDisk)>,
+        change_id: &str,
+    ) -> Outcome<CopyReport> {
+        let mut register = self.register()?.unwrap_or_default();
+        register.apply_change(remove, rename, insert, change_id)?;
+        self.save(&register)
+    }
+
     pub fn unregister(&self, slot: DiskSlot) -> Outcome<CopyReport> {
         let mut register = self.register()?.unwrap_or_default();
         register.unregister(slot);

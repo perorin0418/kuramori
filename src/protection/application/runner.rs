@@ -1,9 +1,11 @@
 //! sync と scrub の実行。
 
+use crate::protection::domain::sync_hold::HoldReason;
 use super::health::Health;
 use super::hold::Hold;
 use super::limits::Limits;
 use super::parity_state;
+use std::collections::BTreeSet;
 use crate::foundation::domain::problem::{Outcome, Problem};
 use crate::foundation::domain::timestamp::Timestamp;
 use crate::foundation::infrastructure::env::{Env, random_hex};
@@ -96,6 +98,74 @@ impl Runner {
     /// 直近の sync の回。記録が無いか読めなければ None。
     pub fn last_run(&self) -> Option<LastRun> {
         store::load(&self.env.paths.var(LAST_RUN)).ok().flatten()
+    }
+
+    /// 構成の変更の中の sync。ほかの sync か scrub が動いていれば始めない。`shown` は確認の画面で示した停止の理由。
+    /// 強制のオプションを付ける sync は、ファイルの移動やパリティの作り直しだけを反映するので、件数を調べない。
+    /// （始める前の sync で、件数を調べている。移したファイルの削除は、件数に数えない。）
+    pub fn change_sync(
+        &self,
+        flags: &[&str],
+        shown: &BTreeSet<String>,
+        passed: Option<&ChangeSet>,
+    ) -> RunState {
+        match snapraid::attempt(&self.env) {
+            Ok(Some(_lock)) => {
+                self.recorded(OperationKind::Sync, false, || self.try_change_sync(flags, shown, passed))
+            }
+            Ok(None) => RunState::Held { reason: "sync か scrub が動いています".into(), next: "終わってから、もう一度実行してください。".into() },
+            Err(p) => p.into(),
+        }
+    }
+
+    fn try_change_sync(
+        &self,
+        flags: &[&str],
+        shown: &BTreeSet<String>,
+        passed: Option<&ChangeSet>,
+    ) -> Outcome<RunState> {
+        let hold = self.hold.load()?;
+        let blocking: Vec<&HoldReason> = hold
+            .reasons
+            .iter()
+            .filter(|r| !matches!(r, HoldReason::Changing { .. }) && !shown.contains(&r.describe()))
+            .collect();
+        if let Some(r) = blocking.first() {
+            return Ok(RunState::Held { reason: r.describe(), next: r.next().to_string() });
+        }
+        let mut unchanged = false;
+        if flags.is_empty() {
+            let diff = snapraid::diff_for_sync(&self.env)?;
+            unchanged = diff.unchanged;
+            let found = diff.changes;
+            let changes = ChangeSet::new(&found);
+            match passed {
+                Some(confirmed) => {
+                    let extra = changes.missing_from(confirmed);
+                    if !extra.is_empty() {
+                        return Ok(RunState::Skipped(SyncSkip::NotConfirmed(extra)));
+                    }
+                }
+                None => {
+                    let count = |kind| found.iter().filter(|c| c.kind == kind).count() as u64;
+                    let limit = self.limits.current()?;
+                    if !limit.allows(count(ChangeKind::Removed), count(ChangeKind::Updated)) {
+                        store::save(&self.skipped_path(), &SkippedChanges { id: random_hex(8), at: self.env.now(), changes: changes.clone() })?;
+                        return Ok(RunState::Skipped(SyncSkip::TooMany {
+                            removed: changes.paths(ChangeKind::Removed),
+                            updated: changes.paths(ChangeKind::Updated),
+                            limit,
+                        }));
+                    }
+                }
+            }
+        }
+        let report = snapraid::run_change(&self.env, flags, "sync")?;
+        if !report.ok() {
+            return Ok(report.failure("sync").into());
+        }
+        store::remove(&self.skipped_path())?;
+        Ok(RunState::Succeeded { unchanged })
     }
 
     /// `full` なら全体を、そうでなければ 8% ずつ点検する。

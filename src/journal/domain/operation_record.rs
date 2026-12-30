@@ -20,6 +20,7 @@ pub enum OperationKind {
     Overdue,
     Share,
     TrashPurge,
+    LayoutChange,
 }
 
 impl OperationKind {
@@ -39,6 +40,7 @@ impl OperationKind {
             Self::Overdue => "日数の超過",
             Self::Share => "ファイル共有",
             Self::TrashPurge => "ごみ箱の自動削除",
+            Self::LayoutChange => "構成の変更",
         }
     }
 }

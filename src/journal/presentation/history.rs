@@ -16,7 +16,7 @@ const KINDS: [(&str, &str, &[OperationKind]); 6] = [
     ("sync", "sync", &[OperationKind::Sync, OperationKind::Overdue]),
     ("scrub", "scrub", &[OperationKind::Scrub]),
     ("recovery", "復元と交換", &[OperationKind::Restore, OperationKind::ParityRebuild, OperationKind::Replacement]),
-    ("disk", "HDD とプール", &[OperationKind::Initialization, OperationKind::Pool, OperationKind::Build, OperationKind::Software, OperationKind::Trial]),
+    ("disk", "HDD とプール", &[OperationKind::Initialization, OperationKind::Pool, OperationKind::Build, OperationKind::Software, OperationKind::Trial, OperationKind::LayoutChange]),
     ("confirmation", "確認コード", &[OperationKind::Confirmation]),
 ];
 

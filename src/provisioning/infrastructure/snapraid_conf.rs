@@ -8,6 +8,9 @@ use crate::inventory::infrastructure::probe::REGISTER_COPY;
 use crate::provisioning::domain::shared::DiskSlot;
 use crate::provisioning::domain::storage_layout::{MOVING_PATTERN, StorageLayout};
 
+/// 取り外すデータ用の代わりに指す、空のフォルダ。
+const EMPTIED: &str = "/var/lib/kuramori/emptied-disk";
+
 pub fn render(env: &Env, layout: &StorageLayout) -> String {
     let at = |slot: &DiskSlot| layout.entries.get(slot).map(|e| e.mount.clone()).unwrap_or_default();
     let mut lines = vec![
@@ -23,7 +26,11 @@ pub fn render(env: &Env, layout: &StorageLayout) -> String {
     }
     lines.push(format!("content {}", text(&env.paths.at("/var/lib/snapraid/snapraid.content"))));
     lines.extend(layout.content_slots().iter().map(|s| format!("content {}/.snapraid.content", at(s))));
-    lines.extend(layout.entries.keys().filter(|s| s.is_data()).map(|s| format!("data {s} {}/", at(s))));
+    let emptied = text(&env.paths.at(EMPTIED));
+    for slot in layout.entries.keys().filter(|s| s.is_data()) {
+        let path = if Some(*slot) == layout.emptied { emptied.clone() } else { at(slot) };
+        lines.push(format!("data {slot} {path}/"));
+    }
     lines.push(format!("exclude /{REGISTER_COPY}"));
     for pattern in ["*.unrecoverable", "*.partial", "/lost+found/", ".Trash-*/", ".DS_Store", "Thumbs.db"] {
         lines.push(format!("exclude {pattern}"));
@@ -40,6 +47,10 @@ pub fn write(env: &Env, layout: &StorageLayout) -> Outcome<()> {
     let new = render(env, layout);
     let folder = env.paths.at("/var/lib/snapraid");
     std::fs::create_dir_all(&folder).map_err(|e| store::broken(&folder, &e.to_string()))?;
+    if layout.emptied.is_some() {
+        let empty = env.paths.at(EMPTIED);
+        std::fs::create_dir_all(&empty).map_err(|e| store::broken(&empty, &e.to_string()))?;
+    }
     let current = store::read_text(&path)?;
     if current.as_deref() == Some(new.as_str()) {
         return Ok(());

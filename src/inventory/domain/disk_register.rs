@@ -68,6 +68,30 @@ impl DiskRegister {
         }
     }
 
+    /// 構成の変更の結果にする。`remove` を外し、`rename` の HDD の割り当て名を付け替え、`insert` を加える（置き換える）。
+    pub fn apply_change(
+        &mut self,
+        remove: Option<DiskSlot>,
+        rename: Option<(DiskSlot, DiskSlot)>,
+        insert: Option<(DiskSlot, RegisteredDisk)>,
+        change_id: &str,
+    ) -> Outcome<()> {
+        if let Some(slot) = remove
+            && let Some(old) = self.disks.remove(&slot)
+        {
+            self.removed.push(RemovedDisk { slot, disk: old, replacement_id: change_id.to_string() });
+        }
+        if let Some((from, to)) = rename
+            && let Some(disk) = self.disks.remove(&from)
+        {
+            self.disks.insert(to, disk);
+        }
+        if let Some((slot, disk)) = insert {
+            self.replace(slot, disk, change_id)?;
+        }
+        Ok(())
+    }
+
     fn reject_duplicate(&self, slot: DiskSlot, disk: &RegisteredDisk) -> Outcome<()> {
         match self.disks.iter().find(|(s, d)| **s != slot && (d.uuid == disk.uuid || d.identity == disk.identity)) {
             Some((other, _)) => Err(Problem::new(

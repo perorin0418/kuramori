@@ -86,6 +86,7 @@ pub mod provisioning {
     }
     pub mod application {
         pub mod build;
+        pub mod change;
         pub mod initialize;
         pub mod pool;
         pub mod service;
@@ -93,6 +94,7 @@ pub mod provisioning {
     }
     pub mod infrastructure {
         pub mod disks;
+        pub mod evacuation;
         pub mod fstab;
         pub mod packages;
         pub mod snapraid_conf;
@@ -117,6 +119,7 @@ pub mod protection {
         pub mod sync_run;
     }
     pub mod application {
+        pub mod change_guard;
         pub mod health;
         pub mod hold;
         pub mod limits;

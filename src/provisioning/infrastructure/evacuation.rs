@@ -1,0 +1,270 @@
+//! 取り外すデータ用の HDD のファイルを、残りのデータ用にコピーする。元は、新しい構成の sync が成功するまで消さない。
+//! 書き込む前に移動の一覧に記録し、一時の名前で書いて、一致を確かめてから名前を付ける。
+
+use crate::foundation::domain::problem::{Outcome, Problem};
+use crate::foundation::infrastructure::env::Env;
+use crate::foundation::infrastructure::store;
+use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
+use std::fs::{self, File, FileTimes};
+use std::io::Read;
+use std::os::unix::fs::{MetadataExt, chown, lchown, symlink};
+use std::path::{Path, PathBuf};
+
+/// 書きかけのファイルの名前の後ろに付ける文字列。
+pub const SUFFIX: &str = ".kuramori-moving";
+
+/// 移さないもの（HDD ごとの管理用のファイル）。
+fn is_own(name: &str) -> bool {
+    name.starts_with(".kuramori-") || name == "lost+found"
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Entry {
+    /// HDD の最上位からの相対パス。
+    pub path: String,
+    /// コピー先の HDD のマウント先。
+    pub to: PathBuf,
+}
+
+/// 移したファイルとシンボリックリンク（フォルダは含めない）。
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Manifest {
+    pub from: PathBuf,
+    pub entries: Vec<Entry>,
+}
+
+fn manifest_path(env: &Env) -> PathBuf {
+    env.paths.var("change-moves.json")
+}
+
+pub fn manifest(env: &Env) -> Outcome<Option<Manifest>> {
+    store::load(&manifest_path(env))
+}
+
+pub fn forget(env: &Env) -> Outcome<()> {
+    store::remove(&manifest_path(env))
+}
+
+fn io(path: &Path, e: std::io::Error) -> Problem {
+    Problem::new(format!("{} を扱えません: {e}", path.display()), "HDD の接続を確認してください。")
+}
+
+/// 移すファイルの合計のバイト数（同じ実体を指すハードリンクは 1 回だけ数える）。
+pub fn needed_bytes(from: &Path) -> Outcome<u64> {
+    let mut seen = std::collections::BTreeSet::new();
+    let mut total = 0;
+    for path in walk(from)? {
+        let meta = fs::symlink_metadata(from.join(&path)).map_err(|e| io(from, e))?;
+        if meta.is_file() && seen.insert((meta.dev(), meta.ino())) {
+            total += meta.len();
+        }
+    }
+    Ok(total)
+}
+
+/// 相対パスの一覧。親のフォルダが先に並ぶ。
+fn walk(root: &Path) -> Outcome<Vec<PathBuf>> {
+    let mut found = vec![];
+    let mut stack = vec![PathBuf::new()];
+    while let Some(rel) = stack.pop() {
+        let at = root.join(&rel);
+        let mut names: Vec<_> = fs::read_dir(&at).map_err(|e| io(&at, e))?.collect::<Result<_, _>>().map_err(|e| io(&at, e))?;
+        names.sort_by_key(|e| e.file_name());
+        for entry in names {
+            if rel.as_os_str().is_empty() && is_own(&entry.file_name().to_string_lossy()) {
+                continue;
+            }
+            let child = rel.join(entry.file_name());
+            if entry.file_type().map_err(|e| io(&at, e))?.is_dir() {
+                stack.push(child.clone());
+            }
+            found.push(child);
+        }
+    }
+    found.sort();
+    Ok(found)
+}
+
+/// コピー先の候補（マウント先と、使ってよい空き）。
+pub struct Target {
+    pub mount: PathBuf,
+    pub free: u64,
+}
+
+/// `from` の中身を `targets` にコピーする。途中で止まった後は、記録を読んで残りを続ける。
+/// `stop` が true を返したら、そこで止めて失敗にする。
+pub fn copy(env: &Env, from: &Path, mut targets: Vec<Target>, stop: &dyn Fn() -> bool) -> Outcome<()> {
+    let mut manifest = manifest(env)?.unwrap_or_else(|| Manifest { from: from.to_path_buf(), entries: vec![] });
+    let done: BTreeMap<String, PathBuf> = manifest.entries.iter().map(|e| (e.path.clone(), e.to.clone())).collect();
+    let mut links: BTreeMap<(u64, u64), PathBuf> = BTreeMap::new();
+    let mut folders = vec![];
+    for rel in walk(from)? {
+        if stop() {
+            return Err(Problem::new("中止の指示があったので、ファイルの移動を止めました。", ""));
+        }
+        let source = from.join(&rel);
+        let meta = fs::symlink_metadata(&source).map_err(|e| io(&source, e))?;
+        let name = rel.to_string_lossy().into_owned();
+        if meta.is_dir() {
+            folders.push((rel, meta));
+            continue;
+        }
+        let file = meta.is_file();
+        let identity = (meta.dev(), meta.ino());
+        if let Some(mount) = done.get(&name) {
+            let dest = mount.join(&rel);
+            if exists(&dest) {
+                links.insert(identity, dest);
+                continue;
+            }
+        }
+        // 同じ実体を指すハードリンクは、コピー先でもハードリンクにする。
+        let linked = links.get(&identity).filter(|_| meta.nlink() > 1).cloned();
+        let size = if file && linked.is_none() { meta.len() } else { 0 };
+        let mount = match &linked {
+            Some(first) => targets.iter().find(|t| first.starts_with(&t.mount)).map(|t| t.mount.clone()),
+            None => done.get(&name).cloned().or_else(|| {
+                targets
+                    .iter()
+                    .filter(|t| t.free >= size && !exists(&t.mount.join(&rel)))
+                    .max_by_key(|t| t.free)
+                    .map(|t| t.mount.clone())
+            }),
+        }
+        .ok_or_else(|| Problem::new(format!("{name} を置ける空きのある HDD がありません。"), "ファイルを削除するか、データ用の HDD を追加してください。"))?;
+        if let Some(t) = targets.iter_mut().find(|t| t.mount == mount) {
+            t.free = t.free.saturating_sub(size);
+        }
+        let dest = mount.join(&rel);
+        if exists(&dest) {
+            return Err(Problem::new(format!("コピー先に {name} が既にあるので、上書きせずに止めました。"), "一方のファイルを別の名前にしてください。"));
+        }
+        parents(from, &mount, &rel)?;
+        if !done.contains_key(&name) {
+            manifest.entries.push(Entry { path: name, to: mount.clone() });
+            store::save(&manifest_path(env), &manifest)?;
+        }
+        let temporary = PathBuf::from(format!("{}{SUFFIX}", dest.display()));
+        let _ = fs::remove_file(&temporary);
+        if let Some(first) = linked {
+            fs::hard_link(&first, &dest).map_err(|e| io(&dest, e))?;
+        } else if file {
+            fs::copy(&source, &temporary).map_err(|e| io(&dest, e))?;
+            let written = File::options().write(true).open(&temporary);
+            // 読み取り専用のファイルは、書き込みで開けないので、所有者と権限はコピーで引き継ぐ。
+            if let Ok(f) = &written {
+                f.sync_all().map_err(|e| io(&dest, e))?;
+            }
+            if !same_content(&source, &temporary)? {
+                return Err(Problem::new(format!("{} のコピーが元と一致しません。", rel.display()), "HDD の状態を確認してください。"));
+            }
+            let _ = chown(&temporary, Some(meta.uid()), Some(meta.gid()));
+            stamp(&temporary, &meta)?;
+            fs::rename(&temporary, &dest).map_err(|e| io(&dest, e))?;
+            links.insert(identity, dest);
+        } else {
+            let target = fs::read_link(&source).map_err(|e| io(&source, e))?;
+            symlink(target, &dest).map_err(|e| io(&dest, e))?;
+            let _ = lchown(&dest, Some(meta.uid()), Some(meta.gid()));
+        }
+    }
+    // 空のフォルダも移し、属性は中身を置いた後に合わせる。
+    for (rel, meta) in folders.into_iter().rev() {
+        let holders: Vec<PathBuf> =
+            targets.iter().map(|t| t.mount.clone()).filter(|m| m.join(&rel).is_dir()).collect();
+        let holders = if holders.is_empty() {
+            let Some(best) = targets.iter().max_by_key(|t| t.free) else { continue };
+            parents(from, &best.mount, &rel)?;
+            make_folder(&best.mount.join(&rel), &meta)?;
+            vec![best.mount.clone()]
+        } else {
+            holders
+        };
+        for mount in holders {
+            stamp(&mount.join(&rel), &meta)?;
+        }
+    }
+    Ok(())
+}
+
+fn exists(path: &Path) -> bool {
+    fs::symlink_metadata(path).is_ok()
+}
+
+fn make_folder(path: &Path, meta: &fs::Metadata) -> Outcome<()> {
+    if !path.is_dir() {
+        fs::create_dir(path).map_err(|e| io(path, e))?;
+        let _ = chown(path, Some(meta.uid()), Some(meta.gid()));
+        fs::set_permissions(path, meta.permissions()).map_err(|e| io(path, e))?;
+    }
+    Ok(())
+}
+
+/// コピー先に、元と同じ属性の親のフォルダを作る。
+fn parents(from: &Path, mount: &Path, rel: &Path) -> Outcome<()> {
+    let mut chain: Vec<&Path> = rel.ancestors().skip(1).filter(|p| !p.as_os_str().is_empty()).collect();
+    chain.reverse();
+    for folder in chain {
+        let meta = fs::metadata(from.join(folder)).map_err(|e| io(from, e))?;
+        make_folder(&mount.join(folder), &meta)?;
+    }
+    Ok(())
+}
+
+/// 更新日時を元に合わせる。
+fn stamp(path: &Path, meta: &fs::Metadata) -> Outcome<()> {
+    let modified = meta.modified().map_err(|e| io(path, e))?;
+    File::open(path).and_then(|f| f.set_times(FileTimes::new().set_modified(modified))).map_err(|e| io(path, e))
+}
+
+fn same_content(a: &Path, b: &Path) -> Outcome<bool> {
+    let mut one = File::open(a).map_err(|e| io(a, e))?;
+    let mut two = File::open(b).map_err(|e| io(b, e))?;
+    let (mut x, mut y) = (vec![0u8; 1 << 16], vec![0u8; 1 << 16]);
+    loop {
+        let n = one.read(&mut x).map_err(|e| io(a, e))?;
+        if n == 0 {
+            return Ok(two.read(&mut y).map_err(|e| io(b, e))? == 0);
+        }
+        if two.read_exact(&mut y[..n]).is_err() || x[..n] != y[..n] {
+            return Ok(false);
+        }
+    }
+}
+
+/// 移したファイルの元を消す。コピー先が無いものは消さない。
+pub fn remove_originals(env: &Env) -> Outcome<()> {
+    let Some(manifest) = manifest(env)? else { return Ok(()) };
+    for e in &manifest.entries {
+        let source = manifest.from.join(&e.path);
+        if exists(&e.to.join(&e.path)) && exists(&source) {
+            fs::remove_file(&source).map_err(|x| io(&source, x))?;
+        }
+    }
+    forget(env)
+}
+
+/// 中止したときに、コピーしたものと書きかけを消す。`mounted` にないコピー先の分は、記録に残して後で消す。
+pub fn remove_copies(env: &Env, mounted: &dyn Fn(&Path) -> bool) -> Outcome<()> {
+    let Some(mut manifest) = manifest(env)? else { return Ok(()) };
+    let mut left = vec![];
+    for e in std::mem::take(&mut manifest.entries) {
+        if !mounted(&e.to) {
+            left.push(e);
+            continue;
+        }
+        let copy = e.to.join(&e.path);
+        for path in [PathBuf::from(format!("{}{SUFFIX}", copy.display())), copy.clone()] {
+            // 元が残っているものだけを消す。
+            if exists(&path) && (path != copy || exists(&manifest.from.join(&e.path)) || !mounted(&manifest.from)) {
+                fs::remove_file(&path).map_err(|x| io(&path, x))?;
+            }
+        }
+    }
+    if left.is_empty() {
+        return forget(env);
+    }
+    manifest.entries = left;
+    store::save(&manifest_path(env), &manifest)
+}

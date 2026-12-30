@@ -17,6 +17,9 @@ pub struct StorageLayout {
     pub entries: BTreeMap<DiskSlot, LayoutEntry>,
     /// データ用の取り外しでファイルを移している。書きかけのファイルを sync の対象から外す。
     pub evacuating: bool,
+    /// 取り外すデータ用。ファイルを移した後の sync では、空のフォルダを指して、SnapRAID に削除として反映させる。
+    /// （SnapRAID は、ファイルの記録が残る HDD の行を削除すると、content を読めない。）
+    pub emptied: Option<DiskSlot>,
 }
 
 impl StorageLayout {
@@ -27,12 +30,12 @@ impl StorageLayout {
             .iter()
             .map(|(slot, d)| (*slot, LayoutEntry { uuid: d.uuid.clone(), mount: format!("{disks_root}/{slot}") }))
             .collect();
-        Self { entries, evacuating: false }
+        Self { entries, evacuating: false, emptied: None }
     }
 
     /// OS のディスクのほかに content ファイルを置く割り当て名（INV-0X84Z462-CONTENT-PLACE）。
     pub fn content_slots(&self) -> Vec<DiskSlot> {
-        content_slots(self.entries.keys().copied())
+        content_slots(self.entries.keys().copied().filter(|s| Some(*s) != self.emptied))
     }
 }
 

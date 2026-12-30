@@ -1,0 +1,732 @@
+//! 構成の変更（データ用の追加・取り外し、パリティ用の追加・取り外し・変更）を、確認から記録まで進める。
+//! sync と停止の操作は、下流の protection が `Guard` で渡す。
+
+use super::build::Build;
+use super::initialize::Initialize;
+use super::pool::Pool;
+use super::service::{OWNER, disks_root};
+use crate::confirmation::application::confirmation::Confirmation;
+use crate::confirmation::domain::confirmed_operation::GuardedOperation;
+use crate::foundation::domain::problem::{Outcome, Problem};
+use crate::foundation::infrastructure::env::{Env, random_hex};
+use crate::foundation::infrastructure::store::{self, Lock};
+use crate::inventory::application::inventory::Inventory;
+use crate::journal::application::journal::{Ending, Journal, OpenRun};
+use crate::journal::domain::operation_record::{OperationKind, OperationOutcome};
+use crate::provisioning::domain::disk_initialization::describe_found;
+use crate::provisioning::domain::layout_change::{
+    ChangeKind, ChangeState, LayoutChange, StartConditions, abort_flags, check_space, check_start, check_target, force_flags,
+    new_slot, renumber, warnings,
+};
+use crate::provisioning::domain::shared::{ConfirmedOperation, DiskCapacity, DiskSlot};
+use crate::provisioning::domain::storage_build::check_parity;
+use crate::provisioning::domain::storage_layout::{LayoutEntry, StorageLayout};
+use crate::provisioning::infrastructure::{disks, evacuation, fstab, snapraid_conf};
+use std::collections::{BTreeMap, BTreeSet};
+use std::path::PathBuf;
+use std::sync::Arc;
+
+/// 構成の変更の中の sync の結果。
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum SyncResult {
+    Done,
+    /// 件数の上限を超えた。確認コードで 1 回だけ通せる。
+    TooMany(String),
+    Failed(Problem),
+}
+
+/// protection が提供する、sync と停止の操作。
+pub trait Guard: Send + Sync {
+    /// sync か scrub が動いている。
+    fn sync_running(&self) -> Outcome<bool>;
+    /// 復元中か、復元できないファイルのために sync を止めている。
+    fn held_for_recovery(&self) -> Outcome<bool>;
+    fn trial_running(&self) -> Outcome<bool>;
+    fn reboot_waiting(&self) -> Outcome<bool>;
+    /// sync を止めている故障の兆候。
+    fn signs(&self) -> Outcome<Vec<String>>;
+    fn hold(&self, change_id: &str) -> Outcome<()>;
+    fn release(&self, change_id: &str) -> Outcome<()>;
+    /// `flags` は SnapRAID の強制のオプション。`shown` の停止の理由は、確認の画面で示したので止めない。
+    fn sync(&self, flags: &[&str], shown: &BTreeSet<String>, pass_listed: bool) -> SyncResult;
+}
+
+/// 画面の「依頼」の内容。
+#[derive(Clone, Debug)]
+pub struct Request {
+    pub kind: ChangeKind,
+    /// 取り外し・変更の対象。追加では None。
+    pub target: Option<DiskSlot>,
+    /// 初期化する HDD。初期化する変更だけで指定する。
+    pub disk_key: Option<String>,
+}
+
+#[derive(Clone)]
+pub struct Change {
+    env: Env,
+    journal: Journal,
+    inventory: Inventory,
+    confirmation: Confirmation,
+    pool: Pool,
+    build: Build,
+    initialize: Initialize,
+    guard: Arc<dyn Guard>,
+}
+
+impl Change {
+    pub fn new(env: Env, guard: Arc<dyn Guard>) -> Self {
+        Self {
+            journal: Journal::new(env.clone()),
+            inventory: Inventory::new(env.clone()),
+            confirmation: Confirmation::new(env.clone()),
+            pool: Pool::new(env.clone()),
+            build: Build::new(env.clone()),
+            initialize: Initialize::new(env.clone()),
+            guard,
+            env,
+        }
+    }
+
+    fn path(&self) -> PathBuf {
+        self.env.paths.var("change.json")
+    }
+
+    fn abort_path(&self) -> PathBuf {
+        self.env.paths.var("change-abort.json")
+    }
+
+    fn lock(&self) -> Outcome<Lock> {
+        Lock::wait(&self.env.paths.run("change.lock"))
+    }
+
+    /// 実行は、同時に 1 つだけ。
+    fn running_lock(&self) -> Outcome<Option<Lock>> {
+        Lock::attempt(&self.env.paths.run("change-run.lock"))
+    }
+
+    pub fn is_running_now(&self) -> bool {
+        matches!(self.running_lock(), Ok(None))
+    }
+
+    /// いちばん新しい構成の変更。確認の期限が切れていれば、取り消しにする。
+    pub fn current(&self) -> Outcome<Option<LayoutChange>> {
+        let Some(mut c) = store::load::<LayoutChange>(&self.path())? else { return Ok(None) };
+        if c.state == ChangeState::Requested && !self.confirmation.is_waiting(&c.confirmation_id)? {
+            let _lock = self.lock()?;
+            c.cancel()?;
+            c.reason = Some("確認が取り消されたか、期限が切れました。".into());
+            self.save(&c)?;
+            self.record(&c, OperationOutcome::Cancelled)?;
+        }
+        Ok(Some(c))
+    }
+
+    fn save(&self, c: &LayoutChange) -> Outcome<()> {
+        store::save(&self.path(), c)
+    }
+
+    fn open(&self, id: &str) -> Outcome<LayoutChange> {
+        self.current()?
+            .filter(|c| c.id == id && !c.state.is_over())
+            .ok_or_else(|| Problem::new("この構成の変更は、もう使えません。", "画面を開き直してください。"))
+    }
+
+    /// 1 回の変更につき 1 件の記録にする。
+    fn record(&self, c: &LayoutChange, outcome: OperationOutcome) -> Outcome<()> {
+        let run = OpenRun {
+            id: c.run_id.clone(),
+            kind: OperationKind::LayoutChange,
+            target: self.target_text(c),
+            work_id: c.id.clone(),
+            started_at: self.env.now(),
+            ended: None,
+        };
+        let reason = c.reason.clone().unwrap_or_default();
+        let ending = match &c.unplug {
+            Some(disk) => Ending::because(reason).next(format!("{disk} は抜いてよい状態です。")),
+            None => Ending::because(reason),
+        };
+        self.journal.finish(OWNER, &run, outcome, ending)
+    }
+
+    pub fn target_text(&self, c: &LayoutChange) -> String {
+        format!("{}：{}", c.kind.label(), c.target)
+    }
+
+    fn register(&self) -> Outcome<crate::provisioning::domain::shared::DiskRegister> {
+        self.inventory.register()?.ok_or_else(|| Problem::new("対応表がありません。", "先に構築を進めてください。"))
+    }
+
+    fn conditions(&self) -> Outcome<StartConditions> {
+        let slots = self.register()?.slots();
+        let missing = self.pool.missing()?;
+        let replacing = self.pool.reasons()?.reasons.iter().any(|r| {
+            matches!(r, crate::provisioning::domain::storage_pool::PoolReason::Replacing { .. })
+        });
+        Ok(StartConditions {
+            other_change: store::load::<LayoutChange>(&self.path())?.is_some_and(|c| !c.state.is_over()),
+            recovery_open: replacing,
+            sync_running: self.guard.sync_running()?,
+            held_for_recovery: self.guard.held_for_recovery()?,
+            missing_data: missing.iter().copied().filter(DiskSlot::is_data).collect(),
+            parity_total: slots.iter().filter(|s| s.is_parity()).count(),
+            missing_parity: missing.into_iter().filter(DiskSlot::is_parity).collect(),
+            trial_running: self.guard.trial_running()?,
+            reboot_waiting: self.guard.reboot_waiting()?,
+            open_files: self.open_files()?,
+        })
+    }
+
+    /// プールか HDD の中のファイルを開いているプロセスがあるか、/proc で調べる。
+    pub fn open_files(&self) -> Outcome<Vec<String>> {
+        let roots = [self.env.paths.pool(), self.env.paths.at("/mnt/disks")];
+        let mut found = BTreeSet::new();
+        for process in std::fs::read_dir(self.env.paths.at("/proc")).into_iter().flatten().flatten() {
+            for fd in std::fs::read_dir(process.path().join("fd")).into_iter().flatten().flatten() {
+                if let Ok(target) = std::fs::read_link(fd.path())
+                    && roots.iter().any(|r| target.starts_with(r) && target != *r)
+                {
+                    found.insert(target.display().to_string());
+                }
+            }
+        }
+        Ok(found.into_iter().take(5).collect())
+    }
+
+    /// 取り外すデータ用のファイルの量と、残りのデータ用に使える空き。
+    fn space(&self, target: DiskSlot, data: &[DiskSlot]) -> Outcome<(u64, u64)> {
+        let needed = evacuation::needed_bytes(&self.env.paths.disk(&target.name()))?;
+        let minfree = self.build.current()?.map(|b| b.minfree).unwrap_or_default();
+        let mut free = 0;
+        for slot in data.iter().filter(|s| **s != target) {
+            free += self.free(*slot)?.saturating_sub(minfree);
+        }
+        Ok((needed, free))
+    }
+
+    fn free(&self, slot: DiskSlot) -> Outcome<u64> {
+        Ok(self.pool.usage(slot)?.map(|(size, used)| size.saturating_sub(used)).unwrap_or_default())
+    }
+
+    /// 依頼する。条件を確かめ、確認の内容を作る。まだ何も書き込まない。
+    pub fn request(&self, r: &Request) -> Outcome<LayoutChange> {
+        let _lock = self.lock()?;
+        if !self.build.current()?.is_some_and(|b| b.is_configured()) {
+            return Err(Problem::new("NAS の構築が済んでいません。", "画面の「構築」を最後まで進めてください。"));
+        }
+        let register = self.register()?;
+        let slots = register.slots();
+        let conditions = self.conditions()?;
+        check_start(&conditions)?;
+        let target = match r.kind {
+            ChangeKind::AddData | ChangeKind::AddParity => new_slot(r.kind, &slots)?,
+            _ => r.target.ok_or_else(|| Problem::new("対象の HDD を選んでください。", "画面から選び直してください。"))?,
+        };
+        check_target(r.kind, target, &slots)?;
+        let parity: Vec<DiskSlot> = register.parity_slots();
+        // 欠けたパリティ用を取り外すときは、そのほかのパリティ用が 1 台以上残っていること。
+        let healthy_missing: Vec<DiskSlot> = conditions.missing_parity.clone();
+        if r.kind == ChangeKind::RemoveParity && healthy_missing.iter().any(|s| *s != target) && renumber(target, &slots).is_some() {
+            return Err(Problem::new("欠けたパリティ用があるので、番号の付け替えになる取り外しはできません。", "先に、欠けたパリティ用の交換か取り外しをしてください。"));
+        }
+        let mut capacities: BTreeMap<DiskSlot, DiskCapacity> =
+            register.disks.iter().map(|(s, d)| (*s, d.identity.capacity)).collect();
+        let new_disk = if r.kind.initializes() {
+            let survey = self.inventory.survey()?;
+            let key = r.disk_key.clone().unwrap_or_default();
+            let disk = survey
+                .disks
+                .iter()
+                .find(|d| d.identity.key() == key)
+                .ok_or_else(|| Problem::new("選んだ HDD が、初期化できる HDD の中に見つかりません（OS のディスクは選べません）。", "HDD の接続を確認し、調べ直してから選んでください。"))?;
+            if let Some(why) = survey.refusal(disk) {
+                return Err(Problem::new(why, "別の HDD を選ぶか、示された手順のとおりにしてから、調べ直してください。"));
+            }
+            capacities.insert(target, disk.identity.capacity);
+            check_parity(&capacities)?;
+            Some(disk.clone())
+        } else {
+            capacities.remove(&target);
+            check_parity(&capacities)?;
+            None
+        };
+        if r.kind == ChangeKind::RemoveData {
+            let (needed, free) = self.space(target, &register.data_slots())?;
+            check_space(needed, free)?;
+        }
+        let parity_after = match r.kind {
+            ChangeKind::AddParity => parity.len() + 1,
+            ChangeKind::RemoveParity => parity.len() - 1,
+            _ => parity.len(),
+        };
+        let signs = self.guard.signs()?;
+        let shown: BTreeSet<String> = signs.iter().cloned().chain(conditions.missing_parity.iter().map(DiskSlot::name)).collect();
+        let mut c = LayoutChange {
+            id: random_hex(8),
+            kind: r.kind,
+            state: ChangeState::Requested,
+            target,
+            new_disk,
+            registration: None,
+            unplug: None,
+            pass_listed: false,
+            synced: false,
+            new_uuid: String::new(),
+            confirmation_id: String::new(),
+            run_id: String::new(),
+            resume_to: None,
+            reason: None,
+            shown,
+        };
+        let display = self.describe(&c, parity_after, &signs, &conditions.missing_parity)?;
+        c.run_id = self.journal.begin(OWNER, OperationKind::LayoutChange, self.target_text(&c), &c.id)?.id;
+        let operation = ConfirmedOperation { operation: GuardedOperation::LayoutChange, key: key(&c), display };
+        match self.confirmation.request(operation) {
+            Ok(id) => c.confirmation_id = id,
+            Err(p) => {
+                c.state = ChangeState::Cancelled;
+                c.reason = Some(p.cause.clone());
+                self.record(&c, OperationOutcome::Cancelled)?;
+                return Err(p);
+            }
+        }
+        let _ = store::remove(&self.abort_path());
+        self.save(&c)?;
+        Ok(c)
+    }
+
+    /// 確認の画面と端末に出す文。対象の割り当て名・識別情報・消えるデータ・警告を示す。
+    fn describe(&self, c: &LayoutChange, parity_after: usize, signs: &[String], missing: &[DiskSlot]) -> Outcome<String> {
+        let register = self.register()?;
+        let old = register.disks.get(&c.target).map(|d| d.identity.describe());
+        let mut lines = vec![format!("{}：{}", c.kind.label(), c.target)];
+        if let Some(disk) = &c.new_disk {
+            lines.push(format!("初期化する HDD（{}）。中身：{}", disk.identity.describe(), describe_found(disk)));
+        }
+        if let Some(old) = old {
+            lines.push(format!("外す HDD（{old}）"));
+        }
+        if let Some((from, to)) = (c.kind == ChangeKind::RemoveParity).then(|| renumber(c.target, &register.slots())).flatten() {
+            lines.push(format!("{from} の HDD は {to} になります。"));
+        }
+        lines.extend(warnings(c.kind, parity_after, signs, missing));
+        Ok(lines.join("\n"))
+    }
+
+    /// 確認コードと、初期化する HDD のシリアルを照合する。通ったら、続けて `run` を呼ぶ。
+    /// `disposed` は、データが入っている HDD について「退避済みか不要」を選んだこと。
+    pub fn confirm(&self, id: &str, code: &str, serial: &str, disposed: bool) -> Outcome<()> {
+        let _lock = self.lock()?;
+        let mut c = self.open(id)?;
+        let mut also = true;
+        if let Some(disk) = &c.new_disk {
+            if !disk.is_blank() && !disposed {
+                return Err(Problem::new("HDD にデータが入っています。", "中身を確認して、「退避済みか不要」を選んでから、確認コードを入れてください。"));
+            }
+            also = !disk.has_serial() || disk.identity.serial.trim().eq_ignore_ascii_case(serial.trim());
+        }
+        if c.state == ChangeState::Reconfirming {
+            self.confirmation.confirm(&c.confirmation_id, code, true)?;
+            self.confirmation.consume(&c.confirmation_id, GuardedOperation::LayoutChange, &key(&c))?;
+            c.resume_confirmed()?;
+            c.pass_listed = true;
+            return self.save(&c);
+        }
+        self.confirmation.confirm(&c.confirmation_id, code, also)?;
+        c.confirm()?;
+        self.save(&c)
+    }
+
+    /// 始める前に取り消す。
+    pub fn cancel(&self, id: &str) -> Outcome<()> {
+        let _lock = self.lock()?;
+        let mut c = self.open(id)?;
+        c.cancel()?;
+        c.reason = Some("人が取り消しました。".into());
+        self.confirmation.cancel(&c.confirmation_id, "人が取り消しました。")?;
+        self.save(&c)?;
+        self.record(&c, OperationOutcome::Cancelled)
+    }
+
+    /// 中止する。動いている間は印を置き、次の区切りで元に戻す。止まっている間は、ここで元に戻す。
+    pub fn abort(&self, id: &str) -> Outcome<()> {
+        let c = self.open(id)?;
+        if !c.can_abort() {
+            return Err(Problem::new("新しい構成の sync が終わったので、中止できません。", "仕上げが終わるのを待ってください。"));
+        }
+        store::save(&self.abort_path(), &c.id)?;
+        match self.running_lock()? {
+            Some(_lock) => self.roll_back(c, "人が中止しました。"),
+            None => Ok(()),
+        }
+    }
+
+    fn abort_requested(&self) -> bool {
+        self.abort_path().exists()
+    }
+
+    /// 確認が済んだ変更を進める。途中で止まった変更は、続きから進める。
+    pub fn run(&self, id: &str) -> Outcome<()> {
+        let Some(_running) = self.running_lock()? else {
+            return Err(Problem::new("構成の変更が動いています。", "終わるのを待ってください。"));
+        };
+        let mut c = self.open(id)?;
+        match c.state {
+            ChangeState::Requested => return Err(Problem::new("確認コードでの確認が済んでいません。", "確認コードを入れてください。")),
+            ChangeState::Reconfirming => return Err(Problem::new("確認し直しを待っています。", "画面の確認コードを入れてください。")),
+            ChangeState::Aborting => {
+                let why = c.reason.clone().unwrap_or_default();
+                return self.roll_back(c, &why);
+            }
+            _ => {}
+        }
+        if c.state == ChangeState::Confirmed {
+            self.confirmation.consume(&c.confirmation_id, GuardedOperation::LayoutChange, &key(&c))?;
+        }
+        match self.proceed(&mut c) {
+            Ok(()) => Ok(()),
+            // 確認し直しを待つ間は、元に戻さない。
+            Err(_) if c.state == ChangeState::Reconfirming => Ok(()),
+            // 新しい構成の sync の後は戻さず、続きから終える。
+            Err(p) if !c.can_abort() => Err(p),
+            Err(p) => {
+                let why = if self.abort_requested() { "人が中止しました。".to_string() } else { p.cause.clone() };
+                self.roll_back(c, &why)?;
+                Err(p)
+            }
+        }
+    }
+
+    /// 対象のほかに欠けた HDD があれば、中止する。
+    fn check_disks(&self, c: &LayoutChange) -> Outcome<()> {
+        if self.abort_requested() {
+            return Err(Problem::new("人が中止しました。", ""));
+        }
+        let register = self.register()?;
+        let missing = self.pool.missing()?;
+        let data: Vec<DiskSlot> = missing.iter().copied().filter(|s| s.is_data() && *s != c.target).collect();
+        if !data.is_empty() {
+            let names = data.iter().map(DiskSlot::name).collect::<Vec<_>>().join("、");
+            return Err(Problem::new(format!("データ用の {names} が欠けたので、中止します。"), format!("中止の後に、{names} の交換をしてください。")));
+        }
+        let parity = register.parity_slots();
+        if parity.iter().all(|s| missing.contains(s)) && c.kind != ChangeKind::SwapParity && c.kind != ChangeKind::AddParity {
+            return Err(Problem::new("パリティ用がすべて欠けたので、中止します。", "中止の後に、パリティ用の交換をしてください。"));
+        }
+        Ok(())
+    }
+
+    /// 変更の後の構成。
+    fn next_layout(&self, c: &LayoutChange) -> Outcome<StorageLayout> {
+        let register = self.register()?;
+        let mut layout = self.pool.layout()?;
+        let root = disks_root(&self.env);
+        match c.kind {
+            ChangeKind::AddData | ChangeKind::AddParity | ChangeKind::SwapParity => {
+                layout.entries.insert(c.target, LayoutEntry { uuid: c.new_uuid.clone(), mount: format!("{root}/{}", c.target) });
+            }
+            ChangeKind::RemoveData => {
+                layout.entries.remove(&c.target);
+            }
+            ChangeKind::RemoveParity => {
+                layout.entries.remove(&c.target);
+                if let Some((from, to)) = renumber(c.target, &register.slots()) {
+                    if let Some(e) = layout.entries.remove(&from) {
+                        layout.entries.insert(to, LayoutEntry { uuid: e.uuid, mount: format!("{root}/{to}") });
+                    }
+                }
+            }
+        }
+        Ok(layout)
+    }
+
+    fn step(&self, c: &mut LayoutChange) -> Outcome<()> {
+        c.advance()?;
+        self.save(c)
+    }
+
+    /// 件数の上限を超えたら、確認し直しを待つ。
+    fn sync(&self, c: &mut LayoutChange, flags: &[&str]) -> Outcome<()> {
+        self.check_worse(c)?;
+        match self.guard.sync(flags, &c.shown, c.pass_listed) {
+            SyncResult::Done => {
+                c.pass_listed = false;
+                self.save(c)
+            }
+            SyncResult::Failed(p) => Err(p),
+            SyncResult::TooMany(what) => {
+                let display = format!("{}：件数の上限を超えた変更を、この 1 回だけ sync します。\n{what}", self.target_text(c));
+                self.reconfirm(c, what, display)
+            }
+        }
+    }
+
+    /// 段階を停止して、確認し直しを待つ。
+    fn reconfirm(&self, c: &mut LayoutChange, what: String, display: String) -> Outcome<()> {
+        c.suspend();
+        c.reason = Some(what.clone());
+        let operation = ConfirmedOperation { operation: GuardedOperation::LayoutChange, key: key(c), display };
+        c.confirmation_id = self.confirmation.request(operation)?;
+        self.save(c)?;
+        Err(Problem::new(what, "確認コードを入れて、続けてください。"))
+    }
+
+    /// 故障の兆候かパリティ用の欠けが、確認の画面で示したものより増えていたら、確認し直す。
+    fn check_worse(&self, c: &mut LayoutChange) -> Outcome<()> {
+        let register = self.register()?;
+        let missing: Vec<DiskSlot> = self.pool.missing()?.into_iter().filter(DiskSlot::is_parity).collect();
+        let signs = self.guard.signs()?;
+        let now: Vec<String> = signs.iter().cloned().chain(missing.iter().map(DiskSlot::name)).collect();
+        // 作り直す対象のパリティ用は、欠けていてもよい。
+        let new: Vec<String> = now.into_iter().filter(|x| !c.shown.contains(x) && *x != c.target.name()).collect();
+        if new.is_empty() {
+            return Ok(());
+        }
+        c.shown.extend(new.iter().cloned());
+        let lines = warnings(c.kind, register.parity_slots().len(), &signs, &missing);
+        let display = format!("{}：状態が悪くなりました。続けるか、もう一度確認してください。\n{}", self.target_text(c), lines.join("\n"));
+        self.reconfirm(c, format!("状態が悪くなりました：{}", new.join("、")), display)
+    }
+
+    fn proceed(&self, c: &mut LayoutChange) -> Outcome<()> {
+        self.guard.hold(&c.id)?;
+        if c.state == ChangeState::Confirmed {
+            self.step(c)?;
+        }
+        if c.state == ChangeState::Preparing {
+            self.check_disks(c)?;
+            if c.kind.changes_parity() {
+                self.pool.begin_change(&c.id)?;
+            }
+            // 始める前の内容で、いったん sync する。
+            self.sync(c, &[])?;
+            self.step(c)?;
+        }
+        if c.state == ChangeState::Initializing {
+            self.check_disks(c)?;
+            self.initialize_new(c)?;
+            self.step(c)?;
+        }
+        if c.state == ChangeState::Moving {
+            self.check_disks(c)?;
+            self.pool.begin_change(&c.id)?;
+            self.evacuate(c)?;
+            self.step(c)?;
+        }
+        if c.state == ChangeState::Syncing && !c.synced {
+            self.check_disks(c)?;
+            let mut layout = self.next_layout(c)?;
+            self.mount_new(c, &layout)?;
+            if c.kind == ChangeKind::RemoveData {
+                layout = self.pool.layout()?;
+                layout.emptied = Some(c.target);
+                layout.evacuating = true;
+            }
+            snapraid_conf::write(&self.env, &layout)?;
+            let renumbered = c.kind == ChangeKind::RemoveParity && renumber(c.target, &self.register()?.slots()).is_some();
+            self.sync(c, force_flags(c.kind, renumbered))?;
+            c.synced = true;
+            self.save(c)?;
+        }
+        if c.state == ChangeState::Syncing && !c.kind.changes_parity() {
+            self.step(c)?;
+        }
+        if c.state == ChangeState::Integrating && c.kind == ChangeKind::RemoveData {
+            evacuation::remove_originals(&self.env)?;
+        }
+        self.complete(c)?;
+        self.step(c)?;
+        self.record(c, OperationOutcome::Succeeded)
+    }
+
+    fn initialize_new(&self, c: &mut LayoutChange) -> Outcome<()> {
+        let seen = c.new_disk.clone().ok_or_else(|| Problem::new("初期化する HDD がありません。", "依頼からやり直してください。"))?;
+        let mut layout = self.pool.layout()?;
+        if c.kind == ChangeKind::SwapParity {
+            // 外す HDD を、同じマウント先から切り離す。
+            if let Some(old) = layout.entries.remove(&c.target) {
+                disks::unmount(&self.env, &old.mount)?;
+            }
+        }
+        let (registration, _) = self.initialize.format_for_change(c.target, &seen, layout)?;
+        c.new_uuid = registration.uuid.clone();
+        c.registration = Some(registration);
+        self.save(c)
+    }
+
+    /// 再起動の後は、新しい HDD がマウントされていないことがある。
+    fn mount_new(&self, c: &LayoutChange, layout: &StorageLayout) -> Outcome<()> {
+        if !c.kind.initializes() && c.kind != ChangeKind::RemoveParity {
+            return Ok(());
+        }
+        let _lock = self.pool.lock()?;
+        let build = self.build.current()?;
+        fstab::write(&self.env, layout, build.map(|b| fstab::PoolRow { minfree: b.minfree, read_only: true }))?;
+        for (slot, entry) in &layout.entries {
+            let single = StorageLayout { entries: [(*slot, entry.clone())].into(), ..Default::default() };
+            if disks::states(&self.env, &single)?.iter().all(|(_, s)| s.is_ready()) {
+                continue;
+            }
+            if !slot.is_parity() && *slot != c.target {
+                continue;
+            }
+            disks::unmount(&self.env, &entry.mount)?;
+            disks::prepare_mountpoint(&self.env, std::path::Path::new(&entry.mount))?;
+            disks::mount_disk(&self.env, entry)?;
+        }
+        Ok(())
+    }
+
+    fn evacuate(&self, c: &LayoutChange) -> Outcome<()> {
+        let mut layout = self.pool.layout()?;
+        layout.evacuating = true;
+        snapraid_conf::write(&self.env, &layout)?;
+        let minfree = self.build.current()?.map(|b| b.minfree).unwrap_or_default();
+        let mut targets = vec![];
+        for slot in self.register()?.data_slots() {
+            if slot != c.target {
+                targets.push(evacuation::Target {
+                    mount: self.env.paths.disk(&slot.name()),
+                    free: self.free(slot)?.saturating_sub(minfree),
+                });
+            }
+        }
+        let from = self.env.paths.disk(&c.target.name());
+        evacuation::copy(&self.env, &from, targets, &|| self.abort_requested())
+    }
+
+    /// 対応表・fstab・snapraid.conf を新しい構成にして、外す HDD をアンマウントする。
+    fn complete(&self, c: &mut LayoutChange) -> Outcome<()> {
+        let register = self.register()?;
+        let gone = match c.kind {
+            ChangeKind::RemoveData | ChangeKind::RemoveParity | ChangeKind::SwapParity => {
+                register.disks.get(&c.target).filter(|d| d.uuid != c.new_uuid).map(|d| d.identity.describe())
+            }
+            _ => None,
+        };
+        let insert = c.registration.clone().map(|r| (c.target, r));
+        let remove = matches!(c.kind, ChangeKind::RemoveData | ChangeKind::RemoveParity).then_some(c.target);
+        let rename = (c.kind == ChangeKind::RemoveParity).then(|| renumber(c.target, &register.slots())).flatten();
+        // 電源が切れた後に、もう一度呼ばれても、書き換えは 1 回にする。
+        let applied = match c.kind {
+            ChangeKind::RemoveData | ChangeKind::RemoveParity => register.removed.iter().any(|r| r.replacement_id == c.id),
+            _ => register.disks.get(&c.target).is_some_and(|d| d.uuid == c.new_uuid),
+        };
+        if !applied {
+            // 付け替える HDD は、古いマウント先から切り離してから、新しい名前でマウントする。
+            for slot in [remove, rename.map(|(from, _)| from)].into_iter().flatten() {
+                disks::unmount(&self.env, &format!("{}/{slot}", disks_root(&self.env)))?;
+            }
+            self.inventory.apply_change(remove, rename, insert, &c.id)?;
+        }
+        if c.unplug.is_none() {
+            c.unplug = gone;
+            self.save(c)?;
+        }
+        let layout = self.pool.layout()?;
+        self.mount_new(c, &layout)?;
+        snapraid_conf::write(&self.env, &layout)?;
+        self.pool.end_change(&c.id)?;
+        self.pool.apply()?;
+        self.guard.release(&c.id)
+    }
+
+    /// 元の構成に戻して、元の構成で sync する。
+    fn roll_back(&self, mut c: LayoutChange, why: &str) -> Outcome<()> {
+        let started = c.state != ChangeState::Confirmed;
+        if c.state != ChangeState::Aborting {
+            c.abort(why)?;
+            self.save(&c)?;
+        }
+        let restored = self.restore(&c, started);
+        if let Err(p) = restored {
+            let run = self.journal.begin(OWNER, OperationKind::LayoutChange, self.target_text(&c), &c.id)?;
+            let ending = Ending::because(format!("中止の後始末が済んでいません。{}", p.cause)).next(p.next.clone());
+            self.journal.finish(OWNER, &run, OperationOutcome::Failed, ending)?;
+            return Err(p);
+        }
+        let _ = store::remove(&self.abort_path());
+        c.finish_abort();
+        self.guard.release(&c.id)?;
+        self.save(&c)?;
+        self.record(&c, OperationOutcome::Cancelled)
+    }
+
+    fn restore(&self, c: &LayoutChange, started: bool) -> Outcome<()> {
+        if !started {
+            return Ok(());
+        }
+        // 中止の間は書き込みを止める。強制して切断する。
+        self.pool.begin_change(&c.id)?;
+        let mounted = crate::foundation::infrastructure::mounts::list(&self.env)?;
+        let at = |p: &std::path::Path| {
+            crate::foundation::infrastructure::mounts::at(&mounted, &crate::foundation::infrastructure::env::text(p)).is_some()
+        };
+        evacuation::remove_copies(&self.env, &at)?;
+        let layout = self.pool.layout()?;
+        if c.kind.initializes() && !c.new_uuid.is_empty() {
+            let mount = format!("{}/{}", disks_root(&self.env), c.target);
+            disks::unmount(&self.env, &mount)?;
+        }
+        {
+            let _lock = self.pool.lock()?;
+            let build = self.build.current()?;
+            fstab::write(&self.env, &layout, build.map(|b| fstab::PoolRow { minfree: b.minfree, read_only: true }))?;
+            // 外していた元の HDD を戻す。
+            if let Some(entry) = layout.entries.get(&c.target) {
+                let single = StorageLayout { entries: [(c.target, entry.clone())].into(), ..Default::default() };
+                if disks::states(&self.env, &single)?.iter().any(|(_, s)| !s.is_ready()) {
+                    let _ = disks::mount_disk(&self.env, entry);
+                }
+            }
+        }
+        snapraid_conf::write(&self.env, &layout)?;
+        let missing = self.pool.missing()?;
+        // データ用が欠けていれば sync しない。交換の復元で、直近の sync の内容に戻す。
+        if !missing.iter().any(DiskSlot::is_data) {
+            match self.guard.sync(abort_flags(c.kind), &c.shown, false) {
+                SyncResult::Done => {}
+                SyncResult::TooMany(what) => return Err(Problem::new(what, "「状態」の画面で、件数の上限を超えた変更を確認してください。")),
+                SyncResult::Failed(p) => return Err(p),
+            }
+        }
+        self.pool.end_change(&c.id)?;
+        self.pool.apply()
+    }
+
+    /// 起動したとき。HDD の初期化の途中だった変更は、中止にする。ほかは、画面か自動の再開で続ける。
+    pub fn recover(&self) -> Outcome<()> {
+        self.cleanup_leftovers()?;
+        let Some(mut c) = self.current()? else { return Ok(()) };
+        if c.state.is_over() {
+            return Ok(());
+        }
+        c.after_restart()?;
+        self.save(&c)
+    }
+
+    /// いま続きを進められる変更の ID。
+    pub fn resumable(&self) -> Outcome<Option<String>> {
+        Ok(self
+            .current()?
+            .filter(|c| c.state.is_running() && c.state != ChangeState::Reconfirming && !self.is_running_now())
+            .map(|c| c.id))
+    }
+
+    /// 中止の後に、欠けていて消せなかった書きかけを、戻った HDD から消す。
+    pub fn cleanup_leftovers(&self) -> Outcome<()> {
+        let open = store::load::<LayoutChange>(&self.path())?.is_some_and(|c| !c.state.is_over());
+        if open || evacuation::manifest(&self.env)?.is_none() {
+            return Ok(());
+        }
+        let mounted = crate::foundation::infrastructure::mounts::list(&self.env)?;
+        evacuation::remove_copies(&self.env, &|p| {
+            crate::foundation::infrastructure::mounts::at(&mounted, &crate::foundation::infrastructure::env::text(p)).is_some()
+        })
+    }
+}
+
+/// 確認の照合用の値。
+fn key(c: &LayoutChange) -> String {
+    serde_json::to_string(&(c.kind, c.target, c.new_disk.as_ref().map(|d| &d.identity), &c.id)).expect("JSON にできる型")
+}

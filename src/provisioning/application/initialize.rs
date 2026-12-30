@@ -9,6 +9,8 @@ use crate::foundation::domain::problem::{Outcome, Problem};
 use crate::foundation::infrastructure::env::{Env, random_bytes, random_hex};
 use crate::foundation::infrastructure::store::{self, Lock};
 use crate::inventory::application::inventory::Inventory;
+use crate::inventory::domain::disk_register::RegisteredDisk;
+use crate::inventory::domain::disk_survey::SurveyedDisk;
 use crate::journal::application::journal::{Ending, Journal, OpenRun};
 use crate::journal::domain::operation_record::{OperationKind, OperationOutcome};
 use crate::provisioning::domain::disk_initialization::{DiskInitialization, InitializationState, Purpose};
@@ -304,6 +306,40 @@ impl Initialize {
             }
         }
         Ok(())
+    }
+
+    /// 構成の変更の中の初期化。確認コードは変更の確認で済んでいるので、ここでは求めない。
+    /// 対応表は書かず、登録する内容を返す。`layout` は、この HDD を加えた後の構成。
+    pub(super) fn format_for_change(
+        &self,
+        slot: DiskSlot,
+        seen: &SurveyedDisk,
+        mut layout: StorageLayout,
+    ) -> Outcome<(RegisteredDisk, StorageLayout)> {
+        let survey = self.inventory.survey()?;
+        let again = "HDD の接続を確認してから、構成の変更の依頼からやり直してください。";
+        let disk = survey.find(&seen.identity).ok_or_else(|| Problem::new("確認した HDD が見つかりません。", again))?;
+        if let Some(why) = survey.refusal(disk) {
+            return Err(Problem::new(format!("書き込まずに中止しました。{why}"), again));
+        }
+        if disk.found != seen.found || disk.uuids != seen.uuids {
+            return Err(Problem::new("HDD の内容が、確認した後に変わったので、書き込まずに中止しました。", again));
+        }
+        let uuid = new_uuid();
+        disks::format(&self.env, disk, slot, &uuid)?;
+        let _lock = self.pool.lock()?;
+        let entry = LayoutEntry { uuid: uuid.clone(), mount: format!("{}/{slot}", disks_root(&self.env)) };
+        disks::unmount(&self.env, &entry.mount)?;
+        disks::prepare_mountpoint(&self.env, Path::new(&entry.mount))?;
+        layout.entries.insert(slot, entry.clone());
+        fstab::write(&self.env, &layout, self.pool_row()?)?;
+        disks::mount_disk(&self.env, &entry)?;
+        let single = StorageLayout { entries: [(slot, entry)].into(), ..Default::default() };
+        if !disks::states(&self.env, &single)?.iter().all(|(_, st)| st.is_ready()) {
+            return Err(Problem::new("初期化した HDD をマウントできたことを確認できません。", again));
+        }
+        disks::write_keep_file(&self.env, slot)?;
+        Ok((self.inventory.registration(disk, &uuid)?, layout))
     }
 
     /// 構築が済んでいれば、プールの行も書く。初期化の間は、読み取り専用のままにする。

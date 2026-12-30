@@ -58,7 +58,7 @@ pub fn saved(env: &Env) -> Outcome<Option<(StorageLayout, PoolRow)>> {
             entries.insert(slot, LayoutEntry { uuid: uuid.into(), mount: mount.into() });
         }
     }
-    Ok(pool.map(|p| (StorageLayout { entries, evacuating: false }, p)))
+    Ok(pool.map(|p| (StorageLayout { entries, ..Default::default() }, p)))
 }
 
 /// 人が書いた行を残し、kuramori の部分だけを入れ替える。

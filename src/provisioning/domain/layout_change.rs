@@ -1,7 +1,9 @@
 //! 構成の変更（LayoutChange）：データ用の追加・取り外し、パリティ用の追加・取り外し・別の HDD への変更。
 //! HDD の操作をしない規則だけを置く。
 
-use super::shared::{DiskIdentity, DiskSlot};
+use super::shared::DiskSlot;
+use crate::inventory::domain::disk_register::RegisteredDisk;
+use crate::inventory::domain::disk_survey::SurveyedDisk;
 use crate::foundation::domain::problem::{Outcome, Problem};
 use crate::inventory::domain::disk_identity::MAX_PARITY;
 use serde::{Deserialize, Serialize};
@@ -89,8 +91,20 @@ pub struct LayoutChange {
     pub state: ChangeState,
     /// 追加する割り当て名、または取り外し・変更の対象。
     pub target: DiskSlot,
-    /// 初期化する HDD（確認の画面で示したもの）。
-    pub new_disk: Option<DiskIdentity>,
+    /// 初期化する HDD（確認の画面で示した調査の結果）。
+    pub new_disk: Option<SurveyedDisk>,
+    /// 初期化した HDD の登録内容。
+    #[serde(default)]
+    pub registration: Option<RegisteredDisk>,
+    /// 外してよい HDD の説明（型番とシリアル）。
+    #[serde(default)]
+    pub unplug: Option<String>,
+    /// 件数の上限を超えた一覧を、確認コードで 1 回だけ通す。
+    #[serde(default)]
+    pub pass_listed: bool,
+    /// 新しい構成の sync が終わった。これより後は中止しない。
+    #[serde(default)]
+    pub synced: bool,
     #[serde(default)]
     pub new_uuid: String,
     pub confirmation_id: String,
@@ -165,7 +179,7 @@ impl LayoutChange {
     /// 新しい構成の sync が成功するまでは中止できる。
     pub fn can_abort(&self) -> bool {
         use ChangeState::*;
-        matches!(self.state, Confirmed | Preparing | Initializing | Moving | Syncing | Reconfirming)
+        !self.synced && matches!(self.state, Confirmed | Preparing | Initializing | Moving | Syncing | Reconfirming)
     }
 
     pub fn abort(&mut self, reason: &str) -> Outcome<()> {

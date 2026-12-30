@@ -51,6 +51,20 @@ impl Hold {
         Ok(result)
     }
 
+    pub fn raise_changing(&self, change_id: &str) -> Outcome<()> {
+        self.change(|h| {
+            h.raise_changing(change_id);
+            Ok(())
+        })
+    }
+
+    pub fn release_changing(&self, change_id: &str) -> Outcome<()> {
+        self.change(|h| {
+            h.release_changing(change_id);
+            Ok(())
+        })
+    }
+
     pub fn raise_recovering(&self, work_id: &str) -> Outcome<()> {
         self.change(|h| {
             h.raise_recovering(work_id);

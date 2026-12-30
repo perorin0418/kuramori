@@ -92,6 +92,18 @@ pub fn attempt(env: &Env) -> Outcome<Option<Lock>> {
 /// 実行権を取ってから呼ぶ。強制のオプションは、渡されても付けない。
 pub fn run(env: &Env, args: &[String]) -> Outcome<Report> {
     assert!(!args.iter().any(|a| a.starts_with("--force")), "強制のオプションは付けない");
+    execute(env, args)
+}
+
+/// 構成の変更の中の sync だけが、決まった強制のオプションを付ける（INV-0X82DCT0-CHANGE-SYNC）。
+pub fn run_change(env: &Env, flags: &[&str], command: &str) -> Outcome<Report> {
+    assert!(flags.iter().all(|f| ["--force-full", "--force-empty", "--force-uuid"].contains(f)), "変更で使わないオプション");
+    let mut list = args(flags);
+    list.push(command.to_string());
+    execute(env, &list)
+}
+
+fn execute(env: &Env, args: &[String]) -> Outcome<Report> {
     let log = env.paths.run(&format!("snapraid-{}.log", random_hex(6)));
     std::fs::create_dir_all(log.parent().expect("フォルダのあるパス"))
         .map_err(|e| Problem::new(format!("ログを置くフォルダを作れません: {e}"), "root で動いているかを確認してください。"))?;

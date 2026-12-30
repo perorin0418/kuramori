@@ -21,6 +21,7 @@ pub fn recover(env: &Env) -> Vec<Problem> {
     // 試験の再起動の後は、OS がマウントした状態を見るので、プールを直すより先に呼ぶ。
     problems.extend(crate::protection::application::service::recover(env));
     problems.extend(crate::provisioning::application::service::recover(env));
+    problems.extend(crate::protection::application::change_guard::layout_change(env.clone()).recover().err());
     problems.extend(crate::recovery::application::service::recover(env));
     problems.extend(Sharing::new(env.clone()).recover().err());
     // 止まっている間にプールが変わっていたら、接続を切断する。

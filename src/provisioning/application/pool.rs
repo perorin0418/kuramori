@@ -413,6 +413,17 @@ impl Pool {
         self.change(&slot.name(), |p| p.remove_missing(slot))
     }
 
+    /// 構成の変更の間、プールを読み取り専用にする。
+    pub fn begin_change(&self, change_id: &str) -> Outcome<()> {
+        let _lock = self.lock()?;
+        self.change("構成の変更", |p| p.begin_change(change_id))
+    }
+
+    pub fn end_change(&self, change_id: &str) -> Outcome<()> {
+        let _lock = self.lock()?;
+        self.change("構成の変更", |p| p.end_change(change_id))
+    }
+
     /// プールをいまの理由に合わせる。
     pub fn apply(&self) -> Outcome<()> {
         let _lock = self.lock()?;

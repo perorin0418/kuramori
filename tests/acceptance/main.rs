@@ -6,6 +6,7 @@ mod hardening;
 mod health;
 mod history;
 mod initialize;
+mod layout_change;
 mod layout_domain;
 mod package;
 mod pool;
