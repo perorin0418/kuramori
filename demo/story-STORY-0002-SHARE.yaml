@@ -1,0 +1,274 @@
+{
+ "format": "sdh/demo@1",
+ "kind": "story",
+ "story": "STORY-0002-SHARE",
+ "title": "PC とスマートフォンからのファイル共有",
+ "summary": "NAS のファイルは、Pi を操作しないと出し入れできず、不便でした。今は、家の中の PC やスマートフォンから、開くことも、保存も削除もできます。",
+ "readings": [
+  {
+   "word": "kuramori",
+   "say": "クラモリ"
+  },
+  {
+   "word": "NAS",
+   "say": "ナス"
+  },
+  {
+   "word": "HDD",
+   "say": "エイチディーディー"
+  },
+  {
+   "word": "USB",
+   "say": "ユーエスビー"
+  },
+  {
+   "word": "Raspberry Pi 4",
+   "say": "ラズベリーパイフォー"
+  },
+  {
+   "word": "Raspberry Pi",
+   "say": "ラズベリーパイ"
+  },
+  {
+   "word": "sync",
+   "say": "シンク"
+  },
+  {
+   "word": "Discord",
+   "say": "ディスコード"
+  },
+  {
+   "word": "README",
+   "say": "リードミー"
+  },
+  {
+   "word": "OS",
+   "say": "オーエス"
+  },
+  {
+   "word": "PC",
+   "say": "ピーシー"
+  },
+  {
+   "word": "d2",
+   "say": "ディーツー"
+  },
+  {
+   "word": "d3",
+   "say": "ディースリー"
+  },
+  {
+   "word": "smb",
+   "say": "エスエムビー"
+  },
+  {
+   "word": "Samba",
+   "say": "サンバ"
+  },
+  {
+   "word": "iPhone",
+   "say": "アイフォン"
+  },
+  {
+   "word": "Android",
+   "say": "アンドロイド"
+  },
+  {
+   "word": "Windows",
+   "say": "ウィンドウズ"
+  },
+  {
+   "word": "Mac",
+   "say": "マック"
+  },
+  {
+   "word": "/srv/pool",
+   "say": "プールのフォルダ"
+  }
+ ],
+ "scenes": [
+  {
+   "title": "NAS のファイル共有とは",
+   "lines": [
+    {
+     "text": "kuramori は、自宅の NAS を作り、守るためのアプリです。"
+    },
+    {
+     "text": "今回、家の中の PC やスマートフォンから、NAS のファイルを使えるようになりました。"
+    },
+    {
+     "text": "これを、ファイル共有と呼びます。"
+    }
+   ]
+  },
+  {
+   "title": "作る前に困っていたこと",
+   "lines": [
+    {
+     "text": "作る前は、Pi を操作しないと、動画や画像を出し入れできませんでした。",
+     "focus": "b"
+    },
+    {
+     "text": "スマートフォンで撮った写真を移すのにも、手間がかかりました。",
+     "focus": "a"
+    }
+   ],
+   "screen": {
+    "kind": "html",
+    "body": "<style>*{box-sizing:border-box}body{font-family:sans-serif;color:#17202b;margin:0;padding:20px;background:#fff}.r{display:flex;gap:16px;align-items:center}.c{flex:1;border:2px solid #cfd8e3;border-radius:10px;padding:18px;background:#f3f5f8;font-size:19px;line-height:1.7}.x{font-size:32px;font-weight:bold}.bad{border-color:#b02a24;background:#fbe7e6}@media(max-width:560px){.r{flex-direction:column}.c{width:100%;font-size:16px}.x{transform:rotate(90deg)}}</style><div class='r'><div class='c' data-k='a'>PC・スマートフォン<br>動画や写真がある</div><div class='x'>×</div><div class='c bad' data-k='b'>NAS の /srv/pool<br>Pi を操作しないと<br>出し入れできない</div></div>",
+    "caption": "端末と NAS の間で、ファイルを出し入れできなかった"
+   }
+  },
+  {
+   "title": "使うソフトを入れる",
+   "lines": [
+    {
+     "text": "画面の上の「共有」を開きます。"
+    },
+    {
+     "text": "最初に、ファイル共有に使う Samba というソフトなどを入れます。"
+    },
+    {
+     "text": "ボタンを押すと、kuramori が入れてくれます。"
+    }
+   ],
+   "screen": {
+    "kind": "image",
+    "src": "assets/share-new.png",
+    "caption": "「共有」の最初の画面。ソフトを入れる"
+   }
+  },
+  {
+   "title": "パスワードを決める",
+   "lines": [
+    {
+     "text": "次に、パスワードを決めます。"
+    },
+    {
+     "text": "ユーザー名は kuramori で、家の全員が同じパスワードを使います。"
+    },
+    {
+     "text": "同じ画面の下には、削除したファイルがどうなるかも書いてあります。"
+    }
+   ],
+   "screen": {
+    "kind": "image",
+    "src": "assets/share-password.png",
+    "caption": "パスワードを決める画面"
+   }
+  },
+  {
+   "title": "確認コードで確かめる",
+   "lines": [
+    {
+     "text": "パスワードを決めるときは、確認コードが要ります。"
+    },
+    {
+     "text": "確認コードは、Pi の端末に表示されます。"
+    },
+    {
+     "text": "画面にログインは無いので、ほかの人が勝手に決めたり変えたりできないようにしています。"
+    }
+   ],
+   "screen": {
+    "kind": "image",
+    "src": "assets/share-code.png",
+    "caption": "確認コードを入力する画面"
+   }
+  },
+  {
+   "title": "端末からつなぐ",
+   "lines": [
+    {
+     "text": "コードを入れると、共有が始まります。"
+    },
+    {
+     "text": "画面には、接続先とユーザー名が表示されます。"
+    },
+    {
+     "text": "iPhone、Android、Windows、Mac の、つなぎ方もここで開けます。"
+    },
+    {
+     "text": "つないだら、ファイルを開いたり、保存や削除をしたりできます。"
+    }
+   ],
+   "screen": {
+    "kind": "image",
+    "src": "assets/share-on.png",
+    "caption": "共有が始まった後の画面。接続先とつなぎ方"
+   }
+  },
+  {
+   "title": "削除したファイルは 30 日残る",
+   "lines": [
+    {
+     "text": "端末で削除したファイルは、すぐには消えません。"
+    },
+    {
+     "text": "共有の中の「ごみ箱」フォルダに、30 日残ります。"
+    },
+    {
+     "text": "戻すときは、元のフォルダへ移します。"
+    },
+    {
+     "text": "ただし、ごみ箱の中のファイルを削除すると、すぐに消えます。"
+    },
+    {
+     "text": "HDD がほぼ満杯のときも、ごみ箱へ移せずに消えることがあります。"
+    }
+   ],
+   "screen": {
+    "kind": "image",
+    "src": "assets/share-trash.png",
+    "caption": "削除したファイルの説明"
+   }
+  },
+  {
+   "title": "夜の保護との関係",
+   "lines": [
+    {
+     "text": "kuramori は毎晩、故障に備える情報を更新します。これを sync と呼びます。"
+    },
+    {
+     "text": "ごみ箱へ移したファイルが 100 件を超えると、sync を止めて通知します。"
+    },
+    {
+     "text": "sync が止まっている間は、ごみ箱のファイルを消しません。"
+    },
+    {
+     "text": "古いファイルを消した日は、続けて sync を実行します。"
+    }
+   ],
+   "points": [
+    "大量の削除は、夜の sync の前に気づけます",
+    "sync が止まっている間は、ごみ箱を消しません"
+   ]
+  },
+  {
+   "title": "まとめ",
+   "lines": [
+    {
+     "text": "これで、Pi を操作しなくても、ファイルを出し入れできます。",
+     "focus": "a"
+    },
+    {
+     "text": "ただし、本物の Raspberry Pi 4 と、実際のスマートフォンでは、まだ試していません。",
+     "focus": "b"
+    },
+    {
+     "text": "ここまでの画面は、機器の代わりをするプログラムで動かしたものです。",
+     "focus": "b"
+    },
+    {
+     "text": "大事なデータを入れる前に、実機で確認してください。",
+     "focus": "b"
+    }
+   ],
+   "screen": {
+    "kind": "html",
+    "body": "<style>*{box-sizing:border-box}body{font-family:sans-serif;color:#17202b;margin:0;padding:20px;background:#fff}.r{display:flex;gap:16px}.c{flex:1;border:2px solid #cfd8e3;border-radius:10px;padding:18px}.c h3{margin:0 0 10px;font-size:22px}.c p{margin:0;font-size:18px;line-height:1.7}.ok{border-color:#1e6b4c;background:#e4f2ea}.w{border-color:#8a5a00;background:#fcefd9}@media(max-width:560px){.r{flex-direction:column}.c h3{font-size:18px}.c p{font-size:15px}}</style><div class='r'><div class='c ok' data-k='a'><h3>できるようになったこと</h3><p>PC とスマートフォンから開く・保存する・削除する<br>削除したファイルを 30 日以内なら戻す</p></div><div class='c w' data-k='b'><h3>まだ確かめていないこと</h3><p>本物の Raspberry Pi 4 での動作<br>実際の iPhone・Android・Windows からの接続</p></div></div>",
+    "caption": "できるようになったことと、まだ確かめていないこと"
+   }
+  }
+ ]
+}

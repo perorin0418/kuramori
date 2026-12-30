@@ -56,6 +56,34 @@
   {
    "word": "d3",
    "say": "ディースリー"
+  },
+  {
+   "word": "smb",
+   "say": "エスエムビー"
+  },
+  {
+   "word": "Samba",
+   "say": "サンバ"
+  },
+  {
+   "word": "iPhone",
+   "say": "アイフォン"
+  },
+  {
+   "word": "Android",
+   "say": "アンドロイド"
+  },
+  {
+   "word": "Windows",
+   "say": "ウィンドウズ"
+  },
+  {
+   "word": "Mac",
+   "say": "マック"
+  },
+  {
+   "word": "/srv/pool",
+   "say": "プールのフォルダ"
   }
  ],
  "chapters": [
@@ -63,6 +91,11 @@
    "story": "STORY-0001",
    "title": "HDD が 1 台故障しても復元できる NAS",
    "narration": "家の動画や画像を HDD にためていると、1 台の故障で中身を失うおそれがあります。守る仕組みを自分で作るには、端末のコマンドを何度も使い、間違えると大事なデータを消してしまいます。"
+  },
+  {
+   "story": "STORY-0002-SHARE",
+   "title": "PC とスマートフォンからのファイル共有",
+   "narration": "NAS にファイルをためても、Pi を操作しないと出し入れできないと不便です。家の PC やスマートフォンから、直接使いたいという困りごとです。"
   }
  ],
  "scenes": [
@@ -206,6 +239,42 @@
    }
   },
   {
+   "from": {
+    "story": "STORY-0002-SHARE",
+    "scene": 3
+   }
+  },
+  {
+   "from": {
+    "story": "STORY-0002-SHARE",
+    "scene": 4
+   }
+  },
+  {
+   "from": {
+    "story": "STORY-0002-SHARE",
+    "scene": 5
+   }
+  },
+  {
+   "from": {
+    "story": "STORY-0002-SHARE",
+    "scene": 6
+   }
+  },
+  {
+   "from": {
+    "story": "STORY-0002-SHARE",
+    "scene": 7
+   }
+  },
+  {
+   "from": {
+    "story": "STORY-0002-SHARE",
+    "scene": 8
+   }
+  },
+  {
    "title": "まとめ",
    "lines": [
     {
@@ -217,6 +286,10 @@
     },
     {
      "text": "消す前には、中身とシリアルと確認コードで確かめるので、間違いに気づけます。",
+     "focus": "a"
+    },
+    {
+     "text": "家の PC やスマートフォンから、ファイルを開いて保存することもできます。",
      "focus": "a"
     },
     {
@@ -248,7 +321,7 @@
    ],
    "screen": {
     "kind": "html",
-    "body": "<style>*{box-sizing:border-box}body{font-family:sans-serif;color:#17202b;margin:0;padding:20px;background:#fff}.r{display:flex;gap:16px}.c{flex:1;border:2px solid #cfd8e3;border-radius:10px;padding:18px;background:#f3f5f8}.c h3{margin:0 0 10px;font-size:22px}.c p{margin:0;font-size:18px;line-height:1.7}.bad{border-color:#b02a24;background:#fbe7e6}.ok{border-color:#1e6b4c;background:#e4f2ea}.w{border-color:#8a5a00;background:#fcefd9}@media(max-width:560px){.r{flex-direction:column}.c h3{font-size:18px}.c p{font-size:15px}}</style><div class='r'><div class='c ok' data-k='a'><h3>できるようになったこと</h3><p>5 台を 1 つのフォルダで使う<br>1 台の故障と、間違えた削除から復元する<br>消す前に、中身・シリアル・確認コードで確かめる</p></div><div class='c w' data-k='b'><h3>まだ確かめていないこと</h3><p>本物の Raspberry Pi 4 での動作<br>画面は、HDD の代わりをするプログラムで動かしたもの</p></div><div class='c w' data-k='c'><h3>直していない不具合 2 件</h3><p>構築の途中のバックアップに戻すと、使用中の HDD を消せることがある<br>まれに、HDD の欠けが履歴と通知に残らない</p></div></div>",
+    "body": "<style>*{box-sizing:border-box}body{font-family:sans-serif;color:#17202b;margin:0;padding:20px;background:#fff}.r{display:flex;gap:16px}.c{flex:1;border:2px solid #cfd8e3;border-radius:10px;padding:18px;background:#f3f5f8}.c h3{margin:0 0 10px;font-size:22px}.c p{margin:0;font-size:18px;line-height:1.7}.bad{border-color:#b02a24;background:#fbe7e6}.ok{border-color:#1e6b4c;background:#e4f2ea}.w{border-color:#8a5a00;background:#fcefd9}@media(max-width:560px){.r{flex-direction:column}.c h3{font-size:18px}.c p{font-size:15px}}</style><div class='r'><div class='c ok' data-k='a'><h3>できるようになったこと</h3><p>5 台を 1 つのフォルダで使う<br>1 台の故障と、間違えた削除から復元する<br>消す前に、中身・シリアル・確認コードで確かめる<br>PC とスマートフォンからファイルを共有する</p></div><div class='c w' data-k='b'><h3>まだ確かめていないこと</h3><p>本物の Raspberry Pi 4 での動作<br>画面は、HDD の代わりをするプログラムで動かしたもの</p></div><div class='c w' data-k='c'><h3>直していない不具合 2 件</h3><p>構築の途中のバックアップに戻すと、使用中の HDD を消せることがある<br>まれに、HDD の欠けが履歴と通知に残らない</p></div></div>",
     "caption": "できるようになったこと、まだ確かめていないこと、直していない不具合"
    }
   }
