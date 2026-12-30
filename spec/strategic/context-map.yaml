@@ -103,7 +103,7 @@ relations:
     upstream: provisioning
     downstream: protection
     pattern: customer-supplier
-    carries: [StorageLayout]
+    carries: [StorageLayout, SyncHold, DiskHealth]
     rationale: "AI が決めた：マウントされているべき HDD の一覧は、構成だけで判定する。1 台でも欠けていれば sync しない。最初の sync、動作の試験の合否の判定、タイマーの有効化は、点検と停止を必ず通すように protection が行い、provisioning は SnapRAID の設定ファイルの作成までを行う。ストーリー STORY-0X810RQ8-ADD-DISK から：構成の変更は provisioning が行う。変更の間の sync の停止と、変更の後のパリティの計算は protection が行う。依存を 1 方向にするため、その口（ポート）は provisioning が持ち、protection が実装して、起動の処理でつなぐ。始める前に必要な、sync の停止と実行中の sync・scrub・復元の状態も、同じ口で受け取る。故障の兆候、変更の中の sync の結果、停止の解除の依頼も同じ口で扱い、件数の上限から除くファイル（移したファイル、中止で削除するコピー）は、この口で protection に渡す"
   - id: REL-0014-LAYOUT-RECOVER
     upstream: provisioning
