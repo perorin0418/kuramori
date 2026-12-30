@@ -50,7 +50,7 @@ requirements:
       flows: [FLOW-0013-TRASH-COUNT, FLOW-0004-CONFIRMED-SYNC]
       contracts: [SnapRAID, ENV-0009-SNAPRAID-MOVE]
   - id: REQ-0015-07-RECORD
-    ears: "ごみ箱の自動削除でファイルを消したか失敗したとき、システムは 1 件を履歴に残し、失敗は通知しなければならない。消すものが無かった回は残さない"
+    ears: "ごみ箱の自動削除でファイルを消したか失敗したとき、システムは 1 件を履歴に残し、失敗は通知しなければならない。消すものが無かった回は残さない。点検で停止を始めて見送った回と、判定でエラーになった回も、1 件を履歴に残して通知しなければならない"
     rationale: "人から聞いた（STORY-0001 の問い）：画面とログに必ず残す"
     touches:
       context: sharing
