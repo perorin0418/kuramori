@@ -1,7 +1,7 @@
 format: sdh/review@1
 bundle: feature
-round: 1
-at: "2026-12-30T01:47:16Z"
+round: 2
+at: "2026-12-30T01:48:26Z"
 tool_version: 0.12.8
 files:
     - path: spec/contexts/confirmation/model.yaml
@@ -17,7 +17,7 @@ files:
     - path: spec/contexts/recovery/model.yaml
       blob: ea095884475b7ad6583b17408235c9c489fdfd4a
     - path: spec/contexts/sharing/model.yaml
-      blob: b8cc0b38c8bacc9d68274c6bc0663f1dc6d6c091
+      blob: d090c87de6ce8035b68ba93517f7b78a29dd36c6
     - path: spec/features/FEAT-0001-SURVEY.yaml
       blob: b4531d327d8dc9d44698ba59ccfcb49e3f5180d1
     - path: spec/features/FEAT-0002-SOFTWARE.yaml
@@ -45,7 +45,7 @@ files:
     - path: spec/features/FEAT-0013-ACCESS.yaml
       blob: fb4acdec958369d1ede2fa590fd30e81f1128557
     - path: spec/features/FEAT-0014-SHARE.yaml
-      blob: ec013896bf6853e9cb6bb0f6b47830e05dbc8f22
+      blob: 75e519c062b352ab27c5c6be7af4784cad8185eb
     - path: spec/features/FEAT-0015-TRASH.yaml
       blob: d7b91bee88a5598e4b545db6ae198042af151938
     - path: spec/flows/FLOW-0001-DISK-IDENTITY.yaml
