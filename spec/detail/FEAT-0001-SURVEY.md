@@ -1,7 +1,7 @@
 ---
 format: sdh/detail@1
 derives_from:
-  - { id: FEAT-0001-SURVEY, blob: b4531d327d8dc9d44698ba59ccfcb49e3f5180d1 }
+  - { id: FEAT-0001-SURVEY, blob: c22363614805e61e8a9f12b27bc05ac3ec3d69c5 }
 ---
 # 調査の詳細
 

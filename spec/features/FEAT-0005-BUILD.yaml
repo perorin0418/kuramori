@@ -60,8 +60,8 @@ requirements:
       flows: [FLOW-0005-LAYOUT, FLOW-0009-SLOT-CAPACITY]
       contracts: [ディスクを初期化してマウントするコマンドと設定]
   - id: REQ-0005-08-NOREBUILD
-    ears: "構築が済んでいて、構築か、交換のためでない初期化を要求されたとき、システムは拒否し、端末で設定を削除する手順を示さなければならない"
-    rationale: "人から聞いた（STORY-0001 の問い）：作り直しは画面からできないようにし、端末の手順を案内する"
+    ears: "構築が済んでいて、構築のためでも、交換か確認した構成の変更が依頼したのでもない初期化を要求されたとき、システムは拒否し、端末で設定を削除する手順を示さなければならない"
+    rationale: "人から聞いた（STORY-0001 の問い）：作り直しは画面からできないようにし、端末の手順を案内する。人から聞いた（STORY-0X810RQ8-ADD-DISK の問い）：HDD を追加し、パリティ用を変更できるようにする。確認した構成の変更の初期化は受け付ける"
     touches:
       context: provisioning
       elements: [StorageBuild, INV-0204-NO-REBUILD, INV-0212-REPLACE-ONLY]

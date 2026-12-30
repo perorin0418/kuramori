@@ -93,3 +93,13 @@ acceptance:
     given: "新しい構成の sync が成功し、組み込む直前に Pi のプロセスがファイルを開いている"
     when: "ファイルを閉じて 1 分待つ"
     then: "閉じるまでは一覧が表示されて接続は切れず、閉じた後に組み込まれて完了する"
+  - id: AC-0X84KF5P-13-REBOOT
+    requirement: REQ-0X84KF5P-03-POOL
+    given: "データ用の追加が完了した"
+    when: "Pi を再起動する"
+    then: "追加した HDD がマウントされ、/srv/pool の容量と中のファイルに含まれる"
+  - id: AC-0X84KF5P-14-SSD
+    requirement: REQ-0X84KF5P-01-SLOT
+    given: "一番小さいパリティ用以下の容量で、未使用の USB の SSD を接続した"
+    when: "データ用の追加に選び、確認コードを入力する"
+    then: "HDD と同じ手順で変更が始まる"
