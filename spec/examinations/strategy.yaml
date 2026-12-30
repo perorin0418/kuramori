@@ -2,41 +2,47 @@ format: sdh/signoff@1
 kind: examination
 bundle: strategy
 by: ai-panel
-at: "2026-12-30T04:04:14Z"
-tool_version: 0.12.8
+at: "2026-12-30T12:46:46Z"
+tool_version: 0.12.9
 files:
     - path: spec/flows/FLOW-0001-DISK-IDENTITY.yaml
-      blob: 9b8e053586d8a568b5a636ad1e71e9cc46631a35
+      blob: ee96a7c226c6e09e14ab691d08bb065bce48fbad
     - path: spec/flows/FLOW-0002-CONFIRMED-TARGET.yaml
-      blob: f614879f8398cc24c7bf47ace2361a730465d89b
+      blob: e1ae0482fd46e55302c6c587dcf7421f34b45fc7
     - path: spec/flows/FLOW-0003-CONFIRMED-RECOVERY.yaml
       blob: ce11d9c782e8f6114dcaab133c152d0cb7e72816
     - path: spec/flows/FLOW-0004-CONFIRMED-SYNC.yaml
       blob: 8a351c85969c6ae8664551e89bfb9e2283d37fec
     - path: spec/flows/FLOW-0005-LAYOUT.yaml
-      blob: 1dacb159747921866578bfc41331db5098bc8813
+      blob: e73b568b5ee95e5a48ac76daf5b48e27aa5c40a6
     - path: spec/flows/FLOW-0006-RECOVERY-HOLD.yaml
       blob: 89018d2faf3272d87ced1d27c592403f76a7cdd3
     - path: spec/flows/FLOW-0007-DISK-HEALTH.yaml
-      blob: fac6184d79f524ef99b9cb0d18a5416e4eeb8742
+      blob: 2b28f0485db1e76925df52300ae5c60ad49c2918
     - path: spec/flows/FLOW-0008-REPLACED-DISK.yaml
-      blob: 4ee58bc90c741828e173e32c6e470513e4652151
+      blob: 809c4c8a5c5c806710c8c2abe2bcc3abb8f62cd6
     - path: spec/flows/FLOW-0009-SLOT-CAPACITY.yaml
-      blob: d25ff1031eb5fae7336ab87be0c52a99501cd799
+      blob: 1e4d61b7738e5bce04e7557b49d9d84838bdc10f
     - path: spec/flows/FLOW-0010-REPLACEMENT-CAPACITY.yaml
-      blob: 51d6159a1145820c62a6cd0fa43cb5fd02cd0ae7
+      blob: c8ba412b4c2c694898f618c0a0ed7e529d1bf721
     - path: spec/flows/FLOW-0011-SYNC-RECORD.yaml
       blob: 81e8c977130478498cf4a7c3e2947db668ae7dae
     - path: spec/flows/FLOW-0012-CONFIRMED-PASSWORD.yaml
       blob: fdefaf1d8fc9a678934fbb30d7a6e4b38d728b93
     - path: spec/flows/FLOW-0013-TRASH-COUNT.yaml
-      blob: 140d06ed722a2daaa1cfee486c5c5ccf1860edee
+      blob: 5e3e5ab49f0114c7917afa72de22153ce5997389
     - path: spec/flows/FLOW-0014-SHARE-REMOUNT.yaml
-      blob: f6a5625a31afee9174069a41f0d3fd69fb3b71f5
+      blob: f31fdf2ac64d998d245c93d2ea7e6d8a031ea257
+    - path: spec/flows/FLOW-0X81NFV0-CONFIRMED-CHANGE.yaml
+      blob: faa1c11946165f833fed1c3def9ef61d7435d9bb
+    - path: spec/flows/FLOW-0X81NFVM-EVACUATION.yaml
+      blob: f8583cfdd94f26e78cc728e8b2749727c5c8983f
+    - path: spec/flows/FLOW-0X81NFW8-PARITY-CHANGE.yaml
+      blob: 2f4bad8cd66f6bc5764fd13a6cd99488e52e9acf
     - path: spec/strategic/context-map.yaml
-      blob: aa70f296f29b27709f0d147ff722ad5fa5f6647b
+      blob: 7437051a37db6b3a5a1e2797e96835dc95992955
     - path: spec/strategic/glossary.yaml
-      blob: 187100b09626aae13e89971ae28719d08be548e7
+      blob: 2f22aa6250c6057663c1fd69f20d6ff4092cdc3e
     - path: spec/strategic/quality.yaml
       blob: 740f838e7a99f6503412526104abcb69ac7f189c
 round: 1

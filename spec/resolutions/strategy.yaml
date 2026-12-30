@@ -121,3 +121,27 @@ entries:
       by: ai-panel
       at: "2026-12-29T14:10:08Z"
       via: panel
+    - key: S4:sec-e2e-FLOW-0X81NFV0-CONFIRMED-CHANGE
+      rule: S4
+      title: 流れ FLOW-0X81NFV0-CONFIRMED-CHANGE（確認した構成の変更と実行する変更）の通しの約束 1 件は、この内容でよいですか。
+      how: accepted
+      note: 確認していない変更と、1 回の確認での 2 回の実行を防ぐ
+      by: ai-panel
+      at: "2026-12-30T12:46:46Z"
+      via: panel
+    - key: S4:sec-e2e-FLOW-0X81NFVM-EVACUATION
+      rule: S4
+      title: 流れ FLOW-0X81NFVM-EVACUATION（取り外す HDD のファイルの移動と停止）の通しの約束 3 件は、この内容でよいですか。
+      how: accepted
+      note: 元のファイルを失わず、読み取り専用と中止という答えに合う。sync の順番は concerns のとおり次の工程で決める
+      by: ai-panel
+      at: "2026-12-30T12:46:46Z"
+      via: panel
+    - key: S4:sec-e2e-FLOW-0X81NFW8-PARITY-CHANGE
+      rule: S4
+      title: 流れ FLOW-0X81NFW8-PARITY-CHANGE（構成の変更とパリティの計算）の通しの約束 2 件は、この内容でよいですか。
+      how: accepted
+      note: パリティ用を 1 台以上残し、古いパリティを保ち、警告して確認してから進める
+      by: ai-panel
+      at: "2026-12-30T12:46:46Z"
+      via: panel

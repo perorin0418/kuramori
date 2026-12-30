@@ -1,85 +1,97 @@
 format: sdh/panel@1
 bundle: strategy
-story: STORY-0002-SHARE
-delegation: "2026-12-29T13:57:24Z"
+story: STORY-0X810RQ8-ADD-DISK
+delegation: "2026-12-30T12:30:43Z"
 round: 1
 result: approved
-at: "2026-12-30T04:04:14Z"
-tool_version: 0.12.8
+at: "2026-12-30T12:46:46Z"
+tool_version: 0.12.9
 files:
     - path: spec/flows/FLOW-0001-DISK-IDENTITY.yaml
-      blob: 9b8e053586d8a568b5a636ad1e71e9cc46631a35
+      blob: ee96a7c226c6e09e14ab691d08bb065bce48fbad
     - path: spec/flows/FLOW-0002-CONFIRMED-TARGET.yaml
-      blob: f614879f8398cc24c7bf47ace2361a730465d89b
+      blob: e1ae0482fd46e55302c6c587dcf7421f34b45fc7
     - path: spec/flows/FLOW-0003-CONFIRMED-RECOVERY.yaml
       blob: ce11d9c782e8f6114dcaab133c152d0cb7e72816
     - path: spec/flows/FLOW-0004-CONFIRMED-SYNC.yaml
       blob: 8a351c85969c6ae8664551e89bfb9e2283d37fec
     - path: spec/flows/FLOW-0005-LAYOUT.yaml
-      blob: 1dacb159747921866578bfc41331db5098bc8813
+      blob: e73b568b5ee95e5a48ac76daf5b48e27aa5c40a6
     - path: spec/flows/FLOW-0006-RECOVERY-HOLD.yaml
       blob: 89018d2faf3272d87ced1d27c592403f76a7cdd3
     - path: spec/flows/FLOW-0007-DISK-HEALTH.yaml
-      blob: fac6184d79f524ef99b9cb0d18a5416e4eeb8742
+      blob: 2b28f0485db1e76925df52300ae5c60ad49c2918
     - path: spec/flows/FLOW-0008-REPLACED-DISK.yaml
-      blob: 4ee58bc90c741828e173e32c6e470513e4652151
+      blob: 809c4c8a5c5c806710c8c2abe2bcc3abb8f62cd6
     - path: spec/flows/FLOW-0009-SLOT-CAPACITY.yaml
-      blob: d25ff1031eb5fae7336ab87be0c52a99501cd799
+      blob: 1e4d61b7738e5bce04e7557b49d9d84838bdc10f
     - path: spec/flows/FLOW-0010-REPLACEMENT-CAPACITY.yaml
-      blob: 51d6159a1145820c62a6cd0fa43cb5fd02cd0ae7
+      blob: c8ba412b4c2c694898f618c0a0ed7e529d1bf721
     - path: spec/flows/FLOW-0011-SYNC-RECORD.yaml
       blob: 81e8c977130478498cf4a7c3e2947db668ae7dae
     - path: spec/flows/FLOW-0012-CONFIRMED-PASSWORD.yaml
       blob: fdefaf1d8fc9a678934fbb30d7a6e4b38d728b93
     - path: spec/flows/FLOW-0013-TRASH-COUNT.yaml
-      blob: 140d06ed722a2daaa1cfee486c5c5ccf1860edee
+      blob: 5e3e5ab49f0114c7917afa72de22153ce5997389
     - path: spec/flows/FLOW-0014-SHARE-REMOUNT.yaml
-      blob: f6a5625a31afee9174069a41f0d3fd69fb3b71f5
+      blob: f31fdf2ac64d998d245c93d2ea7e6d8a031ea257
+    - path: spec/flows/FLOW-0X81NFV0-CONFIRMED-CHANGE.yaml
+      blob: faa1c11946165f833fed1c3def9ef61d7435d9bb
+    - path: spec/flows/FLOW-0X81NFVM-EVACUATION.yaml
+      blob: f8583cfdd94f26e78cc728e8b2749727c5c8983f
+    - path: spec/flows/FLOW-0X81NFW8-PARITY-CHANGE.yaml
+      blob: 2f4bad8cd66f6bc5764fd13a6cd99488e52e9acf
     - path: spec/strategic/context-map.yaml
-      blob: aa70f296f29b27709f0d147ff722ad5fa5f6647b
+      blob: 7437051a37db6b3a5a1e2797e96835dc95992955
     - path: spec/strategic/glossary.yaml
-      blob: 187100b09626aae13e89971ae28719d08be548e7
+      blob: 2f22aa6250c6057663c1fd69f20d6ff4092cdc3e
     - path: spec/strategic/quality.yaml
       blob: 740f838e7a99f6503412526104abcb69ac7f189c
 votes:
     - panelist: advocate-1
       stance: advocate
       vote: approve
-      reason: STORY-0002-SHARE の最後の答え「消えると明記して公開する。仕様と試験を実際の動きに合わせる」に、直した「残す空き」の定義は spec/field.yaml の ENV-0011 と合う形になりました。「プールの利用状態」に残す空きを足したことで、context-map の REL-0023 と model.yaml の PoolAccess ともそろい、次の工程は迷わず進めます。
+      reason: ストーリーの「今の 5 台とファイルはそのままで USB の HDD か SSD を追加し、追加分も故障から復元できる」は、移動の確認後まで元を消さないこと、中止すると元の構成に戻ること、パリティの保持、容量の条件、複数台故障の復元という通しの約束で支えられています。台数の上限、パリティの変更と複数台化、取り外し、読み取り専用化、警告して進めることなど、戦略設計への人の答えとも食い違いがなく、次の工程へ進めます。
       concerns:
-          - '後の工程で直すこと: FEAT-0015-TRASH.yaml 16 行目の警告は、固定の 50 GB のままです。構築で決めた残す空きに合わせ、AC-0015-05・06 と画面・README の文言もそろえてください。この工程を差し戻す理由にはしません。'
-          - 残す空きの流れ（spec/flows）を足さない判断は妥当と見ます。下限を 50 GB 以外に変えた場合の警告の境界は、受け入れ基準で確かめてください。
-          - 前回書いた「残す空きの意味が provisioning にだけある」は、sharing が PoolAccess で受け取る値として読めるので、直す必要はありません。
+          - 初期化の確認が構成の変更の確認を兼ねる場合（E2E-0X81NFWW）は、E2E-0X81ZMKM の警告もその確認の画面に出すこと、確認後に状態が悪化したら何を確認し直すか（初期化をやり直すのか）を、機能仕様で決めてください。
+          - 「移しきれる空きが無ければ、始めずに必要な空き容量を示す」という人の答えは通しの約束にないので、機能仕様で漏らさないでください。
+          - 人の答えは「台数の上限は設けない」ですが、パリティ用は SnapRAID の上限で 6 台（用語集の parity1〜parity6）なので、上限に達したときの画面の表示を機能仕様で決めてください。
+          - sdh check にエラーはありませんが、model・feature・verify の承認と strategy の審査が失効しているので、各工程で確認し直す必要があります。
     - panelist: advocate-2
       stance: advocate
       vote: approve
-      reason: 差分は、警告に使う「残す空き」を provisioning から sharing へ PoolAccess で渡すことを戦略設計に明記したもので、直した用語の定義（残す空き・プールの利用状態）も REL-0023 の説明、PoolAccess の約束事、sharing の不変条件とそろいました。STORY-0002-SHARE の最後の答え（消えると明記し、画面の警告と説明を具体的にする）に合い、下限を構築で変えた人にも実際の値で警告できるので、次の工程へ進めてよいと見ます。
+      reason: ストーリーの「今の台数と中のファイルを残して USB の HDD・SSD を追加し、追加分も故障から復元できる」は、容量の不変条件（E2E-0009）、完了前の sync（E2E-0X81NFY3）、中止と移動の約束（FLOW-0X81NFVM）、使用中の HDD を外さない初期化（E2E-0001・0002）で支えられています。戦略の問いへの答え（台数、複数パリティ、取り外し、読み取り専用、中止、警告して続行）とも食い違いはなく、次の戦術設計へ進めます。
       concerns:
-          - '後の工程で直すこと: FEAT-0015-TRASH.yaml の 16 行目の要求はまだ 50 GB 固定です。機能仕様で、構築で決めた残す空きに合わせてください。前の合議で指摘のあった src/sharing/domain/trash_bin.rs の LOW_SPACE も同じです（今回コードは読んでいません）。'
-          - 前の票で挙げた定義の言い切り（下回った HDD には作らない）と ENV-0011 の食い違いは、今回の直しで解けました。
-          - '軽微: 用語「残す空き」には、ほかの用語にある code_name がありません。差し戻すほどではありません。'
+          - 「移しきれる空きが無ければ、始めずに必要な空き容量を示す」という答えは、読んだ flows・context-map の約束には書かれていません。戦術設計か機能仕様で必ず扱ってください。
+          - データ用の HDD が欠けたまま構成を変更すると、事前の sync でそのファイルが復元できなくなり、件数の上限にもかかります（E2E-0X81ZMKM と E2E-0X81ZMJB）。表示して確認する約束はありますが、機能仕様では先に復元を案内し、件数超過を通す手順も決めておくと安全です。
+          - パリティ用は parity1〜parity6 の 6 台までです（SnapRAID の上限）。「上限は設けない」の答えはデータ用には満たされていますが、この上限は画面で分かるようにしてください。
+          - sdh check の SIGNOFF-STALE の警告は、変更に伴う承認・審査の失効です。今回の審査と承認で取り直す前提で、内容の欠けではありません。未観測 34 件と仮定 1 件は、内容を確認していません。
+          - spec/flows のうち 0003・0004・0006・0011・0012 は、今回の変更の対象外なので読み直していません。
     - panelist: neutral-1
       stance: neutral
       vote: approve
-      reason: 差分は STORY-0002-SHARE の答え「画面で警告する」「消えると明記し、警告と説明を具体的にする」に必要な、構築で決めた残す空きを provisioning から sharing へ渡す追記と用語の整理で、関係の向きは変わりません。直した用語の定義は ENV-0011・REL-0023・両 model.yaml と合っていて、値は 1 か所で決まるバイトの整数なので、流れを足さなくても次の工程は迷わず進めます。
+      reason: ストーリーの「今の 5 台とファイルはそのままで、HDD か SSD を追加して容量を増やし、追加分も 1 台の故障から復元できる」は、容量の条件（パリティ用はどのデータ用以上）、複数パリティと復元、変更中の停止と中止の約束で実現に向かっています。strategy の問いの答え（台数の上限なし、取り外し、読み取り専用、中止、警告して続行、使用中の HDD を外さない初期化）も、用語・流れ・コンテキストの関係に反映されていて、次の工程へ進めます。
       concerns:
-          - 前の票で挙げた 2 点（PoolAccess の定義に残す空きが無い、残す空きの定義が ENV-0011 と合わないように読める）は、直っていることを確認しました。
-          - 「残す空き」は provisioning の意味だけで、code_name（model.yaml では minfree）がありません。差し戻しの理由にはしません。
-          - '後の工程で直すこと: src/sharing/domain/trash_bin.rs の LOW_SPACE は 50 GB 固定で、src/provisioning/application/pool.rs の access() は残す空きをまだ渡していません。spec/features/FEAT-0015-TRASH.yaml の警告の条件も 50 GB 固定です。下限を 50 GB より大きくすると、消える状態でも警告が出ないので、機能仕様から実装まで構築の値に合わせ、50 GB でない値の例で確かめる必要があります。'
-          - sdh check の条件付き合格の内訳は資料に無く、私は確かめていません。
+          - E2E-0X81ZMJB-CHANGE-COUNT の「構成の変更の前に sync を実行し、成功してから始める」と、E2E-0X81ZMKM-CHANGE-WARNING の「兆候や欠けがあっても確認すれば進める」は順番が読み取りにくいです。変更前の sync が通常の規則に従うと、欠けや未確認の兆候があるときに始められず、人の答えと食い違います。次の工程で、この sync を確認コードの後の「変更の中の sync」として扱うかを決めてください。
+          - REL-0007-DISK-BUILD の carries に DiskHealth がありません。変更を始める前の兆候の警告と、確認後の悪化の検知を provisioning がどこから受け取るか（inventory から直接か、REL-0013 の口経由か）を、次の工程で決めてください。
+          - E2E-0X81NFY3-PARITY-CHANGE の「新しい構成で sync が成功するまで完了を出さない」は、パリティ用の変更だけの約束に読めます。データ用の追加でも同じかを、機能仕様で明記するとよいです。
+          - QLT-0003-RESTORE-MISMATCH は 1 台の故障のままです。ストーリーには足りていますが、複数パリティの復元は E2E-0X81ZMM8-MULTI-RECOVERY の試験で確かめる必要があります。
+          - sdh check にエラーはありません。承認・審査の失効の警告は、今回の変更によるものです。未観測 34 件と仮定 1 件は、内容までは確認していません。
     - panelist: skeptic-1
       stance: skeptic
-      vote: approve
-      reason: STORY-0002-SHARE の最後の答え（消えると明記し、画面の警告と説明を具体的にする）に必要な残す空きの受け渡しが、REL-0023-POOL-SHARING の rationale、用語「残す空き」「プールの利用状態」、provisioning と sharing の model.yaml でそろった。「残す空き」の定義も、ごみ箱へ移すときの実際の動きに合っている。
+      vote: reject
+      reason: ストーリーの「中のファイルはそのままで追加する」と q17 の「元の構成と読み書きできる状態に戻す」に照らすと、データ用の HDD を追加した後のパリティ計算中に保存したファイルが、中止で失われ得ます。この間の /srv/pool の状態と中止時の扱いが、戦略の約束で決まっていません。
       concerns:
-          - 流れ（spec/flows）に約束を足さないなら、機能仕様で、初期値でない値の受け入れ条件を必ず置いてください。例は、下限 100 GB で 4 台の空きが 60 GB なら警告が出る、下限 20 GB で空きが 30 GB なら警告が出ない、の 2 つです。今の FEAT-0015-TRASH.yaml（16 行目、97〜102 行目）、src/sharing/presentation/share.rs の 60 行目、tests/acceptance/trash.rs の 163 行目は 50 GB 固定です。初期値だけで試すと、固定値のままでも合格します。
-          - 資料は「値は 1 か所（構築の設定）」としていますが、コードでは構築の記録と fstab の minfreespace の 2 か所にあります（src/provisioning/application/pool.rs の 124 行目付近と 158 行目付近）。戦術設計で、PoolAccess がどちらを読むかを決めてください。値を読めないときに 0 扱いになると、警告が一度も出ません。
+          - '[直すこと] E2E-0X81ZMK1-CHANGE-ABORT（spec/flows/FLOW-0X81NFVM-EVACUATION.yaml）。 q11 では「組み込むときだけ短時間切断する」ので、追加した HDD を組み込んだ後、新しい構成の sync（長時間になり得る）の間は、/srv/pool に保存できるように読めます。 その間に保存したファイルは新しい HDD に置かれ得ます。 そこで計算が失敗するか中止すると、「元の構成に戻す」ことで、そのファイルがプールから消えます。 約束は「元のファイルは 1 つも失わない」だけなので、この間に保存・変更したファイルは守られません。 「それまで読み取り専用」は失敗や中止より後の話で、手遅れです。 追加について次のどちらかを約束に決めてください。 (a) 新しい構成の sync が成功するまで読み取り専用にする（q11 の答えより使えない時間が延びるので、人の答えとの整合を確認する）。 (b) 読み書きを許す場合は、中止で戻すときに新しい HDD に保存されたファイルを残りの HDD へ移す（移しきれなければ新しい HDD を外さない）など、1 つも失わない扱いにする。 パリティ用の追加・変更の計算中に読み書きできるかも、あわせて書いてください。'
+          - '[直すのが望ましい] 「新しい構成で sync が成功するまで、変更の完了を画面に出さない」は E2E-0X81NFY3-PARITY-CHANGE の中にあります。 その rationale は「データ用の追加・取り外しは対象にしない」としています。 このストーリーの中心であるデータ用の追加で、sync の成功前に完了（追加分も復元できる）と出さない約束が無いように読めます。 データ用の追加にも適用されると分かるように、分けて書いてください。'
+          - '[気になる点] 中止の約束は「ファイルの移動かパリティの計算が失敗したとき、人が中止を選んだとき」です。 初期化後の組み込み（マウント、fstab、snapraid.conf の書き換え）の失敗や電源断で元に戻るかは書かれていません。 次の工程で決められますが、「構成の変更の途中の失敗」全体にしておくと迷いません。'
+          - spec/contexts と spec/features は後の工程なので見ていません。 承認の失効の警告（SIGNOFF-STALE）は、この工程以降の審査し直しで解消するものと見ています。
     - panelist: skeptic-2
       stance: skeptic
-      vote: approve
-      reason: 差分は REL-0023 の説明と用語の追加・修正で、空きが少ないときは画面で警告するという答えと、警告と説明を具体的にするという最後の答え（questions）に向かっている。今回の修正で「残す空き」の定義は ENV-0011 の実際の動きに合い、「プールの利用状態」も context-map.yaml の REL-0023 と一致したので、次の工程は迷わない。
+      vote: reject
+      reason: ストーリーの「中のファイルはそのまま」で追加し、人の答えどおり「やめたら元に戻せる」「兆候や欠けがあっても確認して進める」を満たすには、通しの約束に穴が 2 つあります。追加を中止すると新しい HDD に保存されたファイルが失われうること、欠けや停止があるときに変更前の sync が通るか決まっていないことです。
       concerns:
-          - 前の票で挙げた「プールの利用状態の定義に残す空きが無い」は解消した。
-          - 用語「残す空き」に code_name が無いのは残る（model.yaml では minfree）。差し戻しの理由にはしない。
-          - '後の工程で直すこと: 実装はまだ固定値のまま。src/sharing/domain/trash_bin.rs の LOW_SPACE（50 GB）を src/sharing/application/trash.rs が使い、src/provisioning/application/pool.rs の access() が返す PoolAccess に minfree が無い。下限を 50 GB より大きくすると、ファイルが消える状態でも警告が出ないので、戦術設計・実装で必ず反映し、初期値以外の値（20 GB と 100 GB など）で試験する。'
-          - 値の流れ（spec/flows）を足さない判断は妥当と見る。ただし「警告に使う値は、マウントしている minfreespace と一致する」ことは、機能仕様の受け入れ条件で確かめる必要がある。
+          - '[直すこと 1] 追加の中止で、ファイルが失われうる。 組み込んだ後のパリティ計算の間、/srv/pool が書き込めるかがどこにも決まっていない。 読み取り専用と書かれているのは、取り外しの移動中 (E2E-0X81NFXF) と中止の処理中 (E2E-0X81ZMK1) だけ。 書き込めるなら、空きの多い新しい HDD に利用者のファイルが保存されうる。 その後に計算が失敗するか人が中止すると「元の構成に戻す」ので、そのファイルはプールから消える。 「元のファイルは 1 つも失わない」は、この新しいファイルを守らない。 新しい構成の sync が成功するまで読み取り専用にするか (人の答え「組み込むときだけ短時間切断する」との関係も示す)、書き込みを認めて、中止のときに新しい HDD のファイルを残りの HDD へ移す (移せなければ消さない) かを決めて、約束に書く。 パリティ用の追加・変更の計算中の読み書きも合わせて決める。'
+          - '[直すこと 2] 「変更の前の sync」と「兆候・欠けがあっても進める」が食い違って読める。 E2E-0X81ZMJB は「変更の前に、今の件数の上限と確認で sync を実行し、成功してから始める」としている。 一方、停止や欠けを無視できるのは「変更の中の sync」だけ (E2E-0005、E2E-0007、E2E-0X81ZMKM)。 前の sync が「中」でなければ、故障の兆候の停止や HDD の欠けがあると前の sync が通らず、変更を始められない。これは人の答え「警告を表示して確認させ、問題なければ進める」に反する。 「中」なら、確認コードの確認と前の sync の順序を明記する必要がある。 さらに欠けたデータ用 HDD があると、そのファイルは削除に数えられる。E2E-0X81ZMJB では移したファイル以外の削除は上限の対象なので、件数超過で完了も、元の構成の sync (中止の完了) もできなくなりうる。 前の sync と後の sync それぞれで、確認した欠けと兆候をどう扱うかを 1 つの約束にそろえる。'
+          - '[次の工程でよい] パリティ用 2 台以上から番号の小さい方 (parity1) を外すと、SnapRAID の段の都合で残りの計算し直しが要るはず (未確認)。 E2E-0X81NFY3 の「元を外さない」は別の HDD への変更だけに書かれている。取り外しでも、新しい計算が成功するまで外す HDD を接続したままにするかを決めるとよい。'
+          - '[参考] 承認と審査の失効 (SIGNOFF-STALE) は、今回の変更による想定どおりのもの。'
