@@ -1,126 +1,138 @@
 format: sdh/panel@1
 bundle: feature
-story: STORY-0002-SHARE
-delegation: "2026-12-29T13:57:24Z"
+story: STORY-0X810RQ8-ADD-DISK
+delegation: "2026-12-30T12:30:43Z"
 round: 1
 result: approved
-at: "2026-12-30T04:09:14Z"
-tool_version: 0.12.8
+at: "2026-12-30T13:42:58Z"
+tool_version: 0.12.9
 files:
     - path: spec/contexts/confirmation/model.yaml
-      blob: e2f01ab29e8e6a2544632f86b1b13aad09ed40fd
+      blob: a20684a519c7405fc35321c45cd1af00600cedd5
     - path: spec/contexts/inventory/model.yaml
-      blob: 7f69fe2c6e27ba315752d8ce5c121ef72a5e2942
+      blob: a3b207b06541914c77236f65793b2250e81fe0f5
     - path: spec/contexts/journal/model.yaml
       blob: 48269b850503c5c4b68a27caa250cc30a876928c
     - path: spec/contexts/protection/model.yaml
-      blob: 810b7d4978cff5501575e371d0bf347f0f3e2c99
+      blob: 8b7c4006d13a8e5231d9b437edb2b79f5cbd7d7d
     - path: spec/contexts/provisioning/model.yaml
-      blob: 021b4ac5856f3f630602ef3d0e8a91ab6fa200b8
+      blob: 766455576fc291b8a34587e47b3e532231b26973
     - path: spec/contexts/recovery/model.yaml
-      blob: ea095884475b7ad6583b17408235c9c489fdfd4a
+      blob: 30569243ded025547b2aac2250cab2873f4a238c
     - path: spec/contexts/sharing/model.yaml
-      blob: af3b9eba920091bb599b0814fe177243dc5e1cdf
+      blob: 95962a6d6d6ee1794d7956ed3d4e45eea35b25d5
     - path: spec/features/FEAT-0001-SURVEY.yaml
       blob: b4531d327d8dc9d44698ba59ccfcb49e3f5180d1
     - path: spec/features/FEAT-0002-SOFTWARE.yaml
       blob: a0e284d13da094feaec44442ca6df263c045aab1
     - path: spec/features/FEAT-0003-CONFIRM.yaml
-      blob: ca7b5a693741b163882a7c5c0ee31a80cf10cf91
+      blob: 36644c3fdcb6c9b8d8b9b1021a2a97f490e8adb2
     - path: spec/features/FEAT-0004-INITIALIZE.yaml
-      blob: f275f9cc7a9d3c39ed36ef62d4efdad1ef9b5691
+      blob: ce211af9c1c9106b9e1dc3d8194c01dd20c73042
     - path: spec/features/FEAT-0005-BUILD.yaml
-      blob: f4510b31cfbfb0b6e5eef9e1075a2609a481a10d
+      blob: 553254d41fe666705176429c2e93b38fc7b1e81d
     - path: spec/features/FEAT-0006-POOL.yaml
-      blob: d9d65e81bdbc08296af807c26a39e65691f3c9e6
+      blob: 0440a00d70f7c91a6d42a27a3b4097ecfcffd0fd
     - path: spec/features/FEAT-0007-TRIAL.yaml
       blob: 503c0bf3a14525b85abe6781561038c9f73d8c44
     - path: spec/features/FEAT-0008-SYNC.yaml
-      blob: 065374b051d638851b7424ee950189296594ce6c
+      blob: 43d6d6fc4088b60d3b5b9c74796107b106c65468
     - path: spec/features/FEAT-0009-HEALTH.yaml
       blob: e62e811837a2e7b172e0b70ff07693a002451a5f
     - path: spec/features/FEAT-0010-RESTORE.yaml
-      blob: e51caa09ac39270621078b25491d80ef21a43515
+      blob: 3e9e34f74aa9fbcaca9f413c9e740b8257b6a60e
     - path: spec/features/FEAT-0011-REPLACE.yaml
-      blob: f1b5155ef098cc53c947a68c633c25ccb655bb34
+      blob: 5559f50258b878d34744fc2a682d7a9f78fbe79f
     - path: spec/features/FEAT-0012-HISTORY.yaml
       blob: 9e71225cc48515bce0a4c4b6a884638c37aefa09
     - path: spec/features/FEAT-0013-ACCESS.yaml
-      blob: fb4acdec958369d1ede2fa590fd30e81f1128557
+      blob: edf1c28eb5e4cda958e32efcb93f8d36c48b9e6e
     - path: spec/features/FEAT-0014-SHARE.yaml
-      blob: 75e519c062b352ab27c5c6be7af4784cad8185eb
+      blob: 452b9ff2a06f67b304db8aeb861a2d2869473c79
     - path: spec/features/FEAT-0015-TRASH.yaml
-      blob: 7761102101532963af97112089d91f8e54af810f
+      blob: 1a673eb003ed5e39d1a8eb7c5a8f8daa2c192142
+    - path: spec/features/FEAT-0X84KF51-LAYOUT.yaml
+      blob: ceca2933c36aa4ce60a6f32a30bfdf573668ea92
+    - path: spec/features/FEAT-0X84KF5P-ADD-DATA.yaml
+      blob: c0b8b8d17f28548023e955ff2d63dfd9855486e3
+    - path: spec/features/FEAT-0X84KF6F-REMOVE-DATA.yaml
+      blob: 2ad554ee192a5817bb6db48d6d3213ad52213dd6
+    - path: spec/features/FEAT-0X84KF73-PARITY.yaml
+      blob: 4994de1048bc9fef5695f582c983cd2846b17d0a
     - path: spec/flows/FLOW-0001-DISK-IDENTITY.yaml
-      blob: 9b8e053586d8a568b5a636ad1e71e9cc46631a35
+      blob: ee96a7c226c6e09e14ab691d08bb065bce48fbad
     - path: spec/flows/FLOW-0002-CONFIRMED-TARGET.yaml
-      blob: f614879f8398cc24c7bf47ace2361a730465d89b
+      blob: e1ae0482fd46e55302c6c587dcf7421f34b45fc7
     - path: spec/flows/FLOW-0003-CONFIRMED-RECOVERY.yaml
       blob: ce11d9c782e8f6114dcaab133c152d0cb7e72816
     - path: spec/flows/FLOW-0004-CONFIRMED-SYNC.yaml
       blob: 8a351c85969c6ae8664551e89bfb9e2283d37fec
     - path: spec/flows/FLOW-0005-LAYOUT.yaml
-      blob: 1dacb159747921866578bfc41331db5098bc8813
+      blob: 20e0ca01060f51b1ed77efd7588ca69f53ffa245
     - path: spec/flows/FLOW-0006-RECOVERY-HOLD.yaml
       blob: 89018d2faf3272d87ced1d27c592403f76a7cdd3
     - path: spec/flows/FLOW-0007-DISK-HEALTH.yaml
-      blob: fac6184d79f524ef99b9cb0d18a5416e4eeb8742
+      blob: 2b28f0485db1e76925df52300ae5c60ad49c2918
     - path: spec/flows/FLOW-0008-REPLACED-DISK.yaml
-      blob: 4ee58bc90c741828e173e32c6e470513e4652151
+      blob: 94d1f8483524298a3164a100e3ff4ad7dfced4e1
     - path: spec/flows/FLOW-0009-SLOT-CAPACITY.yaml
-      blob: d25ff1031eb5fae7336ab87be0c52a99501cd799
+      blob: 1e4d61b7738e5bce04e7557b49d9d84838bdc10f
     - path: spec/flows/FLOW-0010-REPLACEMENT-CAPACITY.yaml
-      blob: 51d6159a1145820c62a6cd0fa43cb5fd02cd0ae7
+      blob: c8ba412b4c2c694898f618c0a0ed7e529d1bf721
     - path: spec/flows/FLOW-0011-SYNC-RECORD.yaml
       blob: 81e8c977130478498cf4a7c3e2947db668ae7dae
     - path: spec/flows/FLOW-0012-CONFIRMED-PASSWORD.yaml
       blob: fdefaf1d8fc9a678934fbb30d7a6e4b38d728b93
     - path: spec/flows/FLOW-0013-TRASH-COUNT.yaml
-      blob: 140d06ed722a2daaa1cfee486c5c5ccf1860edee
+      blob: 5e3e5ab49f0114c7917afa72de22153ce5997389
     - path: spec/flows/FLOW-0014-SHARE-REMOUNT.yaml
-      blob: f6a5625a31afee9174069a41f0d3fd69fb3b71f5
+      blob: b98d77a673687964e8f47beaa0829fa86f0bc79a
+    - path: spec/flows/FLOW-0X81NFV0-CONFIRMED-CHANGE.yaml
+      blob: faa1c11946165f833fed1c3def9ef61d7435d9bb
+    - path: spec/flows/FLOW-0X81NFVM-EVACUATION.yaml
+      blob: 05b3c7db1033568b45eafd663d108c19bfd046ca
+    - path: spec/flows/FLOW-0X81NFW8-PARITY-CHANGE.yaml
+      blob: 84754495a0a6045be9b340a8f7acaca5180cef34
 votes:
     - panelist: advocate-1
       stance: advocate
       vote: approve
-      reason: STORY-0002-SHARE の「保存・削除もできる」と、人の最後の答え（消えると明記して公開する。画面の警告と説明を具体的にし、仕様と試験を実際の動きに合わせる）に、REQ-0015-02 が条件（データ用の全 HDD が残す空きを下回る）・値・結果を示す形で応えている。警告のしきい値が構築で変えた値に従うことは AC-0015-35・36 で両側から確かめられ、次の工程は迷わず直せる。
+      reason: ストーリーの「今の 5 台とファイルはそのままで容量を増やし、追加分も 1 台の故障から復元できる」は、FEAT-0X84KF5P（AC-08 の容量増加とハッシュ不変、AC-10 の追加 HDD の復元）で受け入れ基準まで落ちています。人の答え（台数上限なし、パリティの複数台化と変更、取り外し、開いているファイル、自動中止、使用中の HDD を外さない初期化など）も LAYOUT・REMOVE-DATA・PARITY と既存機能の改訂に対応があり、実装へ進めます。
       concerns:
-          - 後の工程で、コードの固定値 50 GB（警告と画面の文言）、tests/acceptance/trash.rs、packaging/check-trash-on-mergerfs.sh、README、sharing の model.yaml の説明を、今の仕様と ENV-0011 の条件に合わせる必要があります。今回はコードと CI の試験を直さない段取りで、直しの要否は前の合議の記録と検索で見た範囲の判断です。
-          - 警告の値の出どころ（fstab の minfreespace、次に構築の記録、最後に 50 GB）は detail に決まっています。fstab から読めないときに警告が出なくならないことは、受入基準には無いので、実装の試験で確かめてください。
-          - AC-0015-06 の「1 台の空きが残す空き以上」は、残り 3 台が下回る状態で試験すると、境界（1 台でも足りれば警告しない）を確かめられます。
+          - 反対の理由にはしません。中止時に開いているファイルがあっても強制的に切断するという人の答えは AC-0X84KF51-22-FORCEOFF にはありますが、REQ-0X84KF51-05-ABORT の EARS 本文には書かれていません。
+          - 反対の理由にはしません。sdh check の SIGNOFF-STALE は今回の差分を確認し直せば解ける警告です。未観測 34 件は verify の段階で扱いを確かめてください（この合議では内訳を見ていません）。
+          - model の修正（INV-0X84Z462-CONTENT-PLACE の追加など）は、依頼のとおり verify の確認にまとめる前提で、ここでは反対の理由にしていません。
     - panelist: advocate-2
       stance: advocate
       vote: approve
-      reason: 改めた REQ-0015-02-LOWSPACE と AC-0015-05・06・35・36 は、人の答え（STORY-0002-SHARE の implement/verify 段階の問いのうち、空きがどれも下限未満だと完全に消えるので「消えると明記して公開する。画面の警告と説明を具体的にし、仕様と試験を実際の動きに合わせる」）と一致し、条件・値・結果が警告と説明の両方に出る形です。ストーリーの「保存・削除もできる」と、消したファイルをごみ箱に 30 日残すという答えに対する限界を、利用者が画面で知れるので、次の工程へ進めてよいと判断します。
+      reason: 今の 5 台と中のファイルを残して USB の HDD・SSD を追加し、追加分も復元できるという「何をしたい」が、追加の要求と受入基準（AC-0X84KF5P-08-GROW・10-RESTORABLE）で確かめられる形になっている。取り外し・パリティ用の変更・中止・開いているファイル・兆候と欠けの扱いも questions の答えと食い違わず、AI レビューの指摘は残っていない。
       concerns:
-          - REQ-0015-01-MOVE は「消さずに移し」と無条件に書いたままで、空き不足の例外は REQ-0015-02 側にしかない。REQ-0015-01 に例外への参照があると、後の工程の試験で食い違いと読まれにくい（直さなくても進めてよい）。
-          - AC-0015-36（残す空き 20 GB で空き 30 GB）は警告が出ないことだけを確かめる。共有の説明に設定値（20 GB）が出ることは、AC-0015-06 を構成した値で試験すれば足りるので、実装の試験で値が初期値固定にならないことを見るとよい。
-          - spec/reviews/feature.yaml の FEAT-0015 の blob（7761102...）は、detail の derives_from の blob（d7b91be...）と違う。AI レビューは今回の文の直しより前の版を見たものと思われる（未確認）。
+          - REQ-0X84KF51-04-CONFIRM の「確認コードを開始のときに 1 回だけ受け」は、REQ-0X84KF51-03-RECONFIRM の受け直しと字面が食い違って読める。INV-0X82DCN4 と INV-0X82DCR6 で区別されているので、次の工程は進められる。
+          - FEAT-0005-BUILD の purpose と REQ-0005-01-ORDER は「5 台」のままだが、構築時の台数を指すので支障はない。
+          - sdh check の承認の失効のうち model は verify でまとめて確認する前提である。未観測 34 件と仮定 1 件の内容は、この合議では確かめていない。
     - panelist: neutral-1
       stance: neutral
       vote: approve
-      reason: STORY-0002-SHARE の最後の答え「消えると明記して公開する。画面の警告と説明を具体的にし、仕様と試験を実際の動きに合わせる」に対して、REQ-0015-02 は消える条件（データ用の全 HDD が残す空き未満）・値・結果を画面と共有の説明に求めている。AC-0015-35・36 は初期値でない値（100 GB と 20 GB）で確かめるので、50 GB 固定の実装は通らず、次の工程が迷わず進められる。
+      reason: データ用の追加（REQ-0X84KF5P-01〜04、AC-0X84KF5P-08-GROW・10-RESTORABLE）で、今のファイルをそのままに /srv/pool の容量を増やし、追加した分も復元できるという「何をしたい」と「なぜなら」が受入基準まで落ちている。取り外し・パリティ用の変更・中止は人の答えに沿い、sdh check にエラーは無いので、次の工程へ進めてよい。
       concerns:
-          - '良い点: 前の合議で出た指摘（警告を構築で決めた値にそろえる、初期値でない値の受入基準を足す）が反映された。「消えることがある（残ることは当てにできない）」は ENV-0011 と食い違わない。detail は値の読み元の順（fstab の minfreespace、次に構築の記録、最後に 50 GB）を決めている。'
-          - '非ブロッキング: 共有の説明に残す空きの値を示すことを確かめる受入基準は AC-0015-06 だけで、初期値でない値を使うとは書いていない。AC-0015-35・36 は警告の有無しか見ないので、実装の試験では説明の文も初期値でない値で確かめること。'
-          - '非ブロッキング: REQ-0015-01 の「消さずに移し」と purpose の「30 日の間は自分で戻せる」は、例外を書かずに言い切っている。限界は REQ-0015-02 が持つと読めるが、README と画面の文では無条件に約束しないこと。'
-          - '後の工程で直すこと（この回の対象外）: コード、CI の試験（packaging/check-trash-on-mergerfs.sh）、README の「HDD がほぼ満杯」という説明。これらの現状は、前の合議の記録で読んだだけで、今回は現物を確かめていない。'
-          - '確認の範囲: git diff と sdh check は自分では実行していない。差分の範囲と結果（エラー 0、条件付きの合格）は資料の記載による。'
+          - 範囲はストーリーの「追加」より広く取り外しやパリティ用の変更まで含むが、いずれも strategy の問いで人が求めたもので、追加しすぎではない。
+          - 中止を選ぶ操作に確認コードが要らないことは、REQ-0003-02-SCOPE と AC-0003-06-NOSCOPE に明記が無い（AC-0X84KF51-16-BYHAND から読み取るだけ）。実装と検証で解釈を揃えるとよい。
+          - 人の答え「中止したら元の構成と読み書きできる状態に戻す」のうち、読み書きに戻ることを直接確かめる受入基準が中止の側に見当たらない（AC-0X84KF51-16-BYHAND は構成とハッシュ値だけを見る）。verify で確かめるとよい。
+          - want は「HDD か SSD」だが、SSD を追加する場合を直接確かめる受入基準は無い。手順は HDD と同じ扱いなので反対の理由にはしないが、実機の未観測の範囲として残る。
+          - sdh check の SIGNOFF-STALE は今回の確認の対象（model の分は verify でまとめる扱い）。未観測 34 件と仮定 1 件の中身は、この確認では見ていない。
+          - 差分のうち flows と model の一部は読み切らず、機能仕様と受入基準を中心に確認した。
     - panelist: skeptic-1
       stance: skeptic
-      vote: approve
-      reason: STORY-0002-SHARE の最後の答え「消えると明記して公開する。画面の警告と説明を具体的にし、仕様と試験を実際の動きに合わせる」に対し、REQ-0015-02 は条件（データ用の全 HDD が残す空き未満）・構築で決めた値・結果を定め、AC-0015-05・06・35・36 で既定値と変更した値（上げた場合と下げた場合）を確かめられる。 sharing の model.yaml と detail の値の読み方とも食い違わないので、次の工程へ進めてよい。
+      vote: reject
+      reason: ストーリーの「今の 5 台はそのままで HDD か SSD を追加する」には構築後の新しい HDD の初期化が必要だが、REQ-0005-08-NOREBUILD は今も「構築か交換のためでない初期化は拒否」としていて、追加とパリティ用の追加・変更を禁じる形で残っている。モデルの INV-0212-REPLACE-ONLY は構成の変更の初期化を受け付けるように直っていて、機能仕様がそれと食い違う。
       concerns:
-          - REQ-0015-01-MOVE は「システムは消さずに…移し」と無条件のままで、全 HDD が残す空き未満なら完全に消える動きと字面が合わない。例外は REQ-0015-02 と sharing の model.yaml にあるので差し戻さないが、次に直すときは「移せるときは」か「REQ-0015-02 の場合を除く」を足すとよい。
-          - REQ-0015-02 の「共有の説明」は画面の説明を指し、README の記述は受け入れ基準で確かめられない。README.md 49 行目と src/sharing/presentation/share.rs 126 行目の「HDD がほぼ満杯」は、人の答え「消えると明記して公開する」に足りない。コードの工程で条件と値を具体的に書き換えること。
-          - 'コードの工程で直すこと: src/sharing/application/trash.rs の is_low_on_space は固定の LOW_SPACE と比べ、share.rs 60 行目の文言は「50 GB」固定。AC-0015-35・36 と、detail の読み方（fstab、構築の記録、50 GB の順）に合わせること。'
-          - packaging/check-trash-on-mergerfs.sh は、前の合議の記録では実際の動き（全 HDD が下限未満なら完全に消える）と逆を期待している。今回は中身を読み直していない。試験の工程で ENV-0011 の verify の条件に合わせること。
+          - '直すこと 1: spec/features/FEAT-0005-BUILD.yaml の REQ-0005-08-NOREBUILD を「構築か、交換か、確認した構成の変更のためでない初期化」は拒否する形にする（rationale に STORY-0X810RQ8-ADD-DISK を足し、INV-0212 に合わせる）。あわせて、構築後に構成の変更を経ない初期化を直接要求すると拒否されることが AC で確かめられるようにする（今の AC-0005-19 は d1 の直接要求）。このままだと REQ-0X84KF51-04-CONFIRM、REQ-0X84KF5P-03-POOL と同時には満たせない。'
+          - '直すこと 2: spec/features/FEAT-0004-INITIALIZE.yaml の REQ-0004-05-FORMAT は、初期化で「対応表に UUID と識別情報を登録」するとしている。構成の変更の中の初期化は、INV の「対応表への登録の代わりに、変更の進行状態への登録で完了とし、対応表は後の段階で書き換える」や、REQ-0X84KF5P-03-POOL（sync の成功後に対応表へ登録）、中止時に対応表を元のままにする扱いと食い違う。構成の変更では進行状態に登録すると書き分ける。REQ-0004-06-FAIL など、初期化を扱うほかの要求も同じ観点で見直す。'
+          - '賛成でもよい程度の点: 追加した HDD が再起動後も /srv/pool に含まれることを直接確かめる AC が、FEAT-0X84KF5P-ADD-DATA に無い（追加の完了後に再起動して容量とファイルを確かめる AC があるとよい）。'
     - panelist: skeptic-2
       stance: skeptic
-      vote: approve
-      reason: REQ-0015-02 は、STORY-0002-SHARE の最後の答え「消えると明記して公開する。画面の警告と説明を具体的にし、仕様と試験を実際の動きに合わせる」と ENV-0011 の「どの HDD の空きも下限を切ると消える」に合っている。 条件・値・結果が決まり、初期値でない値の警告は AC-0015-35・36 で確かめられ、値の読み元は detail にあるので、次の工程へ進められる。
+      vote: reject
+      reason: 追加・取り外し・パリティ用の変更の場面は人の答えに沿っておおむね揃っていますが、REQ-0005-08-NOREBUILD が、構築後の構成の変更による初期化を拒否する文のままです。ストーリーの「今の 5 台と中のファイルはそのままで、HDD か SSD を追加して容量を増やしたい」は追加する HDD の初期化が前提なので、要求どうしが矛盾し、次の工程が迷います。
       concerns:
-          - 共有の説明に出す値を、初期値以外で確かめる受入基準が無い。AC-0015-06 は構築の値を変えていないので、説明に「50 GB」を固定で書いても全部の受入基準に合格する（AC-0015-36 は警告が出ないことしか見ない）。 実装と試験では、AC-0015-36（20 GB）か 35（100 GB）で、説明の値も確かめること。
-          - 現行の src/sharing/presentation/share.rs の low_space は、共有を始めていないと警告を出さない。REQ-0015-02 と AC-0015-05・35 には「共有を始めている」という前提が無く、「共有の説明」がどの画面を指すかも書かれていない。 今の作り（始めているときだけ警告し、説明は共有の画面に出す）のままなら、AC の given にその前提を置くと、試験で迷わない。
-          - detail の読み順は fstab の行、構築の記録、初期値の順。fstab の minfreespace を手で「100G」のように書き換えると、src/provisioning/infrastructure/fstab.rs の数値の読み取りに失敗して記録の値に落ち、実際のマウントと警告の値がずれうる（手で編集した場合だけ）。
-          - README.md 49 行目の「HDD がほぼ満杯で」は具体的でないままなので、公開の前に、画面と同じ条件（データ用の全 HDD の空きが残す空き未満）に直すこと。share.rs の 60 行目と 126 行目の固定の文も同じ。
+          - '直すこと（必須）: spec/features/FEAT-0005-BUILD.yaml の REQ-0005-08-NOREBUILD は「構築が済んでいて、構築か、交換のためでない初期化を要求されたとき、システムは拒否し」のままです。REQ-0X84KF51-04-CONFIRM、AC-0X84KF51-14-NOSECOND、model の INV-0212-REPLACE-ONLY（確認した構成の変更が依頼した初期化も受け付ける）と食い違います。例外に「確認した構成の変更が依頼した初期化」を加え、rationale に STORY-0X810RQ8-ADD-DISK を足してください。構成の変更を経ない直接の初期化要求は拒否のままにします（AC-0005-19 はそのまま使えます）。'
+          - '直すこと（あわせて）: spec/features/FEAT-0001-SURVEY.yaml の REQ（32 行目）は、シリアルが空か重複する HDD に「初期化するには OS のディスクのほかに 1 台だけを接続する必要がある」と示すままです。REQ-0004-04-ALONE と人の答え「使用中の HDD を外さずに初期化できるようにする」に対し、構築後の調査の画面で使用中の HDD を外すよう案内することになります。「構築と交換では」に限るか、構成の変更での条件を併記してください。'
