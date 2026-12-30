@@ -1,7 +1,7 @@
 format: sdh/review@1
 bundle: model
-round: 2
-at: "2026-12-30T01:48:26Z"
+round: 1
+at: "2026-12-30T04:04:46Z"
 tool_version: 0.12.8
 files:
     - path: spec/contexts/confirmation/model.yaml
@@ -15,13 +15,13 @@ files:
     - path: spec/contexts/protection/model.yaml
       blob: 810b7d4978cff5501575e371d0bf347f0f3e2c99
     - path: spec/contexts/provisioning/model.yaml
-      blob: db095176efb57cf065dace05dcaf656b14bc69dc
+      blob: 021b4ac5856f3f630602ef3d0e8a91ab6fa200b8
     - path: spec/contexts/recovery/model.yaml
       blob: ea095884475b7ad6583b17408235c9c489fdfd4a
     - path: spec/contexts/sharing/model.yaml
-      blob: d090c87de6ce8035b68ba93517f7b78a29dd36c6
+      blob: af3b9eba920091bb599b0814fe177243dc5e1cdf
     - path: spec/field.yaml
-      blob: 9a1214b6f01e10b4e7152a7792f770abcdc0e5bd
+      blob: a6112209fe92640bd151c3df023ba23b06459f51
     - path: spec/flows/FLOW-0001-DISK-IDENTITY.yaml
       blob: 9b8e053586d8a568b5a636ad1e71e9cc46631a35
     - path: spec/flows/FLOW-0002-CONFIRMED-TARGET.yaml
@@ -51,9 +51,9 @@ files:
     - path: spec/flows/FLOW-0014-SHARE-REMOUNT.yaml
       blob: f6a5625a31afee9174069a41f0d3fd69fb3b71f5
     - path: spec/strategic/context-map.yaml
-      blob: 71d03495b401bd73c673baceaeddbd5d9f1f46fc
+      blob: aa70f296f29b27709f0d147ff722ad5fa5f6647b
     - path: spec/strategic/glossary.yaml
-      blob: cde8f863996fb0a2ae81d20e15ef5ac520264f65
+      blob: 187100b09626aae13e89971ae28719d08be548e7
     - path: spec/strategic/quality.yaml
       blob: 740f838e7a99f6503412526104abcb69ac7f189c
 reviews:
