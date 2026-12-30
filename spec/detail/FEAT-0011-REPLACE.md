@@ -1,7 +1,7 @@
 ---
 format: sdh/detail@1
 derives_from:
-  - { id: FEAT-0011-REPLACE, blob: e74d028601cd3d746e11ff5a82f4addefd76247c }
+  - { id: FEAT-0011-REPLACE, blob: 5559f50258b878d34744fc2a682d7a9f78fbe79f }
 ---
 # 交換の詳細
 
