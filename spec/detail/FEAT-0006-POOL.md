@@ -1,7 +1,7 @@
 ---
 format: sdh/detail@1
 derives_from:
-  - { id: FEAT-0006-POOL, blob: d9d65e81bdbc08296af807c26a39e65691f3c9e6 }
+  - { id: FEAT-0006-POOL, blob: 0440a00d70f7c91a6d42a27a3b4097ecfcffd0fd }
 ---
 # プールの点検の詳細
 

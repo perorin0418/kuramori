@@ -2,18 +2,18 @@ format: sdh/feature@1
 id: FEAT-0011-REPLACE
 title: "故障した HDD の交換と復元"
 purpose: "NAS を管理する人のため。HDD が 1 台故障したときに、順番や対象を間違えて残りのデータまで失うのが怖い。新しい HDD への交換と復元を、順番どおりに案内して行う。"
-stories: [STORY-0001]
+stories: [STORY-0001, STORY-0X810RQ8-ADD-DISK]
 requirements:
   - id: REQ-0011-01-TARGET
-    ears: "人が交換を始めようとしたとき、システムは欠けている HDD か故障の兆候がある HDD だけを受け付け、交換の対象とほかに欠けている HDD を合わせて 2 台以上なら始めてはならない"
-    rationale: "人から聞いた（STORY-0001 の問い）：交換できるのは、欠けている HDD か、故障の兆候がある HDD だけ"
+    ears: "人が交換を始めようとしたとき、システムは欠けている HDD か故障の兆候がある HDD だけを受け付け、交換の対象とほかに欠けている HDD を合わせてパリティ用の台数を超えるなら始めてはならない。ただし、データ用がすべてそろっていれば、パリティ用の交換は始めなければならない"
+    rationale: "人から聞いた（STORY-0001 の問い）：交換できるのは、欠けている HDD か、故障の兆候がある HDD だけ。人から聞いた（STORY-0X810RQ8-ADD-DISK の問い）：パリティ用は複数台を設定できるので、台数の分まで同時の故障から復元できる"
     touches:
       context: recovery
       elements: [DiskReplacement, INV-0407-ONE-FAILURE]
       flows: [FLOW-0007-DISK-HEALTH, FLOW-0008-REPLACED-DISK]
       contracts: [findmnt]
   - id: REQ-0011-02-CAPACITY
-    ears: "交換用の HDD を選ぶとき、システムは容量をバイトで比較し、データ用は、直近に成功した sync の時点のその HDD のファイルの合計に、2% と 1 GB を足した容量以上か、対応表にある元の HDD の容量以上で、かつパリティ用以下、パリティ用はデータ用の最大以上のものだけを受け付けなければならない"
+    ears: "交換用の HDD を選ぶとき、システムは容量をバイトで比較し、データ用は、直近に成功した sync の時点のその HDD のファイルの合計に、2% と 1 GB を加えた容量以上か、対応表にある元の HDD の容量以上で、かつ一番小さいパリティ用以下、パリティ用はデータ用の最大以上のものだけを受け付けなければならない"
     rationale: "STORY-0001 に残した手順書の要点から：交換用のデータ用 HDD は、復元するデータが収まり、パリティ用以下の容量のもの。2% と 1 GB は AI が決めた。XFS の管理領域の分で、復元の途中に空きが無くなるのを防ぐため"
     touches:
       context: recovery
@@ -97,12 +97,12 @@ acceptance:
     then: "拒否される"
   - id: AC-0011-04-TGTTWO
     requirement: REQ-0011-01-TARGET
-    given: "d2 と d3 が欠けている"
+    given: "パリティ用が 1 台で、d2 と d3 が欠けている"
     when: "d2 の交換を始める"
     then: "始まらず、復元できないことがあることと、残った HDD のファイルを読み取り専用でコピーする手順が示される"
   - id: AC-0011-05-CAPBIG
     requirement: REQ-0011-02-CAPACITY
-    given: "パリティ用より 1 バイト大きい HDD がある"
+    given: "一番小さいパリティ用より 1 バイト大きい HDD がある"
     when: "d2 の交換用に選ぶ"
     then: "拒否され、どの HDD にも書き込まれない"
   - id: AC-0011-06-CAPSMALL
@@ -250,3 +250,13 @@ acceptance:
     given: "parity1 と d2 がどちらも 4,000,000,000,000 バイトで、直近に成功した sync の時点の d2 のファイルの合計が 3,950,000,000,000 バイトである"
     when: "4,000,000,000,000 バイトの HDD と、それより 1 バイト小さい HDD を、d2 の交換用に選ぶ"
     then: "前者は受け付けられ、後者は拒否される"
+  - id: AC-0011-35-TGTWITHIN
+    requirement: REQ-0011-01-TARGET
+    given: "パリティ用が 2 台で、d2 と d3 が欠けている"
+    when: "d2 を交換して復元し、次に d3 を交換して復元する"
+    then: "どちらの交換も始められ、d2 と d3 のファイルのハッシュ値がすべて一致する"
+  - id: AC-0011-36-TGTPARITYALL
+    requirement: REQ-0011-01-TARGET
+    given: "データ用はすべてそろっていて、2 台のパリティ用がどちらも欠けている"
+    when: "parity1 の交換を始める"
+    then: "受け付けられる"

@@ -2,7 +2,7 @@ format: sdh/feature@1
 id: FEAT-0008-SYNC
 title: "毎晩の sync と毎週の scrub"
 purpose: "NAS を管理する人のため。異常に気づかずにパリティを更新すると、故障や誤った削除から復元できなくなる。安全なときだけ自動で更新し、異常があれば更新せずに伝える。"
-stories: [STORY-0001]
+stories: [STORY-0001, STORY-0X810RQ8-ADD-DISK]
 requirements:
   - id: REQ-0008-01-SCHEDULE
     ears: "タイマーが有効なとき、システムは毎日 3:00 に sync、毎週日曜 12:00 に scrub を始め、電源が切れていて過ぎた分は、起動したときに 1 回だけ実行しなければならない"
@@ -12,7 +12,7 @@ requirements:
       elements: [POL-0301-SCHEDULE]
       contracts: [systemd, ENV-0004-DEVICE-RUN]
   - id: REQ-0008-02-PRECHECK
-    ears: "sync か scrub を始めるとき、システムは停止の理由、構成の 5 台のマウントと UUID、故障の兆候を点検し、1 つでも満たさなければ SnapRAID を実行してはならない"
+    ears: "sync か scrub を始めるとき、システムは停止の理由、構成のすべての HDD のマウントと UUID、故障の兆候を点検し、1 つでも満たさなければ SnapRAID を実行してはならない"
     rationale: "ストーリー STORY-0001 から：1 台が外れたまま sync すると、復元できなくなる"
     touches:
       context: protection

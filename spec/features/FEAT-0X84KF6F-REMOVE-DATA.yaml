@@ -1,0 +1,125 @@
+format: sdh/feature@1
+id: FEAT-0X84KF6F-REMOVE-DATA
+title: "データ用の HDD・SSD の取り外し"
+purpose: "NAS を管理する人のため。使わなくする HDD や SSD の中のファイルを失わずに、残りのデータ用に移してから外せるようにする。"
+stories: [STORY-0X810RQ8-ADD-DISK]
+requirements:
+  - id: REQ-0X84KF6F-01-SPACE
+    ears: "人がデータ用の取り外しを始めようとしたとき、システムは最後の 1 台であるか、1 個でも残す空きを除いた空きに収まる保存先が無いファイルがあれば始めず、後者ではあとどれだけの容量が要るかを示さなければならない"
+    rationale: "人から聞いた（STORY-0X810RQ8-ADD-DISK の問い）：移しきれる空きが無ければ、始めずに必要な空き容量を示す"
+    touches:
+      context: provisioning
+      elements: [LayoutChange, INV-0X82DCMH-LAYOUT-START, INV-0X82DCNQ-LAYOUT-DISKS]
+      flows: [FLOW-0X81NFVM-EVACUATION]
+  - id: REQ-0X84KF6F-02-MOVE
+    ears: "取り外す HDD のファイルを移すとき、システムは利用者のファイルとごみ箱のファイルと空のフォルダを、同じパス・内容・所有者・グループ・権限・更新時刻で残りのデータ用に作り、一時の名前で書いて中身の一致を確認したファイルだけを本来の名前を付け、同じパスがある HDD には保存してはならない"
+    rationale: "人から聞いた（STORY-0X810RQ8-ADD-DISK の問い）：ファイルは残りのデータ用に移して、取り外す HDD を外す。AI が決めた：属性が変わると利用者のアプリが動かなくなるため"
+    touches:
+      context: provisioning
+      elements: [LayoutChange, INV-0X82DCPB-EVACUATE]
+      flows: [FLOW-0X81NFVM-EVACUATION]
+  - id: REQ-0X84KF6F-03-READONLY
+    ears: "ファイルを移している間から取り外しが終わるまで、システムは /srv/pool を読み取り専用にしなければならない"
+    rationale: "人から聞いた（STORY-0X810RQ8-ADD-DISK の問い）：移している間は読み取り専用にする"
+    touches:
+      context: provisioning
+      elements: [LayoutChange, INV-0215-READ-ONLY-ON-FAILURE]
+      flows: [FLOW-0X81NFVM-EVACUATION]
+      contracts: [mergerfs, Samba]
+  - id: REQ-0X84KF6F-04-DELETE
+    ears: "移す対象の全ファイルの一致を確認し、残す HDD だけの構成で sync が成功したとき、システムは元のファイルを削除して、その HDD をプールと対応表から外し、その sync が成功していなければ元を削除してはならない"
+    rationale: "AI が決めた：先に削除すると、sync の前にほかの HDD が故障したときに、古いパリティで復元できなくなる"
+    touches:
+      context: provisioning
+      elements: [LayoutChange, INV-0X82DCN4-LAYOUT-ORDER]
+      flows: [FLOW-0X81NFVM-EVACUATION]
+      contracts: [SnapRAID]
+  - id: REQ-0X84KF6F-05-TARGETGONE
+    ears: "すべてのファイルを移して一致を確認した状態で、取り外す HDD が欠けるか故障したとき、システムは、ほかのデータ用が欠けるかパリティ用がすべて欠けない限り中止せずに取り外しを完了し、新しい構成の sync が失敗しても自動では中止せず、理由を表示してやり直せるようにしなければならない"
+    rationale: "人から聞いた（STORY-0X810RQ8-ADD-DISK の問い）：ファイルを移し終えた後に取り外す HDD が故障した場合は、中止せずに完了する"
+    touches:
+      context: provisioning
+      elements: [LayoutChange, INV-0X82DCR6-LAYOUT-RESUME, INV-0X82DCPY-ABORT]
+      flows: [FLOW-0X81NFVM-EVACUATION]
+      contracts: [SnapRAID]
+acceptance:
+  - id: AC-0X84KF6F-01-NOSPACE
+    requirement: REQ-0X84KF6F-01-SPACE
+    given: "残りのデータ用の空き（残す空きを除く）の合計が、移すファイルの合計より 1 GB 小さい"
+    when: "d3 の取り外しを始める"
+    then: "始まらず、あと要る容量が表示され、どの HDD にも書き込まれない"
+  - id: AC-0X84KF6F-02-BIGFILE
+    requirement: REQ-0X84KF6F-01-SPACE
+    given: "空きの合計は足りるが、1 個のファイルがどの HDD の空きにも収まらない"
+    when: "d3 の取り外しを始める"
+    then: "始まらず、そのファイルが入る空きが要ることが表示される"
+  - id: AC-0X84KF6F-03-LAST
+    requirement: REQ-0X84KF6F-01-SPACE
+    given: "データ用が 1 台だけである"
+    when: "その取り外しを始める"
+    then: "断られる"
+  - id: AC-0X84KF6F-04-SAME
+    requirement: REQ-0X84KF6F-02-MOVE
+    given: "d3 に利用者のファイル、ごみ箱のファイル、空のフォルダ、シンボリックリンク、同じ HDD の中のハードリンクがある"
+    when: "d3 を取り外す"
+    then: "すべて同じパス・内容・所有者・グループ・権限・更新時刻で /srv/pool にあり、リンクはリンクのままである"
+  - id: AC-0X84KF6F-05-MISMATCH
+    requirement: REQ-0X84KF6F-02-MOVE
+    given: "移したファイルの 1 個の内容が元と一致しない"
+    when: "取り外しを続ける"
+    then: "自動で中止し、d3 の元のファイルは残る"
+  - id: AC-0X84KF6F-06-TEMPNAME
+    requirement: REQ-0X84KF6F-02-MOVE
+    given: "/srv/pool に、一時の名前と同じ形のファイルがある"
+    when: "データ用の取り外しを始める"
+    then: "始まらず、そのファイルのパスが表示される"
+  - id: AC-0X84KF6F-07-HIDDEN
+    requirement: REQ-0X84KF6F-02-MOVE
+    given: "ファイルを移している"
+    when: "共有から /srv/pool の一覧を見る"
+    then: "一時の名前のファイルは表示されない"
+  - id: AC-0X84KF6F-08-TRASHAGE
+    requirement: REQ-0X84KF6F-02-MOVE
+    given: "ごみ箱に移して 20 日たったファイルが d3 にある"
+    when: "d3 を取り外し、その 10 日後の自動削除を実行する"
+    then: "ごみ箱に移してから 30 日として削除の対象になる"
+  - id: AC-0X84KF6F-09-NOWRITE
+    requirement: REQ-0X84KF6F-03-READONLY
+    given: "ファイルを移している"
+    when: "共有にファイルを保存し、別のファイルを開く"
+    then: "保存は失敗し、開くことはできる"
+  - id: AC-0X84KF6F-10-OPEN
+    requirement: REQ-0X84KF6F-03-READONLY
+    given: "共有のファイルが開かれている"
+    when: "データ用の取り外しを始める"
+    then: "始まらず、開いているファイルの一覧が表示される"
+  - id: AC-0X84KF6F-11-ORDER
+    requirement: REQ-0X84KF6F-04-DELETE
+    given: "ファイルを移し終え、新しい構成の sync が失敗する"
+    when: "中止の後の d3 を調べる"
+    then: "d3 のファイルはすべて残り、移したコピーは削除されている"
+  - id: AC-0X84KF6F-12-REMOVED
+    requirement: REQ-0X84KF6F-04-DELETE
+    given: "d3 の取り外しが完了した"
+    when: "対応表と /srv/pool を調べる"
+    then: "d3 は含まれず、残りの HDD にすべてのファイルがあり、書き込みできる"
+  - id: AC-0X84KF6F-13-GONE
+    requirement: REQ-0X84KF6F-05-TARGETGONE
+    given: "d3 のファイルを移して一致を確認した後、sync の前に d3 が外れた"
+    when: "取り外しを続ける"
+    then: "中止せずに完了し、d3 にあったファイルは残りの HDD ですべて一致する"
+  - id: AC-0X84KF6F-14-SYNCFAIL
+    requirement: REQ-0X84KF6F-05-TARGETGONE
+    given: "取り外す d3 が欠けた後に、新しい構成の sync が失敗した"
+    when: "画面を見る"
+    then: "自動では中止せず、理由が表示され、やり直すと完了できる"
+  - id: AC-0X84KF6F-15-OTHERGONE
+    requirement: REQ-0X84KF6F-05-TARGETGONE
+    given: "d3 のファイルを移して一致を確認した状態で、d3 に加えて d1 が外れた"
+    when: "点検を実行する"
+    then: "中止し、d1 の交換を案内する"
+  - id: AC-0X84KF6F-16-BEFORE
+    requirement: REQ-0X84KF6F-05-TARGETGONE
+    given: "ファイルを移している途中で d3 が外れた"
+    when: "点検を実行する"
+    then: "中止し、残したコピーの一覧が表示され、d3 の交換を始められる"

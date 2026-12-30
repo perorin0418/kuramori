@@ -2,7 +2,7 @@ format: sdh/feature@1
 id: FEAT-0010-RESTORE
 title: "削除したファイルの復元"
 purpose: "NAS を管理する人のため。大事な動画や画像を間違えて削除したときに、今あるファイルを失わずに復元したい。"
-stories: [STORY-0001]
+stories: [STORY-0001, STORY-0X810RQ8-ADD-DISK]
 requirements:
   - id: REQ-0010-01-CHOOSE
     ears: "人が復元するファイルかフォルダを選んだとき、システムは直近に成功した sync の時点にあって今は無いファイルの一覧と、その sync の日時と、復元できない場合を示さなければならない"
@@ -29,7 +29,7 @@ requirements:
       flows: [FLOW-0003-CONFIRMED-RECOVERY, FLOW-0008-REPLACED-DISK]
       contracts: [SnapRAID, ENV-0002-SNAPRAID]
   - id: REQ-0010-04-MOUNTS
-    ears: "復元を始めるとき、システムは構成の 5 台が正しい UUID でマウントされていて読めるときだけ始めなければならない"
+    ears: "復元を始めるとき、システムは構成のすべての HDD が正しい UUID でマウントされていて読めるときだけ始めなければならない"
     rationale: "AI が決めた：外れている HDD のファイルが、削除されたものに見えるため"
     touches:
       context: recovery

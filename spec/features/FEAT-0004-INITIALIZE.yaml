@@ -2,7 +2,7 @@ format: sdh/feature@1
 id: FEAT-0004-INITIALIZE
 title: "HDD の初期化"
 purpose: "NAS を管理する人のため。初期化は元の状態にできないので、対象を間違えるのが一番怖い。人が見たとおりの 1 台だけを消去する。"
-stories: [STORY-0001]
+stories: [STORY-0001, STORY-0X810RQ8-ADD-DISK]
 requirements:
   - id: REQ-0004-01-ACK
     ears: "データが見つかったか中を読めない HDD の初期化を依頼されたとき、システムは人が「退避済みか不要」と選ぶまで、確認コードを作ってはならない"
@@ -27,8 +27,8 @@ requirements:
       flows: [FLOW-0001-DISK-IDENTITY, FLOW-0002-CONFIRMED-TARGET]
       contracts: [ディスクを初期化してマウントするコマンドと設定]
   - id: REQ-0004-04-ALONE
-    ears: "シリアルが空か重複する HDD の初期化を実行するとき、システムは OS のディスクのほかに 1 台だけが接続されているときに限り書き込まなければならない"
-    rationale: "人から聞いた（STORY-0001 の問い）：1 台だけを接続した状態でなければ初期化しない"
+    ears: "シリアルが空か重複する HDD の初期化を実行するとき、システムは、構築と交換では OS のディスクのほかに 1 台だけが接続されているときに限り、構成の変更では使用中でない HDD の 1 台に特定できるときに限り、書き込まなければならない"
+    rationale: "人から聞いた（STORY-0001 の問い）：1 台だけを接続した状態でなければ初期化しない。人から聞いた（STORY-0X810RQ8-ADD-DISK の問い）：追加するときは、使用中の HDD を外さずに初期化できるようにする"
     touches:
       context: provisioning
       elements: [DiskInitialization, INV-0210-RECHECK]

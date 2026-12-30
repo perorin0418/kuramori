@@ -2,7 +2,7 @@ format: sdh/feature@1
 id: FEAT-0014-SHARE
 title: "家の中の端末からの共有フォルダ"
 purpose: "NAS を管理する人のため。Pi を操作しないと動画や画像を出し入れできないのが不便。家の中の PC とスマートフォンから、/srv/pool のファイルを開き、保存・削除できるようにする。"
-stories: [STORY-0002-SHARE]
+stories: [STORY-0002-SHARE, STORY-0X810RQ8-ADD-DISK]
 requirements:
   - id: REQ-0014-01-ENABLE
     ears: "人が共有を始めるとき、システムは構築が済み、プールがマウントされ、samba が入り、共有のパスワードの設定が済んでいるときにだけ、/srv/pool を pool という名前で共有し、サービスを再起動した後も共有を続けなければならない"
@@ -60,7 +60,7 @@ requirements:
       contracts: [Samba, SELinux の設定, firewalld, ENV-0010-DEVICE-SHARE]
   - id: REQ-0014-08-ADMIN
     ears: "端末が共有を開いているとき、システムはアプリと SnapRAID の管理用のファイルを見せず、開かせず、消させてはならない"
-    rationale: "AI が決めた：端末から消されると、sync と復元ができなくなることがある"
+    rationale: "AI が決めた：端末から消されると、sync と復元ができなくなることがある。AI が決めた：データ用の取り外しで書いている途中の一時の名前のファイルも同じに扱う"
     touches:
       context: sharing
       elements: [SharedFolder, INV-0714-HIDE-ADMIN]
@@ -179,7 +179,7 @@ acceptance:
     then: "samba のサービスだけが firewalld に追加され、共有に要る SELinux の許可が設定され、SELinux を無効にするコマンドは実行されない"
   - id: AC-0014-18-ADMIN
     requirement: REQ-0014-08-ADMIN
-    given: "プールに、対応表のコピー、構築のときに作ったファイル、SnapRAID の content ファイルがある"
+    given: "プールに、対応表のコピー、構築のときに作ったファイル、SnapRAID の content ファイル、取り外しの一時の名前のファイルがある"
     when: "端末で一覧を見て、名前を指定して開くか削除する"
     then: "一覧に出ず、開くことも削除もできない"
   - id: AC-0014-19-STATUS
