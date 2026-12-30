@@ -2,8 +2,8 @@ format: sdh/signoff@1
 kind: examination
 bundle: strategy
 by: ai-panel
-at: "2026-12-29T14:10:08Z"
-tool_version: 0.12.6
+at: "2026-12-30T01:44:04Z"
+tool_version: 0.12.8
 files:
     - path: spec/flows/FLOW-0001-DISK-IDENTITY.yaml
       blob: 9b8e053586d8a568b5a636ad1e71e9cc46631a35
@@ -34,10 +34,10 @@ files:
     - path: spec/flows/FLOW-0014-SHARE-REMOUNT.yaml
       blob: f6a5625a31afee9174069a41f0d3fd69fb3b71f5
     - path: spec/strategic/context-map.yaml
-      blob: 15e3c452ee0e7f83964c24c6995f5925cf4a253b
+      blob: 71d03495b401bd73c673baceaeddbd5d9f1f46fc
     - path: spec/strategic/glossary.yaml
       blob: cde8f863996fb0a2ae81d20e15ef5ac520264f65
     - path: spec/strategic/quality.yaml
       blob: 740f838e7a99f6503412526104abcb69ac7f189c
-round: 1
+round: 2
 epoch: 0
