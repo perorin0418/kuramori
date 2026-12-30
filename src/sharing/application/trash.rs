@@ -10,7 +10,7 @@ use crate::journal::domain::operation_record::{OperationKind, OperationOutcome};
 use crate::provisioning::application::pool::Pool;
 use crate::provisioning::domain::shared::DiskSlot;
 use crate::provisioning::domain::storage_pool::PoolState;
-use crate::sharing::domain::trash_bin::{FOLDER, LOW_SPACE, TrashedFile};
+use crate::sharing::domain::trash_bin::{FOLDER, TrashedFile};
 use std::collections::BTreeMap;
 use std::fs;
 use std::os::unix::fs::MetadataExt;
@@ -180,14 +180,16 @@ impl Trash {
         self.journal.finish(OWNER, &run, outcome, ending)
     }
 
-    /// データ用の 4 台のどれも、空きが少ないか。ごみ箱へ移せないと、削除したファイルは完全に消える。
-    pub fn is_low_on_space(&self) -> Outcome<bool> {
+    /// データ用の 4 台のどれも、空きが残す空きを下回っていれば、その値。
+    /// このとき mergerfs はごみ箱に新しいフォルダを作れず、移せないファイルは完全に消える。
+    pub fn low_space(&self) -> Outcome<Option<u64>> {
+        let min = self.pool.access()?.minfree;
         let mut free = vec![];
         for slot in DiskSlot::DATA {
             if let Some((size, used)) = self.pool.usage(slot)? {
                 free.push(size.saturating_sub(used));
             }
         }
-        Ok(!free.is_empty() && free.iter().all(|f| *f < LOW_SPACE))
+        Ok((!free.is_empty() && free.iter().all(|f| *f < min)).then_some(min))
     }
 }

@@ -87,7 +87,7 @@ jobs:
           echo c > /tmp/m/pool/3
           test "$(cat /tmp/m/a/3 /tmp/m/b/3 2>/dev/null)" = c
           umount /tmp/m/pool
-      # HDD の空きが下限を切っていても、共有から消したファイルがごみ箱に残るかを確かめる（ENV-0011）。
+      # 共有から消したファイルがごみ箱に残る条件と、残らない限界を確かめる（ENV-0011）。
       - name: Delete over Samba on a full mergerfs pool
         run: |
           dnf install -y samba samba-client

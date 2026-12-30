@@ -9,9 +9,6 @@ pub const FOLDER: &str = "ごみ箱";
 /// 移してから消すまでの秒数（30 日）。
 pub const KEEP_SECONDS: i64 = 30 * 24 * 3600;
 
-/// 空きがこれを下回ると、ごみ箱へ移せず完全に消えることがある。
-pub const LOW_SPACE: u64 = 50_000_000_000;
-
 /// 共有の直下のごみ箱。
 pub struct TrashBin;
 

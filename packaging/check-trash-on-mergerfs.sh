@@ -1,17 +1,24 @@
 #!/usr/bin/env bash
-# 空きが下限（minfreespace）を切った HDD ばかりの mergerfs で、smbd から消したファイルが、
-# 同じ HDD のごみ箱に残ることを確かめる（ENV-0011-TRASH-MERGERFS）。
+# mergerfs の上で smbd から消したファイルが、ごみ箱に残る条件を確かめる（ENV-0011-TRASH-MERGERFS）。
+# 1. HDD に空きがあれば、同じ HDD のごみ箱に残る。
+# 2. ファイルのある HDD だけが下限（minfreespace）を切っていても、同じ HDD のごみ箱に残る。
+# 3. どの HDD の空きも下限を切ると、ごみ箱にフォルダを作れず、完全に消える。
 # mergerfs・samba・samba-client を入れた、使い捨てのコンテナの中で root で実行する。
 set -euo pipefail
 work="$(mktemp -d)"
 mkdir -p "$work"/{a,b,pool,samba}
 chmod 755 "$work"
-mkdir "$work/a/photos"
+mkdir "$work/a/photos" "$work/a/music" "$work/a/docs"
+echo naka > "$work/a/docs/z.txt"
 echo naka > "$work/a/photos/x.txt"
+echo naka > "$work/a/music/y.txt"
 test -e /dev/fuse || mknod /dev/fuse c 10 229
-# どの HDD の空きも下回る下限にする。
-mount -t mergerfs -o cache.files=off,category.create=pfrd,func.getattr=newest,dropcacheonclose=false,minfreespace=1000T,fsname=pool \
-    "$work/a:$work/b" "$work/pool"
+# 引数: 下限と、まとめる HDD の指定。
+pool() {
+    mount -t mergerfs -o "cache.files=off,category.create=pfrd,func.getattr=newest,dropcacheonclose=false,minfreespace=$1,fsname=pool" \
+        "$2" "$work/pool"
+}
+pool 1M "$work/a:$work/b"
 trap 'kill "$(cat "$work/samba/smbd.pid")" 2>/dev/null || true; sleep 1; umount "$work/pool" || true' EXIT
 cat > "$work/smb.conf" <<CONF
 [global]
@@ -43,7 +50,28 @@ mkdir -p /run/samba
 printf 'ci-pass-123\nci-pass-123\n' | smbpasswd -c "$work/smb.conf" -s -a root
 smbd -D -s "$work/smb.conf"
 for _ in $(seq 100); do smbclient -p 10445 -L //127.0.0.1 -N > /dev/null 2>&1 && break; sleep 0.1; done
-smbclient -p 10445 //127.0.0.1/pool -U 'root%ci-pass-123' -c 'del photos/x.txt'
+del() { smbclient -p 10445 //127.0.0.1/pool -U 'root%ci-pass-123' -c "del $1"; }
+del photos/x.txt
 find "$work/a" "$work/b" -type f
 test "$(cat "$work/a/ごみ箱/photos/x.txt")" = naka
-echo "ok: ごみ箱へ移り、同じ HDD に残った"
+echo "ok: 空きがあれば、ごみ箱へ移り、同じ HDD に残った"
+
+remount() {
+    for _ in $(seq 100); do umount "$work/pool" 2>/dev/null && break; sleep 0.1; done
+    pool "$@"
+}
+
+# ファイルのある HDD（a）だけ、下限を切った状態にする。
+remount 1M "$work/a=RW,1000T:$work/b=RW,1M"
+del docs/z.txt
+find "$work/a" "$work/b" -type f
+test "$(cat "$work/a/ごみ箱/docs/z.txt")" = naka
+echo "ok: ファイルのある HDD だけ下限を切っていても、同じ HDD のごみ箱に残った"
+
+# どの HDD の空きも下回る下限にする。
+remount 1000T "$work/a:$work/b"
+if mkdir "$work/pool/new" 2>/dev/null; then echo "下限を切っているのにフォルダを作れた"; exit 1; fi
+del music/y.txt
+find "$work/a" "$work/b" -type f
+test -z "$(find "$work/a" "$work/b" -name y.txt)"
+echo "ok: 空きが下限を切ると、ごみ箱に残らず完全に消えた（画面と説明に書いた限界）"

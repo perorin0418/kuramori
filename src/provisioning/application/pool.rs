@@ -9,7 +9,7 @@ use crate::inventory::application::inventory::Inventory;
 use crate::journal::application::journal::{Ending, Journal};
 use crate::journal::domain::operation_record::{OperationKind, OperationOutcome};
 use crate::provisioning::domain::shared::DiskSlot;
-use crate::provisioning::domain::storage_build::StorageBuild;
+use crate::provisioning::domain::storage_build::{DEFAULT_MINFREE, StorageBuild};
 use crate::provisioning::domain::storage_layout::{DiskState, StorageLayout};
 use crate::provisioning::domain::storage_pool::{PoolAccess, PoolReason, PoolState, StoragePool};
 use crate::provisioning::infrastructure::{disks, fstab};
@@ -95,7 +95,10 @@ impl Pool {
     /// いまの利用状態。
     pub fn access(&self) -> Outcome<PoolAccess> {
         let build = self.build()?;
+        // プールは fstab のとおりにマウントするので、その行の値を先に使う。
+        let mounted = fstab::saved(&self.env)?.map(|(_, row)| row.minfree);
         Ok(PoolAccess {
+            minfree: mounted.or(build.as_ref().map(|b| b.minfree)).unwrap_or(DEFAULT_MINFREE),
             built: build.as_ref().is_some_and(StorageBuild::is_configured),
             state: self.state()?,
             owner: build.map(|b| b.owner).unwrap_or_default(),

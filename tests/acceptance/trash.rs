@@ -150,25 +150,55 @@ fn due() -> (World, PathBuf) {
     (w, file)
 }
 
+/// データ用の 4 台の空きを、指定の量にする。
+fn fill(w: &World, free: [u64; 4]) {
+    for (s, free) in ["d1", "d2", "d3", "d4"].into_iter().zip(free) {
+        let size = w.disk(&w.name_of(s)).size;
+        w.with(|x| x.used.insert(s.into(), size - free));
+    }
+}
+
+/// 構築で「残す空き」を決め直した状態にする。
+fn configure_minfree(w: &World, gb: u64) {
+    let fstab = w.paths().fstab();
+    let text = fs::read_to_string(&fstab).unwrap();
+    assert!(text.contains("minfreespace=50000000000"));
+    fs::write(&fstab, text.replace("minfreespace=50000000000", &format!("minfreespace={}", gb * GB))).unwrap();
+}
+
+const WARNING: &str = "を下回っています";
+
+fn explanation(gb: u64) -> String {
+    format!("どれも {gb} GB（構築で決めた「残す空き」）を下回っていると、ごみ箱に残らず完全に消えることがあります")
+}
+
 /// AC-0015-05-LOWSPACE, AC-0015-06-ENOUGH
 #[test]
 fn ac_0015_05_06_warns_on_low_space() {
     let w = shared();
-    let fill = |free: [u64; 4]| {
-        for (s, free) in ["d1", "d2", "d3", "d4"].into_iter().zip(free) {
-            let size = w.disk(&w.name_of(s)).size;
-            w.with(|x| x.used.insert(s.into(), size - free));
-        }
-    };
-    const WARNING: &str = "どれも 50 GB を下回っています";
-    fill([10 * GB; 4]);
+    fill(&w, [10 * GB; 4]);
     let b = Browser::new(&w);
-    assert!(b.see("/share").contains(WARNING) && b.see("/").contains(WARNING));
-    fill([10 * GB, 10 * GB, 50 * GB, 10 * GB]);
-    let b = Browser::new(&w);
-    let page = b.see("/share");
+    let warning = "どれも 50 GB を下回っています";
+    assert!(b.see("/share").contains(warning) && b.see("/").contains(warning));
+    fill(&w, [10 * GB, 10 * GB, 50 * GB, 10 * GB]);
+    let page = Browser::new(&w).see("/share");
     println!("実際: {page}");
-    assert!(!page.contains(WARNING) && page.contains("ごみ箱へ移せないと"));
+    assert!(!page.contains(WARNING) && page.contains(&explanation(50)));
+}
+
+/// AC-0015-35-CONFIGUREDLOW, AC-0015-36-CONFIGUREDENOUGH
+#[test]
+fn ac_0015_35_36_uses_the_configured_minimum() {
+    for (minfree, free, warns) in [(100, 60, true), (20, 30, false)] {
+        let w = shared();
+        configure_minfree(&w, minfree);
+        fill(&w, [free * GB; 4]);
+        let page = Browser::new(&w).see("/share");
+        println!("実際: 残す空き={minfree} GB、空き={free} GB、{page}");
+        assert_eq!(page.contains(&format!("どれも {minfree} GB を下回っています")), warns);
+        assert_eq!(page.contains(WARNING), warns);
+        assert!(page.contains(&explanation(minfree)));
+    }
 }
 
 #[test]

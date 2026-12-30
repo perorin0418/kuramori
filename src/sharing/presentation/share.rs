@@ -51,13 +51,14 @@ fn enable(desk: &Desk, _: &Form) -> Outcome<()> {
 
 /// データ用の HDD の空きが少ないときの警告。共有を使っていなければ出さない。
 pub fn low_space(desk: &Desk) -> Outcome<Html> {
-    if !sharing(desk).state()?.enabled || !Trash::new(desk.env.clone()).is_low_on_space()? {
+    if !sharing(desk).state()?.enabled {
         return Ok(Html::none());
     }
+    let Some(min) = Trash::new(desk.env.clone()).low_space()? else { return Ok(Html::none()) };
     Ok(notice(
         Tone::Warn,
         "HDD の空きが少なくなっています",
-        html!("<p>データ用の 4 台の空きが、どれも 50 GB を下回っています。共有から削除したファイルをごみ箱へ移せないと、完全に消えます。大事なファイルを消す前に、空きを増やしてください。</p>"),
+        html!("<p>データ用の 4 台の空きが、どれも {} GB を下回っています。この状態で共有から削除したファイルは、ごみ箱に残らず、すぐに完全に消えることがあります。大事なファイルは、削除する前に別の場所へ保存してください。</p>", min / 1_000_000_000),
     ))
 }
 
@@ -123,7 +124,8 @@ pub fn page(desk: &Desk) -> Outcome<Html> {
     let notes = section(
         "消したファイル",
         html!(
-            r#"<p class="strong">削除したファイルは、「ごみ箱」に 30 日残ります。</p><p>戻すときは、共有の中の「ごみ箱」フォルダから、元のフォルダへ移します。</p><h3>すぐに完全に消える場合</h3><ul><li>「ごみ箱」の中のファイルを削除したとき。自分で作った「ごみ箱」という名前のフォルダの中でも、同じです。</li><li>HDD がほぼ満杯のときなど、ごみ箱へ移せないとき。</li></ul>{}"#,
+            r#"<p class="strong">削除したファイルは、「ごみ箱」に 30 日残ります。</p><p>戻すときは、共有の中の「ごみ箱」フォルダから、元のフォルダへ移します。</p><h3>すぐに完全に消える場合</h3><ul><li>「ごみ箱」の中のファイルを削除したとき。自分で作った「ごみ箱」という名前のフォルダの中でも、同じです。</li><li>データ用の 4 台の空きが、どれも {} GB（構築で決めた「残す空き」）を下回っていると、ごみ箱に残らず完全に消えることがあります。残ることは当てにできません。</li><li>そのほかの理由で、ごみ箱へ移せないとき。</li></ul>{}"#,
+            access.minfree / 1_000_000_000,
             details(
                 "share-trash-more",
                 "くわしく",

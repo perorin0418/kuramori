@@ -93,4 +93,6 @@ pub struct PoolAccess {
     pub state: PoolState,
     /// プールの所有者の Linux のユーザー。
     pub owner: String,
+    /// HDD ごとに残す空き（バイト）。どの HDD の空きもこれを下回ると、新しいファイルやフォルダを作れない。
+    pub minfree: u64,
 }
