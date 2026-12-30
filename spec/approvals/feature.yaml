@@ -2,7 +2,7 @@ format: sdh/signoff@1
 kind: approval
 bundle: feature
 by: ai-panel
-at: "2026-12-30T13:42:58Z"
+at: "2026-12-30T13:46:44Z"
 tool_version: 0.12.9
 files:
     - path: spec/contexts/confirmation/model.yaml
@@ -20,15 +20,15 @@ files:
     - path: spec/contexts/sharing/model.yaml
       blob: 95962a6d6d6ee1794d7956ed3d4e45eea35b25d5
     - path: spec/features/FEAT-0001-SURVEY.yaml
-      blob: b4531d327d8dc9d44698ba59ccfcb49e3f5180d1
+      blob: c22363614805e61e8a9f12b27bc05ac3ec3d69c5
     - path: spec/features/FEAT-0002-SOFTWARE.yaml
       blob: a0e284d13da094feaec44442ca6df263c045aab1
     - path: spec/features/FEAT-0003-CONFIRM.yaml
-      blob: 36644c3fdcb6c9b8d8b9b1021a2a97f490e8adb2
+      blob: 1f7e82c34363d056180427dde199781b9cfb0d43
     - path: spec/features/FEAT-0004-INITIALIZE.yaml
-      blob: ce211af9c1c9106b9e1dc3d8194c01dd20c73042
+      blob: 5a7f2c573e5a2dfeb279172dbe53e481836c28bf
     - path: spec/features/FEAT-0005-BUILD.yaml
-      blob: 553254d41fe666705176429c2e93b38fc7b1e81d
+      blob: 29ed3775192dc85b891a514eb4bee3fa1342d3cf
     - path: spec/features/FEAT-0006-POOL.yaml
       blob: 0440a00d70f7c91a6d42a27a3b4097ecfcffd0fd
     - path: spec/features/FEAT-0007-TRIAL.yaml
@@ -50,9 +50,9 @@ files:
     - path: spec/features/FEAT-0015-TRASH.yaml
       blob: 1a673eb003ed5e39d1a8eb7c5a8f8daa2c192142
     - path: spec/features/FEAT-0X84KF51-LAYOUT.yaml
-      blob: ceca2933c36aa4ce60a6f32a30bfdf573668ea92
+      blob: 65d11cbd5bd705b3478c81a671794a61c5449941
     - path: spec/features/FEAT-0X84KF5P-ADD-DATA.yaml
-      blob: c0b8b8d17f28548023e955ff2d63dfd9855486e3
+      blob: 2c78792ed30d25cf21419837a7d67713cd956bc4
     - path: spec/features/FEAT-0X84KF6F-REMOVE-DATA.yaml
       blob: 2ad554ee192a5817bb6db48d6d3213ad52213dd6
     - path: spec/features/FEAT-0X84KF73-PARITY.yaml
@@ -91,5 +91,5 @@ files:
       blob: 05b3c7db1033568b45eafd663d108c19bfd046ca
     - path: spec/flows/FLOW-0X81NFW8-PARITY-CHANGE.yaml
       blob: 84754495a0a6045be9b340a8f7acaca5180cef34
-round: 1
+round: 2
 epoch: 0
