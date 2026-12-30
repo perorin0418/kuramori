@@ -38,7 +38,7 @@ terms:
   - term: 残す空き
     meanings:
       - context: provisioning
-        definition: "構築のときに決める、HDD ごとの空きの下限（mergerfs の minfreespace。初期値は 50 GB で、変えられる）。空きがこれを下回った HDD には、新しいファイルやフォルダを作らない"
+        definition: "構築のときに決める、HDD ごとの空きの下限（mergerfs の minfreespace。初期値は 50 GB で、変えられる）。空きがこれを下回った HDD は、新しいファイルやフォルダの保存先に選ばない（ごみ箱へ移すときは、その HDD にも移し先のフォルダが作られることがある。ENV-0011）"
   - term: 初期化
     code_name: Initialization
     meanings:
@@ -143,4 +143,4 @@ terms:
     code_name: PoolAccess
     meanings:
       - context: provisioning
-        definition: "構築が済んだか、プールのマウントの状態（マウントしていない・読み書き・読み取り専用）、プールの所有者の Linux のユーザーの組"
+        definition: "構築が済んだか、プールのマウントの状態（マウントしていない・読み書き・読み取り専用）、プールの所有者の Linux のユーザー、残す空きの組"
