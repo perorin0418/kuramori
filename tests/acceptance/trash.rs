@@ -167,6 +167,8 @@ fn configure_minfree(w: &World, gb: u64) {
 }
 
 const WARNING: &str = "を下回っています";
+/// 画面の上の警告だけに出る文。
+const WARNING_RESULT: &str = "この状態で共有から削除したファイルは、ごみ箱に残らず、すぐに完全に消えることがあります";
 
 fn explanation(gb: u64) -> String {
     format!("どれも {gb} GB（構築で決めた「残す空き」）を下回っていると、ごみ箱に残らず完全に消えることがあります")
@@ -179,7 +181,10 @@ fn ac_0015_05_06_warns_on_low_space() {
     fill(&w, [10 * GB; 4]);
     let b = Browser::new(&w);
     let warning = "どれも 50 GB を下回っています";
-    assert!(b.see("/share").contains(warning) && b.see("/").contains(warning));
+    for path in ["/share", "/"] {
+        let page = b.see(path);
+        assert!(page.contains(warning) && page.contains(WARNING_RESULT));
+    }
     fill(&w, [10 * GB, 10 * GB, 50 * GB, 10 * GB]);
     let page = Browser::new(&w).see("/share");
     println!("実際: {page}");
@@ -197,6 +202,7 @@ fn ac_0015_35_36_uses_the_configured_minimum() {
         println!("実際: 残す空き={minfree} GB、空き={free} GB、{page}");
         assert_eq!(page.contains(&format!("どれも {minfree} GB を下回っています")), warns);
         assert_eq!(page.contains(WARNING), warns);
+        assert_eq!(page.contains(WARNING_RESULT), warns);
         assert!(page.contains(&explanation(minfree)));
     }
 }

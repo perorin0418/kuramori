@@ -54,11 +54,11 @@ pub fn low_space(desk: &Desk) -> Outcome<Html> {
     if !sharing(desk).state()?.enabled {
         return Ok(Html::none());
     }
-    let Some(min) = Trash::new(desk.env.clone()).low_space()? else { return Ok(Html::none()) };
+    let Some(minfree) = Trash::new(desk.env.clone()).low_space()? else { return Ok(Html::none()) };
     Ok(notice(
         Tone::Warn,
         "HDD の空きが少なくなっています",
-        html!("<p>データ用の 4 台の空きが、どれも {} GB を下回っています。この状態で共有から削除したファイルは、ごみ箱に残らず、すぐに完全に消えることがあります。大事なファイルは、削除する前に別の場所へ保存してください。</p>", min / 1_000_000_000),
+        html!("<p>データ用の 4 台の空きが、どれも {} GB を下回っています。この状態で共有から削除したファイルは、ごみ箱に残らず、すぐに完全に消えることがあります。大事なファイルは、削除する前に別の場所へ保存してください。</p>", minfree / 1_000_000_000),
     ))
 }
 

@@ -63,6 +63,10 @@ remount() {
 
 # ファイルのある HDD（a）だけ、下限を切った状態にする。
 remount 1M "$work/a=RW,1000T:$work/b=RW,1M"
+# 枝ごとの下限が効いていることを先に確かめる。効いていれば、新しいファイルは b にだけできる。
+for i in $(seq 10); do echo n > "$work/pool/probe$i"; done
+test "$(find "$work/b" -maxdepth 1 -name 'probe*' | wc -l)" = 10
+rm "$work"/pool/probe*
 del docs/z.txt
 find "$work/a" "$work/b" -type f
 test "$(cat "$work/a/ごみ箱/docs/z.txt")" = naka

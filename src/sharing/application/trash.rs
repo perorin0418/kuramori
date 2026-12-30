@@ -183,13 +183,13 @@ impl Trash {
     /// データ用の 4 台のどれも、空きが残す空きを下回っていれば、その値。
     /// このとき mergerfs はごみ箱に新しいフォルダを作れず、移せないファイルは完全に消える。
     pub fn low_space(&self) -> Outcome<Option<u64>> {
-        let min = self.pool.access()?.minfree;
+        let minfree = self.pool.access()?.minfree;
         let mut free = vec![];
         for slot in DiskSlot::DATA {
             if let Some((size, used)) = self.pool.usage(slot)? {
                 free.push(size.saturating_sub(used));
             }
         }
-        Ok((!free.is_empty() && free.iter().all(|f| *f < min)).then_some(min))
+        Ok((!free.is_empty() && free.iter().all(|f| *f < minfree)).then_some(minfree))
     }
 }
