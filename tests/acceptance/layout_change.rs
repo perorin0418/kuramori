@@ -95,7 +95,7 @@ fn ac_0x84kf5p_add_data() {
     assert!(matches!(w.sync(), RunState::Succeeded { .. }));
 }
 
-/// FEAT-0X84KF6F：データ用の取り外し。ファイルは残りの HDD に移り、外した HDD は抜いてよいと示す。
+/// AC-0X84KF6F-12-REMOVED、AC-0X84KF51-31-UNPLUG：データ用の取り外し。ファイルは残りの HDD に移り、外した HDD は抜いてよいと示す。
 #[test]
 fn ac_0x84kf6f_remove_data() {
     let w = World::built();
@@ -192,7 +192,7 @@ fn inv_0x82dcmh_refusals() {
     assert_eq!(w.outcomes(OperationKind::LayoutChange), [OperationOutcome::Cancelled]);
 }
 
-/// REQ：初期化に失敗したら自動で中止し、元の構成で使える。
+/// AC-0X84KF51-17-INITFAIL：初期化に失敗したら自動で中止し、元の構成で使える。
 #[test]
 fn ac_0x84kf51_17_init_failure() {
     let w = World::built();
@@ -229,7 +229,7 @@ fn inv_0x82dcr6_resume_after_power_cut() {
     assert_eq!(unchanged(&w, &before), before.len());
 }
 
-/// REQ：中止すると、コピーしたものを消して、元の構成で sync する。
+/// AC-0X84KF51-16-BYHAND：中止すると、コピーしたものを消して、元の構成で sync する。
 #[test]
 fn ac_0x84kf51_16_abort_after_power_cut() {
     let w = World::built();
@@ -251,7 +251,7 @@ fn ac_0x84kf51_16_abort_after_power_cut() {
     assert!(matches!(w.sync(), RunState::Succeeded { .. }));
 }
 
-/// REQ：件数の上限を超えていたら停止し、確認コードで 1 回だけ通すと続きを進める。
+/// AC-0X84KF51-29-COUNT：件数の上限を超えていたら停止し、確認コードで 1 回だけ通すと続きを進める。
 #[test]
 fn ac_0x84kf51_29_count_limit() {
     let w = World::built();
@@ -297,7 +297,7 @@ fn req_07_no_scheduled_sync_during_change() {
     assert!(matches!(w.sync(), RunState::Succeeded { .. }));
 }
 
-/// AC-0x84kf51：対象でないデータ用の HDD が欠けたら、自動で中止する。
+/// AC-0X84KF51-19-DATAMID：対象でないデータ用の HDD が欠けたら、自動で中止する。
 #[test]
 fn ac_0x84kf51_19_data_missing_mid_change() {
     let w = World::built();
@@ -367,7 +367,7 @@ fn ac_0x84kf51_02_03_missing_disks() {
     assert_eq!((w.disk("sdf").writes, w2.disk("sdf").writes), (0, 0));
 }
 
-/// AC-0X84KF51-06-UNTESTED、07-ONEPARITY：試験をしていなくても確認の画面が開き、1 台のリスクを示す。
+/// AC-0X84KF51-06-UNTESTED、AC-0X84KF51-07-ONEPARITY：試験をしていなくても確認の画面が開き、1 台のリスクを示す。
 #[test]
 fn ac_0x84kf51_07_one_parity_warning() {
     let w = World::built();
@@ -389,7 +389,7 @@ fn ac_0x84kf51_08_parity_stop_warning() {
     assert!(shown.contains("中止") && shown.contains("復元できない"), "{shown}");
 }
 
-/// AC-0X84KF51-12-ONCE、13-NOCODE、20-TOOLATE：確認コードは 1 回だけ使え、無ければ書き込まない。
+/// AC-0X84KF51-12-ONCE、AC-0X84KF51-13-NOCODE、AC-0X84KF51-20-TOOLATE：確認コードは 1 回だけ使え、無ければ書き込まない。
 #[test]
 fn ac_0x84kf51_12_13_20_code_and_too_late() {
     let w = World::built();
@@ -426,7 +426,7 @@ fn ac_0x84kf51_15_disk_with_data() {
     assert_eq!(w.disk("sdf").writes, 0);
 }
 
-/// AC-0X84KF51-31-UNPLUG、33-HISTORY、34-WRITABLE と AC-0X84KF6F-12-REMOVED。
+/// AC-0X84KF51-31-UNPLUG、AC-0X84KF51-33-HISTORY、AC-0X84KF51-34-WRITABLE と AC-0X84KF6F-12-REMOVED。
 #[test]
 fn ac_0x84kf51_33_history_after_remove() {
     let w = World::built();
@@ -603,7 +603,7 @@ fn ac_0x84kf6f_10_open_files() {
     assert!(why.contains("f000.txt"));
 }
 
-/// AC-0X84KF73-10-RENUMBER は上の番号の付け替え。画面：追加は、中身の確認とシリアルと確認コードで始まる。
+/// 画面：追加は、中身の確認とシリアルと確認コードで始まる。
 /// AC-0X84KF51-31-UNPLUG：終わった画面に、抜いてよい HDD を示す。
 #[test]
 fn ac_0x84kf51_31_screen_add_and_remove() {

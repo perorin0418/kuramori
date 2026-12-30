@@ -30,7 +30,7 @@ pub struct Entry {
 
 /// 移したファイルとシンボリックリンク（フォルダは含めない）。
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub struct Manifest {
+pub struct FileEvacuation {
     pub from: PathBuf,
     pub entries: Vec<Entry>,
 }
@@ -39,7 +39,7 @@ fn manifest_path(env: &Env) -> PathBuf {
     env.paths.var("change-moves.json")
 }
 
-pub fn manifest(env: &Env) -> Outcome<Option<Manifest>> {
+pub fn manifest(env: &Env) -> Outcome<Option<FileEvacuation>> {
     store::load(&manifest_path(env))
 }
 
@@ -101,7 +101,7 @@ pub struct Target {
 /// `from` の中身を `targets` にコピーする。途中で止まった後は、記録を読んで残りを続ける。
 /// `stop` が true を返したら、そこで止めて失敗にする。
 pub fn copy(env: &Env, from: &Path, mut targets: Vec<Target>, stop: &dyn Fn() -> bool) -> Outcome<()> {
-    let mut manifest = manifest(env)?.unwrap_or_else(|| Manifest { from: from.to_path_buf(), entries: vec![] });
+    let mut manifest = manifest(env)?.unwrap_or_else(|| FileEvacuation { from: from.to_path_buf(), entries: vec![] });
     let done: BTreeMap<String, PathBuf> = manifest.entries.iter().map(|e| (e.path.clone(), e.to.clone())).collect();
     let mut links: BTreeMap<(u64, u64), PathBuf> = BTreeMap::new();
     let mut folders = vec![];
