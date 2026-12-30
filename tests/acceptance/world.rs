@@ -133,6 +133,33 @@ fn open_up(at: &Path) {
     }
 }
 
+/// 一時的に、モード 000 のフォルダを読めるようにする。書き込みはできないままにする。
+struct Readable(Vec<PathBuf>);
+
+impl Readable {
+    fn open(under: &Path) -> Self {
+        let closed: Vec<PathBuf> = fs::read_dir(under)
+            .into_iter()
+            .flatten()
+            .flatten()
+            .map(|e| e.path())
+            .filter(|p| fs::symlink_metadata(p).is_ok_and(|m| m.is_dir() && m.permissions().mode() & 0o777 == 0))
+            .collect();
+        for p in &closed {
+            let _ = fs::set_permissions(p, fs::Permissions::from_mode(0o555));
+        }
+        Self(closed)
+    }
+}
+
+impl Drop for Readable {
+    fn drop(&mut self) {
+        for p in &self.0 {
+            let _ = fs::set_permissions(p, fs::Permissions::from_mode(0));
+        }
+    }
+}
+
 #[derive(Clone)]
 pub struct World {
     inner: Arc<Inner>,
@@ -880,6 +907,8 @@ impl World {
                 ok("")
             }
             "snapraid" => {
+                // kuramori は root で SnapRAID を動かすので、マウントしていないフォルダ（モード 000）も調べられる。
+                let _root = Readable::open(&self.paths().at("/mnt/disks"));
                 let out = std::process::Command::new(snapraid())
                     .arg("--test-skip-device")
                     // 既定では HDD での物理的な並び順でパリティに割り当てるので、同じ位置に来るファイルが環境で変わる。

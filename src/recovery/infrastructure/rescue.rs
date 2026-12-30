@@ -152,10 +152,10 @@ pub fn restore_disk(env: &Env, slot: DiskSlot) -> Outcome<Vec<String>> {
     leftover(&fixed, &checked, "check", |d| d == name)
 }
 
-pub fn rebuild_parity(env: &Env) -> Outcome<Vec<String>> {
-    let fixed = parity_state::rebuild(env)?;
-    flush(env, &DiskSlot::PARITY1.name())?;
-    let checked = parity_state::check(env)?;
+pub fn rebuild_parity(env: &Env, slot: DiskSlot) -> Outcome<Vec<String>> {
+    let fixed = parity_state::rebuild(env, &[slot])?;
+    flush(env, &slot.name())?;
+    let checked = parity_state::check(env, &[slot])?;
     leftover(&fixed, &checked, "check", |_| true)
 }
 

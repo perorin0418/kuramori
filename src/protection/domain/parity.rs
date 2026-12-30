@@ -4,5 +4,11 @@
 pub struct Parity;
 
 impl Parity {
-    pub const NAME: &'static str = "parity";
+    /// レベル 1 は `parity`、レベル n は `n-parity`。
+    pub fn name(level: u32) -> String {
+        match level {
+            1 => "parity".to_string(),
+            n => format!("{n}-parity"),
+        }
+    }
 }

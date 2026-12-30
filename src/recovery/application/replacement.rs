@@ -1,6 +1,13 @@
 //! HDD の交換を、決まった順で進める（INV-0409-ORDER）。
 
 use super::restore::Restore;
+use super::tolerance;
+use crate::confirmation::application::confirmation::Confirmation;
+use crate::confirmation::domain::confirmed_operation::GuardedOperation;
+use crate::protection::application::change_guard::layout_change;
+use crate::provisioning::domain::layout_change::ChangeState;
+use crate::recovery::domain::shared::ConfirmedOperation;
+use serde::{Deserialize, Serialize};
 use crate::foundation::domain::problem::{Outcome, Problem};
 use crate::foundation::infrastructure::env::{Env, random_hex};
 use crate::foundation::infrastructure::store::{self, Lock};
@@ -22,6 +29,17 @@ use crate::recovery::domain::recovery_run::{ParityRebuild, RecoveryRun, Recovery
 use crate::recovery::domain::shared::{DiskSlot, OperationRecord};
 use std::path::PathBuf;
 
+/// 確認を待っている、あきらめて交換を始める依頼。
+#[derive(Serialize, Deserialize)]
+struct AbortGiveUp {
+    slot: DiskSlot,
+    confirmation_id: String,
+}
+
+fn give_up_key(slot: DiskSlot) -> String {
+    format!("abort-give-up:{slot}")
+}
+
 #[derive(Clone)]
 pub struct Replacement {
     env: Env,
@@ -32,6 +50,7 @@ pub struct Replacement {
     hold: Hold,
     health: Health,
     restore: Restore,
+    confirmation: Confirmation,
 }
 
 impl Replacement {
@@ -44,6 +63,7 @@ impl Replacement {
             hold: Hold::new(env.clone()),
             health: Health::new(env.clone()),
             restore: Restore::new(env.clone()),
+            confirmation: Confirmation::new(env.clone()),
             env,
         }
     }
@@ -82,23 +102,48 @@ impl Replacement {
         Ok(all)
     }
 
-    /// 交換の対象のほかに欠けていれば、始めない（INV-0407）。
-    fn refuse_two(&self, slot: DiskSlot) -> Outcome<()> {
-        let others: Vec<String> = self.pool.missing()?.into_iter().filter(|s| *s != slot).map(|s| s.to_string()).collect();
-        if others.is_empty() {
-            return Ok(());
-        }
+    /// 欠けがパリティの台数を超えれば、始めない（INV-0407）。
+    fn refuse_too_many(&self, slot: DiskSlot) -> Outcome<()> {
+        let Some(others) = tolerance::exceeded(&self.env, slot)? else { return Ok(()) };
+        let parity = self.inventory.register()?.unwrap_or_default().parity_slots().len();
+        let others: Vec<String> = others.iter().map(DiskSlot::name).collect();
         Err(Problem::new(
             format!(
-                "{slot} のほかに {} も欠けています。この構成で復元できるのは 1 台までなので、2 台以上が欠けたままでは復元できないことがあります。",
-                others.join("、")
+                "{slot} のほかに {} も欠けています。この構成で復元できるのは {parity} 台までなので、{} 台以上が欠けたままでは復元できないことがあります。",
+                others.join("、"),
+                parity + 1
             ),
             "まず、欠けている HDD の接続と電源を確認してください。戻らなければ、残った HDD のファイルを、/srv/pool から別の場所へコピーしてください（読み取り専用で読めます。例：Pi の端末で cp -a /srv/pool/. <コピー先>/）。",
         ))
     }
 
+    /// 中止中の変更が HDD の故障で sync できない。
+    fn abort_blocked(&self) -> Outcome<bool> {
+        let aborting = layout_change(self.env.clone()).current()?.is_some_and(|c| c.state == ChangeState::Aborting);
+        Ok(aborting && !self.eligible()?.is_empty())
+    }
+
+    /// 構成の変更が終わっていない間は、始めない（INV-0411）。
+    fn refuse_during_change(&self) -> Outcome<()> {
+        let open = layout_change(self.env.clone()).current()?.is_some_and(|c| !c.state.is_over());
+        if open && !self.abort_blocked()? {
+            return Err(Problem::new(
+                "構成の変更中なので、HDD の交換は始められません。",
+                "構成の変更が終わるのを待ってから、もう一度始めてください。",
+            ));
+        }
+        Ok(())
+    }
+
     pub fn begin(&self, slot: DiskSlot) -> Outcome<()> {
         let _lock = self.lock()?;
+        self.check_begin(slot)?;
+        self.refuse_too_many(slot)?;
+        self.start(slot, vec![])
+    }
+
+    /// 始められる状態かを、台数の条件を除いて確かめる。
+    fn check_begin(&self, slot: DiskSlot) -> Outcome<()> {
         match self.current()? {
             Some(r) if r.is_open() => {
                 return Err(Problem::new("別の交換が終わっていません。", "その交換を最後まで進めるか、取りやめてください。"));
@@ -116,11 +161,14 @@ impl Replacement {
         if Trial::new(self.env.clone()).current()?.state == SetupState::Testing {
             return Err(Problem::new("動作の試験が動いています。", "試験が終わってから始めてください。"));
         }
-        let gone = self.pool.missing()?.contains(&slot);
-        if !gone && !self.health.has_sign(slot)? {
+        self.refuse_during_change()?;
+        if !self.pool.missing()?.contains(&slot) && !self.health.has_sign(slot)? {
             return Err(Problem::new(format!("{slot} は正常なので、交換できません。"), "交換できるのは、欠けている HDD か、故障の兆候がある HDD だけです。"));
         }
-        self.refuse_two(slot)?;
+        Ok(())
+    }
+
+    fn start(&self, slot: DiskSlot, given_up_files: Vec<String>) -> Outcome<()> {
         let register = self.inventory.register()?.unwrap_or_default();
         let old = register
             .disks
@@ -134,7 +182,7 @@ impl Replacement {
             old: old.identity.clone(),
             removed: vec![old.uuid.clone()],
             removed_disks: vec![old.identity.clone()],
-            by_sign: !gone,
+            by_sign: !self.pool.missing()?.contains(&slot),
             can_unplug: false,
             initialization_id: String::new(),
             registered: false,
@@ -142,11 +190,58 @@ impl Replacement {
             file_bytes: 0,
             settled: false,
             reason: String::new(),
+            given_up: !given_up_files.is_empty(),
+            given_up_files,
         };
         self.save(&r)?;
         self.hold.raise_recovering(&r.id)?;
         self.pool.begin_replacing(slot, &r.id)?;
         self.step(r)
+    }
+
+    fn give_up_path(&self) -> PathBuf {
+        self.env.paths.var("abort-giveup.json")
+    }
+
+    /// 中止中の変更で台数の条件のために交換を始められないとき、あきらめて始められる割り当て名か（INV-0407）。
+    pub fn can_abort_give_up(&self, slot: DiskSlot) -> Outcome<bool> {
+        Ok(self.abort_blocked()? && self.eligible()?.contains(&slot) && tolerance::exceeded(&self.env, slot)?.is_some())
+    }
+
+    /// 確認を待っている、あきらめて始める依頼の割り当て名。
+    pub fn abort_give_up_waiting(&self) -> Outcome<Option<DiskSlot>> {
+        let Some(w) = store::load::<AbortGiveUp>(&self.give_up_path())? else { return Ok(None) };
+        Ok(self.confirmation.is_waiting(&w.confirmation_id)?.then_some(w.slot))
+    }
+
+    /// 復元をあきらめて交換を始めるための確認コードを出す。受け入れの確認コードとは別のもの。
+    pub fn request_abort_give_up(&self, slot: DiskSlot) -> Outcome<()> {
+        let _lock = self.lock()?;
+        self.check_begin(slot)?;
+        if !self.can_abort_give_up(slot)? {
+            return Err(Problem::new(
+                format!("{slot} は、復元をあきらめずに交換を始められます。"),
+                "画面の「交換」で、そのまま始めてください。",
+            ));
+        }
+        let display = format!("{slot} の復元をあきらめて、交換を始めます。{slot} のすべてのファイルは復元できません。");
+        let operation = ConfirmedOperation { operation: GuardedOperation::Restore, key: give_up_key(slot), display };
+        let confirmation_id = self.confirmation.request(operation)?;
+        store::save(&self.give_up_path(), &AbortGiveUp { slot, confirmation_id })
+    }
+
+    pub fn confirm_abort_give_up(&self, code: &str) -> Outcome<()> {
+        let _lock = self.lock()?;
+        let w: AbortGiveUp = store::load(&self.give_up_path())?
+            .ok_or_else(|| Problem::new("確認を待っている依頼がありません。", "画面の「交換」から、もう一度依頼してください。"))?;
+        self.confirmation.confirm(&w.confirmation_id, code, true)?;
+        self.check_begin(w.slot)?;
+        self.confirmation.consume(&w.confirmation_id, GuardedOperation::Restore, &give_up_key(w.slot))?;
+        store::remove(&self.give_up_path())?;
+        let mut lost = vec![format!("{} のすべてのファイル", w.slot)];
+        lost.extend(self.restore.lost_with(w.slot)?);
+        tolerance::waive(&self.env, [w.slot])?;
+        self.start(w.slot, lost)
     }
 
     /// 進められるところまで進める。5 秒ごとと、操作の後に呼ぶ。
@@ -209,7 +304,8 @@ impl Replacement {
                         self.health.check()?;
                         self.pool.attach(r.slot)?;
                         r.state = ReplacementState::Initialized;
-                        self.save(&r)
+                        self.save(&r)?;
+                        self.step(r)
                     }
                     Some(i) if i.is_open() => Ok(()),
                     other => {
@@ -218,6 +314,12 @@ impl Replacement {
                         self.save(&r)
                     }
                 }
+            }
+            // 復元をあきらめて始めた交換は、初期化が済んだら、復元できないものを示して受け入れを待つ。
+            ReplacementState::Initialized if !r.given_up_files.is_empty() => {
+                r.recovery_id = self.restore.give_up(self.scope(r.slot)?, &r.id, r.given_up_files.clone())?;
+                r.state = ReplacementState::Restoring;
+                self.save(&r)
             }
             ReplacementState::Restoring => {
                 let Some(run) = self.restore.current()?.filter(|x| x.id == r.recovery_id) else { return Ok(()) };
@@ -253,6 +355,9 @@ impl Replacement {
         } else {
             OperationOutcome::Succeeded
         };
+        // あきらめた後は、残りの欠けている HDD の交換に、台数の条件を当てはめない（INV-0407）。
+        let others = if r.given_up && r.state == ReplacementState::Completed { self.pool.missing()? } else { vec![] };
+        tolerance::settle(&self.env, r.slot, others)?;
         self.journal.append(OperationRecord {
             id: r.run_id.clone(),
             kind: OperationKind::Replacement,
@@ -304,7 +409,7 @@ impl Replacement {
         self.capacity(&r)?.check(disk.identity.capacity)?;
         // シリアルが重複する HDD は、1 台だけを接続して初期化するので、ほかの HDD は数えない。
         if !disk.serial_clash {
-            self.refuse_two(r.slot)?;
+            self.refuse_too_many(r.slot)?;
         }
         let i = self.initialize.request(r.slot, disk_key, Purpose::Replacement(r.id.clone()))?;
         r.initialization_id = i.id;
@@ -317,7 +422,7 @@ impl Replacement {
         let r = self.open()?;
         let i = self.initialize.current()?.filter(|i| i.id == r.initialization_id);
         if i.is_some_and(|i| !i.seen.serial_clash)
-            && let Err(p) = self.refuse_two(r.slot)
+            && let Err(p) = self.refuse_too_many(r.slot)
         {
             // 確認の後に別の HDD が欠けた。書き込まずに取り消す。
             self.initialize.abandon(&r.initialization_id, &p)?;
@@ -331,7 +436,7 @@ impl Replacement {
 
     fn scope(&self, slot: DiskSlot) -> Outcome<Scope> {
         let uuid = self.pool.layout()?.entries.get(&slot).map(|e| e.uuid.clone()).unwrap_or_default();
-        Ok(if slot.is_parity() { Scope::Parity(ParityRebuild { uuid }) } else { Scope::Disk { slot, uuid } })
+        Ok(if slot.is_parity() { Scope::Parity(ParityRebuild { uuid, slot }) } else { Scope::Disk { slot, uuid } })
     }
 
     /// 復元（パリティなら再作成）を依頼する。
@@ -341,7 +446,7 @@ impl Replacement {
         if r.state != ReplacementState::Initialized {
             return Err(Problem::new("交換用の HDD の初期化が済んでいないか、復元をもう依頼しています。", "画面を開き直して、次にすることを確認してください。"));
         }
-        self.restore.check_mounts()?;
+        self.restore.check_mounts_for(Some(r.slot))?;
         // 1 台だけを接続して初期化したときに書けなかった、対応表のコピーを書き直す。
         self.inventory.update_ports(&self.inventory.survey()?)?;
         r.recovery_id = self.restore.request_for_replacement(self.scope(r.slot)?, &r.id)?;
@@ -356,14 +461,14 @@ impl Replacement {
         if !matches!(r.state, ReplacementState::Initialized | ReplacementState::Restoring) {
             return Err(Problem::new("まだ復元の段階ではありません。", "画面を開き直してください。"));
         }
-        let others: Vec<DiskSlot> = self.pool.missing()?.into_iter().filter(|s| *s != r.slot).collect();
-        if others.is_empty() {
+        if tolerance::exceeded(&self.env, r.slot)?.is_none() {
             return Err(Problem::new("ほかの HDD はそろっているので、復元を始められます。", "「復元を依頼する」を押してください。"));
         }
         let mut lost = vec![format!("{} のすべてのファイル", r.slot)];
         lost.extend(self.restore.lost_with(r.slot)?);
         r.recovery_id = self.restore.give_up(self.scope(r.slot)?, &r.id, lost)?;
         r.state = ReplacementState::Restoring;
+        r.given_up = true;
         self.save(&r)
     }
 

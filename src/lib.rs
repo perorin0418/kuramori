@@ -151,6 +151,7 @@ pub mod recovery {
     pub mod application {
         pub mod restore;
         pub mod replacement;
+        pub mod tolerance;
         pub mod service;
     }
     pub mod infrastructure {

@@ -51,17 +51,17 @@ fn io(path: &Path, e: std::io::Error) -> Problem {
     Problem::new(format!("{} を扱えません: {e}", path.display()), "HDD の接続を確認してください。")
 }
 
-/// 移すファイルの合計のバイト数（同じ実体を指すハードリンクは 1 回だけ数える）。
-pub fn needed_bytes(from: &Path) -> Outcome<u64> {
+/// 移すファイルの相対パスと大きさ（同じ実体を指すハードリンクは 1 回だけ）。
+pub fn files(from: &Path) -> Outcome<Vec<(String, u64)>> {
     let mut seen = std::collections::BTreeSet::new();
-    let mut total = 0;
+    let mut found = vec![];
     for path in walk(from)? {
         let meta = fs::symlink_metadata(from.join(&path)).map_err(|e| io(from, e))?;
         if meta.is_file() && seen.insert((meta.dev(), meta.ino())) {
-            total += meta.len();
+            found.push((path.to_string_lossy().into_owned(), meta.len()));
         }
     }
-    Ok(total)
+    Ok(found)
 }
 
 /// 一時の名前と同じ形のファイルがあれば、そのパス。
@@ -291,8 +291,8 @@ pub fn remove_copies(env: &Env, mounted: &dyn Fn(&Path) -> bool) -> Outcome<()> 
         }
         let copy = e.to.join(&e.path);
         for path in [PathBuf::from(format!("{}{SUFFIX}", copy.display())), copy.clone()] {
-            // 元が残っているものだけを消す。
-            if exists(&path) && (path != copy || exists(&manifest.from.join(&e.path)) || !mounted(&manifest.from)) {
+            // 元が残っているものだけを消す。同じ名前のフォルダは、書きかけではないので消さない。
+            if exists(&path) && !path.is_dir() && (path != copy || exists(&manifest.from.join(&e.path)) || !mounted(&manifest.from)) {
                 fs::remove_file(&path).map_err(|x| io(&path, x))?;
             }
         }

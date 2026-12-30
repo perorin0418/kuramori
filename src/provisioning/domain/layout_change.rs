@@ -118,6 +118,15 @@ pub struct LayoutChange {
     /// 確認のときに示した故障の兆候と欠けているパリティ用。増えたら確認し直す。
     #[serde(default)]
     pub shown: BTreeSet<String>,
+    /// パリティ用の番号の付け替えで、別のレベルのパリティを書き込み始めた割り当て名。
+    #[serde(default)]
+    pub rewriting: Option<DiskSlot>,
+    /// 中止の中で、欠けた HDD の交換を待っている。そろったら、続きを自動で行う。
+    #[serde(default)]
+    pub waiting: bool,
+    /// 中止の中の sync が件数の上限を超えたので、確認を待っている。
+    #[serde(default)]
+    pub asked: bool,
 }
 
 fn refuse(cause: &str, next: &str) -> Problem {
@@ -358,14 +367,36 @@ pub fn warnings(kind: ChangeKind, parity_after: usize, signs: &[String], missing
     list
 }
 
-/// 取り外すデータ用のファイルを、残りのデータ用に移せるか。`needed` は移すバイト数、`free` は残りの空きの合計。
-pub fn check_space(needed: u64, free: u64) -> Outcome<()> {
-    if needed > free {
+/// 取り外すデータ用のファイルを、残りのデータ用に移せるか。`files` は移すファイルと大きさ、`free` は残りの
+/// それぞれの HDD の空き。足りないときは、あと要る量を示す。
+pub fn check_space(files: &[(String, u64)], free: &[u64]) -> Outcome<()> {
+    let needed: u64 = files.iter().map(|(_, size)| *size).sum();
+    let total: u64 = free.iter().sum();
+    if needed > total {
         return Err(refuse(
-            &format!("残りのデータ用の空きが足りません。移すのに {needed} バイト必要ですが、空きは {free} バイトです。"),
-            "先に、データ用の HDD を追加するか、ファイルを削除してください。",
+            &format!(
+                "残りのデータ用の空きが足りません。あと {} バイト必要です（移すのは {} バイト、空きは {} バイト）。",
+                grouped(needed - total),
+                grouped(needed),
+                grouped(total)
+            ),
+            "ファイルを削除するか、データ用の HDD を追加してください。",
+        ));
+    }
+    let largest = free.iter().copied().max().unwrap_or_default();
+    if let Some((path, size)) = files.iter().find(|(_, size)| *size > largest) {
+        return Err(refuse(
+            &format!("{path} が入る空きのあるデータ用がありません。あと {} バイトの入る空きが必要です。", grouped(size - largest)),
+            "そのファイルが入る空きのあるデータ用の HDD を追加してください。",
         ));
     }
     Ok(())
+}
+
+/// 3 桁ごとに区切る。
+fn grouped(n: u64) -> String {
+    let digits = n.to_string();
+    let parts: Vec<&str> = digits.as_bytes().rchunks(3).rev().filter_map(|c| std::str::from_utf8(c).ok()).collect();
+    parts.join(",")
 }
 

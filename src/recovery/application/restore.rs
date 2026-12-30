@@ -11,10 +11,12 @@ use crate::journal::domain::operation_record::{OperationKind, OperationOutcome};
 use crate::protection::application::hold::Hold;
 use crate::protection::application::parity_state;
 use crate::protection::application::trial::Trial;
+use crate::protection::application::change_guard::layout_change;
 use crate::protection::domain::change_set::ChangeKind;
 use crate::protection::domain::sync_hold::{HoldReason, ReleasedBy};
 use crate::protection::infrastructure::snapraid;
 use crate::provisioning::application::pool::Pool;
+use crate::recovery::application::tolerance;
 use crate::recovery::domain::disk_replacement::DiskReplacement;
 use crate::recovery::domain::recovery_run::{RecoveryRun, RecoveryState, Scope, Target, TargetState};
 use crate::recovery::domain::shared::{ConfirmedOperation, DiskSlot, OperationRecord};
@@ -23,7 +25,9 @@ use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
 use std::path::PathBuf;
 
-const UNFINISHED_PARITY: &str = "parity1 のパリティ（再作成が済んでいません）";
+fn unfinished_parity(slot: DiskSlot) -> String {
+    format!("{slot} のパリティ（再作成が済んでいません）")
+}
 
 /// 復元できる見込みのファイルの一覧。
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -94,13 +98,25 @@ impl Restore {
         Ok(last.map(|r| (r.id.clone(), Some(r.at))).unwrap_or_default())
     }
 
-    /// 5 台が正しい UUID でマウントされていて、読めるか（INV-0417）。
+    /// すべての HDD が正しい UUID でマウントされていて、読めるか（INV-0417）。
     pub fn check_mounts(&self) -> Outcome<()> {
+        self.check_mounts_for(None)
+    }
+
+    /// `target` の交換の中の復元では、パリティの台数で復元できる範囲の欠けは、あってよい（INV-0407）。
+    pub fn check_mounts_for(&self, target: Option<DiskSlot>) -> Outcome<()> {
+        let tolerated: Vec<DiskSlot> = match target {
+            Some(t) if tolerance::exceeded(&self.env, t)?.is_none() => {
+                self.pool.missing()?.into_iter().filter(|s| *s != t).collect()
+            }
+            _ => vec![],
+        };
         let states = self.pool.states()?;
         let bad: Vec<String> = self
             .pool
             .slots()
             .iter()
+            .filter(|slot| !tolerated.contains(slot))
             .filter_map(|slot| match states.iter().find(|(s, _)| s == slot) {
                 Some((_, st)) if st.is_ready() => None,
                 Some((_, st)) => Some(format!("{slot}（{}）", st.describe())),
@@ -118,6 +134,7 @@ impl Restore {
 
     /// 最後の sync の時点にあって、今は無いファイルを調べる。
     pub fn search(&self) -> Outcome<Candidates> {
+        self.refuse_during_change()?;
         let Some(_running) = snapraid::attempt(&self.env)? else {
             return Err(Problem::new("sync か scrub が動いています。", "終わってから、もう一度調べてください。"));
         };
@@ -184,15 +201,27 @@ impl Restore {
         if targets.is_empty() {
             return Err(Problem::new("復元するファイルが選ばれていません。", "一覧から 1 つ以上選んでください。"));
         }
+        self.refuse_during_change()?;
         self.check_mounts()?;
         let targets = targets.iter().map(|(d, p)| Target::new(d, p)).collect();
         let id = random_hex(8);
         self.begin(Scope::Files, &id.clone(), id, targets, for_trial)
     }
 
+    /// 構成の変更が終わっていない間は、削除したファイルを復元しない（INV-0411）。
+    fn refuse_during_change(&self) -> Outcome<()> {
+        if layout_change(self.env.clone()).current()?.is_some_and(|c| !c.state.is_over()) {
+            return Err(Problem::new(
+                "構成の変更中なので、削除したファイルの復元は始められません。",
+                "構成の変更が終わるのを待ってから、もう一度始めてください。",
+            ));
+        }
+        Ok(())
+    }
+
     /// 交換の中の復元を依頼する。停止の ID には、交換の ID を使う。
     pub fn request_for_replacement(&self, scope: Scope, work_id: &str) -> Outcome<String> {
-        self.check_mounts()?;
+        self.check_mounts_for(scope.slot())?;
         let id = random_hex(8);
         self.begin(scope, work_id, id.clone(), vec![], false)?;
         Ok(id)
@@ -450,12 +479,12 @@ impl Restore {
 
     /// 書き込みの直前に、マウントと対象を確かめる。
     fn prepare(&self, run: &mut RecoveryRun) -> Outcome<()> {
-        self.check_mounts()?;
+        self.check_mounts_for(run.scope.slot())?;
         self.hold.raise_recovering(&run.work_id)?;
         let expected = match &run.scope {
             Scope::Files => None,
             Scope::Disk { slot, uuid } => Some((*slot, uuid.clone())),
-            Scope::Parity(p) => Some((DiskSlot::PARITY1, p.uuid.clone())),
+            Scope::Parity(p) => Some((p.slot, p.uuid.clone())),
         };
         if let Some((slot, uuid)) = expected
             && self.pool.layout()?.entries.get(&slot).is_none_or(|e| e.uuid != uuid)
@@ -504,8 +533,8 @@ impl Restore {
                 rescue::set_owner_of_disk(&self.env, &owner, slot)?;
                 rescue::flush(&self.env, &slot.name())
             }
-            Scope::Parity(_) => {
-                run.lost = rescue::rebuild_parity(&self.env)?;
+            Scope::Parity(p) => {
+                run.lost = rescue::rebuild_parity(&self.env, p.slot)?;
                 Ok(())
             }
         }
@@ -602,7 +631,7 @@ impl Restore {
                     Scope::Disk { slot, .. } if run.lost.is_empty() => {
                         run.lost = vec![format!("{slot} の、検証が済んでいないすべてのファイル")];
                     }
-                    Scope::Parity(_) if run.lost.is_empty() => run.lost = vec![UNFINISHED_PARITY.into()],
+                    Scope::Parity(p) if run.lost.is_empty() => run.lost = vec![unfinished_parity(p.slot)],
                     _ => {}
                 }
                 self.leave(run)?;
@@ -626,7 +655,11 @@ impl Restore {
 
     /// `slot` の復元をあきらめると一緒に復元できなくなる、ほかの欠けている HDD のファイル。
     pub fn lost_with(&self, slot: DiskSlot) -> Outcome<Vec<String>> {
-        let others = self.pool.missing()?.into_iter().filter(|s| *s != slot);
+        // パリティの台数で復元できる欠けは、復元できないものに数えない。
+        if tolerance::count(&self.env, slot)?.is_none() {
+            return Ok(vec![]);
+        }
+        let others = self.pool.missing()?.into_iter().filter(|s| *s != slot && s.is_data());
         Ok(others.map(|s| format!("{s} のすべてのファイル（{slot} が無いと、{s} も復元できないため）")).collect())
     }
 

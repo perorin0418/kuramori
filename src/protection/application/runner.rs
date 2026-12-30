@@ -255,6 +255,10 @@ impl Runner {
         Ok(Some(RunState::Skipped(SyncSkip::Missing(missing))))
     }
 
+    fn parity_slots(&self) -> Vec<crate::inventory::domain::disk_identity::DiskSlot> {
+        self.pool.slots().into_iter().filter(|s| s.is_parity()).collect()
+    }
+
     fn try_sync(&self, mode: &SyncMode) -> Outcome<RunState> {
         if let Some(state) = self.check()? {
             return Ok(state);
@@ -262,7 +266,7 @@ impl Runner {
         let mut compared = self.compare(mode)?;
         let unfinished = parity_state::is_unfinished(&self.env);
         if unfinished && compared.is_ok() {
-            let rebuilt = parity_state::rebuild(&self.env)?;
+            let rebuilt = parity_state::rebuild(&self.env, &self.parity_slots())?;
             // 作り直しには長い時間がかかる。その間に変わったかもしれないので、点検も件数の判定もやり直す。
             // HDD が外れて失敗したときに本当の理由を示すため、点検を先に行う。
             if let Some(state) = self.check()? {
@@ -282,7 +286,7 @@ impl Runner {
             return Ok(report.failure("sync").into());
         }
         if unfinished {
-            let checked = parity_state::check(&self.env)?;
+            let checked = parity_state::check(&self.env, &self.parity_slots())?;
             if !checked.ok() {
                 let files: Vec<String> = checked.damaged().into_iter().map(|(disk, path)| format!("{disk}: {path}")).collect();
                 if !files.is_empty() {

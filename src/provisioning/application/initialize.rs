@@ -319,7 +319,7 @@ impl Initialize {
         let survey = self.inventory.survey()?;
         let again = "HDD の接続を確認してから、構成の変更の依頼からやり直してください。";
         let disk = survey.find(&seen.identity).ok_or_else(|| Problem::new("確認した HDD が見つかりません。", again))?;
-        if let Some(why) = survey.refusal(disk) {
+        if let Some(why) = survey.refusal_in_place(disk) {
             return Err(Problem::new(format!("書き込まずに中止しました。{why}"), again));
         }
         if disk.found != seen.found || disk.uuids != seen.uuids {

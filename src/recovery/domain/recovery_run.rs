@@ -5,10 +5,16 @@ use crate::foundation::domain::timestamp::Timestamp;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
-/// パリティの再作成。書き込む先は、交換した parity1 だけとする。
+/// パリティの再作成。書き込む先は、交換したパリティ用だけとする。
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ParityRebuild {
     pub uuid: String,
+    #[serde(default = "first_parity")]
+    pub slot: DiskSlot,
+}
+
+fn first_parity() -> DiskSlot {
+    DiskSlot::PARITY1
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -27,7 +33,7 @@ impl Scope {
         match self {
             Self::Files => None,
             Self::Disk { slot, .. } => Some(*slot),
-            Self::Parity(_) => Some(DiskSlot::PARITY1),
+            Self::Parity(p) => Some(p.slot),
         }
     }
 }
@@ -171,7 +177,7 @@ impl RecoveryRun {
         match &self.scope {
             Scope::Files => format!("削除したファイル {} 件の復元", self.targets.len()),
             Scope::Disk { slot, .. } => format!("交換した {slot} への復元"),
-            Scope::Parity(_) => "parity1 のパリティの再作成".into(),
+            Scope::Parity(p) => format!("{} のパリティの再作成", p.slot),
         }
     }
 }

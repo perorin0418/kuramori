@@ -61,6 +61,13 @@ pub struct Request {
     pub disk_key: Option<String>,
 }
 
+/// 元の構成に戻した結果。
+enum Restored {
+    Done,
+    Waiting,
+    Ask(String),
+}
+
 #[derive(Clone)]
 pub struct Change {
     env: Env,
@@ -193,15 +200,15 @@ impl Change {
         Ok(found.into_iter().take(5).collect())
     }
 
-    /// 取り外すデータ用のファイルの量と、残りのデータ用に使える空き。
-    fn space(&self, target: DiskSlot, data: &[DiskSlot]) -> Outcome<(u64, u64)> {
-        let needed = evacuation::needed_bytes(&self.env.paths.disk(&target.name()))?;
+    /// 取り外すデータ用のファイルと大きさ、残りのデータ用のそれぞれに使える空き。
+    fn space(&self, target: DiskSlot, data: &[DiskSlot]) -> Outcome<(Vec<(String, u64)>, Vec<u64>)> {
+        let files = evacuation::files(&self.env.paths.disk(&target.name()))?;
         let minfree = self.build.current()?.map(|b| b.minfree).unwrap_or_default();
-        let mut free = 0;
+        let mut free = vec![];
         for slot in data.iter().filter(|s| **s != target) {
-            free += self.free(*slot)?.saturating_sub(minfree);
+            free.push(self.free(*slot)?.saturating_sub(minfree));
         }
-        Ok((needed, free))
+        Ok((files, free))
     }
 
     fn free(&self, slot: DiskSlot) -> Outcome<u64> {
@@ -224,10 +231,8 @@ impl Change {
         };
         check_target(r.kind, target, &slots)?;
         let parity: Vec<DiskSlot> = register.parity_slots();
-        // 欠けたパリティ用を取り外すときは、そのほかのパリティ用が 1 台以上残っていること。
-        let healthy_missing: Vec<DiskSlot> = conditions.missing_parity.clone();
-        if r.kind == ChangeKind::RemoveParity && healthy_missing.iter().any(|s| *s != target) && renumber(target, &slots).is_some() {
-            return Err(Problem::new("欠けたパリティ用があるので、番号の付け替えになる取り外しはできません。", "先に、欠けたパリティ用の交換か取り外しをしてください。"));
+        if r.kind == ChangeKind::RemoveParity {
+            check_parity_removal(target, &slots, &conditions.missing_parity)?;
         }
         let mut capacities: BTreeMap<DiskSlot, DiskCapacity> =
             register.disks.iter().map(|(s, d)| (*s, d.identity.capacity)).collect();
@@ -239,7 +244,7 @@ impl Change {
                 .iter()
                 .find(|d| d.identity.key() == key)
                 .ok_or_else(|| Problem::new("選んだ HDD が、初期化できる HDD の中に見つかりません（OS のディスクは選べません）。", "HDD の接続を確認し、調べ直してから選んでください。"))?;
-            if let Some(why) = survey.refusal(disk) {
+            if let Some(why) = survey.refusal_in_place(disk) {
                 return Err(Problem::new(why, "別の HDD を選ぶか、示された手順のとおりにしてから、調べ直してください。"));
             }
             capacities.insert(target, disk.identity.capacity);
@@ -259,8 +264,8 @@ impl Change {
                     ));
                 }
             }
-            let (needed, free) = self.space(target, &register.data_slots())?;
-            check_space(needed, free)?;
+            let (files, free) = self.space(target, &register.data_slots())?;
+            check_space(&files, &free)?;
         }
         let parity_after = match r.kind {
             ChangeKind::AddParity => parity.len() + 1,
@@ -285,6 +290,9 @@ impl Change {
             resume_to: None,
             reason: None,
             shown,
+            rewriting: None,
+            waiting: false,
+            asked: false,
         };
         let display = self.describe(&c, parity_after, &signs, &conditions.missing_parity)?;
         c.run_id = self.journal.begin(OWNER, OperationKind::LayoutChange, self.target_text(&c), &c.id)?.id;
@@ -347,6 +355,14 @@ impl Change {
                 return Err(Problem::new("HDD にデータが入っています。", "中身を確認して、「退避済みか不要」を選んでから、確認コードを入れてください。"));
             }
             also = !disk.has_serial() || disk.identity.serial.trim().eq_ignore_ascii_case(serial.trim());
+        }
+        // 中止の中の sync が件数の上限を超えたときの確認。
+        if c.state == ChangeState::Aborting && c.asked {
+            self.confirmation.confirm(&c.confirmation_id, code, true)?;
+            self.confirmation.consume(&c.confirmation_id, GuardedOperation::LayoutChange, &key(&c))?;
+            c.asked = false;
+            c.pass_listed = true;
+            return self.save(&c);
         }
         if c.state == ChangeState::Reconfirming {
             self.confirmation.confirm(&c.confirmation_id, code, true)?;
@@ -412,12 +428,59 @@ impl Change {
             Err(_) if c.state == ChangeState::Reconfirming => Ok(()),
             // 新しい構成の sync の後は戻さず、続きから終える。
             Err(p) if !c.can_abort() => Err(p),
+            // 移し終えた後に取り外す HDD が使えなくなったら、中止せずに、やり直しを待つ。
+            Err(p) if self.target_lost(&c)? => {
+                c.reason = Some(p.cause.clone());
+                self.save(&c)?;
+                Err(p)
+            }
             Err(p) => {
-                let why = if self.abort_requested() { "人が中止しました。".to_string() } else { p.cause.clone() };
+                // ほかの HDD が欠けたことで失敗したときは、その HDD の交換を案内する理由にする。
+                let why = if self.abort_requested() {
+                    "人が中止しました。".to_string()
+                } else {
+                    match self.check_disks(&c) {
+                        Err(q) => format!("{}{}", q.cause, q.next),
+                        Ok(()) => p.cause.clone(),
+                    }
+                };
                 self.roll_back(c, &why)?;
                 Err(p)
             }
         }
+    }
+
+    /// ファイルを移して一致を確認した後で、取り外すデータ用が欠けるか、故障の兆候がある。
+    fn target_lost(&self, c: &LayoutChange) -> Outcome<bool> {
+        if c.kind != ChangeKind::RemoveData || c.state != ChangeState::Syncing || self.check_disks(c).is_err() {
+            return Ok(false);
+        }
+        let sign = format!("{}（", c.target);
+        Ok(self.pool.missing()?.contains(&c.target) || self.guard.signs()?.iter().any(|s| s.starts_with(&sign)))
+    }
+
+    /// 1 分ごとの点検。止まっている変更に中止の条件があれば中止し、開いているファイルを待っていた追加は、続ける。
+    pub fn inspect(&self) -> Outcome<()> {
+        let Some(c) = self.current()? else { return Ok(()) };
+        if !c.state.is_running() || c.state == ChangeState::Reconfirming || self.is_running_now() {
+            return Ok(());
+        }
+        // 中止の中で欠けた HDD を待っていた変更は、そろって復元が終わったら、元の構成の sync を実行する。
+        if c.state == ChangeState::Aborting {
+            if c.waiting && self.pool.missing()?.is_empty() && !self.guard.held_for_recovery()? {
+                return self.run(&c.id);
+            }
+            return Ok(());
+        }
+        let joining = c.kind == ChangeKind::AddData && c.state == ChangeState::Integrating && self.open_files()?.is_empty();
+        if joining || (c.can_abort() && self.check_disks(&c).is_err()) {
+            return self.run(&c.id);
+        }
+        Ok(())
+    }
+
+    fn removing_lost_parity(&self, c: &LayoutChange) -> Outcome<bool> {
+        Ok(c.kind == ChangeKind::RemoveParity && self.pool.missing()?.contains(&c.target))
     }
 
     /// 対象のほかに欠けた HDD があれば、中止する。
@@ -431,6 +494,10 @@ impl Change {
         if !data.is_empty() {
             let names = data.iter().map(DiskSlot::name).collect::<Vec<_>>().join("、");
             return Err(Problem::new(format!("データ用の {names} が欠けたので、中止します。"), format!("中止の後に、{names} の交換をしてください。")));
+        }
+        if c.kind == ChangeKind::RemoveParity {
+            let lost: Vec<DiskSlot> = missing.iter().copied().filter(|s| s.is_parity()).collect();
+            check_parity_removal(c.target, &register.slots(), &lost)?;
         }
         let parity = register.parity_slots();
         if parity.iter().all(|s| missing.contains(s)) && c.kind != ChangeKind::SwapParity && c.kind != ChangeKind::AddParity {
@@ -499,6 +566,11 @@ impl Change {
         let register = self.register()?;
         let missing: Vec<DiskSlot> = self.pool.missing()?.into_iter().filter(DiskSlot::is_parity).collect();
         let signs = self.guard.signs()?;
+        // ファイルを移し終えた後に、取り外す HDD が悪くなっても、止めない。
+        if c.kind == ChangeKind::RemoveData && c.state == ChangeState::Syncing {
+            let target = format!("{}（", c.target);
+            c.shown.extend(signs.iter().filter(|s| s.starts_with(&target)).cloned());
+        }
         let now: Vec<String> = signs.iter().cloned().chain(missing.iter().map(DiskSlot::name)).collect();
         // 作り直す対象のパリティ用は、欠けていてもよい。
         let new: Vec<String> = now.into_iter().filter(|x| !c.shown.contains(x) && *x != c.target.name()).collect();
@@ -521,8 +593,10 @@ impl Change {
             if c.kind.changes_parity() {
                 self.pool.begin_change(&c.id)?;
             }
-            // 始める前の内容で、いったん sync する。
-            self.sync(c, &[])?;
+            // 始める前の内容で、いったん sync する。外すパリティ用が欠けていれば、書き込めないのでしない。
+            if !self.removing_lost_parity(c)? {
+                self.sync(c, &[])?;
+            }
             self.step(c)?;
         }
         if c.state == ChangeState::Initializing {
@@ -546,8 +620,14 @@ impl Change {
                 layout.evacuating = true;
             }
             snapraid_conf::write(&self.env, &layout)?;
-            let renumbered = c.kind == ChangeKind::RemoveParity && renumber(c.target, &self.register()?.slots()).is_some();
-            self.sync(c, force_flags(c.kind, renumbered))?;
+            let registered = self.register()?.slots();
+            let moved = (c.kind == ChangeKind::RemoveParity).then(|| renumber(c.target, &registered)).flatten();
+            if let Some((from, _)) = moved {
+                c.rewriting = Some(from);
+                self.save(c)?;
+            }
+            self.sync(c, force_flags(c.kind, moved.is_some()))?;
+            c.rewriting = None;
             c.synced = true;
             self.save(c)?;
         }
@@ -557,9 +637,27 @@ impl Change {
         if c.state == ChangeState::Integrating && c.kind == ChangeKind::RemoveData {
             evacuation::remove_originals(&self.env)?;
         }
+        if c.state == ChangeState::Integrating && c.kind == ChangeKind::AddData {
+            self.wait_closed(c)?;
+        }
         self.complete(c)?;
         self.step(c)?;
         self.record(c, OperationOutcome::Succeeded)
+    }
+
+    /// 組み込むと接続が切れるので、開いているファイルが無くなるまで待つ。
+    fn wait_closed(&self, c: &mut LayoutChange) -> Outcome<()> {
+        let open = self.open_files()?;
+        if open.is_empty() {
+            return Ok(());
+        }
+        let p = Problem::new(
+            format!("開いているファイルがあるので、追加した HDD を組み込むのを待っています：{}", open.join("、")),
+            "ファイルを閉じてください。1 分ごとに、もう一度試します。",
+        );
+        c.reason = Some(p.cause.clone());
+        self.save(c)?;
+        Err(p)
     }
 
     fn initialize_new(&self, c: &mut LayoutChange) -> Outcome<()> {
@@ -661,12 +759,26 @@ impl Change {
             c.abort(why)?;
             self.save(&c)?;
         }
-        let restored = self.restore(&c, started);
-        if let Err(p) = restored {
-            let run = self.journal.begin(OWNER, OperationKind::LayoutChange, self.target_text(&c), &c.id)?;
-            let ending = Ending::because(format!("中止の後始末が済んでいません。{}", p.cause)).next(p.next.clone());
-            self.journal.finish(OWNER, &run, OperationOutcome::Failed, ending)?;
-            return Err(p);
+        // 追加しようとした HDD は構成に入れないので、抜いてよい。
+        if c.kind.initializes() {
+            c.unplug = c.new_disk.as_ref().map(|d| d.identity.describe());
+        }
+        c.waiting = false;
+        let restored = self.restore(&mut c, started);
+        match restored {
+            Ok(Restored::Done) => {}
+            // 欠けた HDD の交換が終わるまで、中止中のままにする。
+            Ok(Restored::Waiting) => {
+                c.waiting = true;
+                return self.save(&c);
+            }
+            Ok(Restored::Ask(what)) => return self.ask_abort_sync(&mut c, what),
+            Err(p) => {
+                let run = self.journal.begin(OWNER, OperationKind::LayoutChange, self.target_text(&c), &c.id)?;
+                let ending = Ending::because(format!("中止の後始末が済んでいません。{}", p.cause)).next(p.next.clone());
+                self.journal.finish(OWNER, &run, OperationOutcome::Failed, ending)?;
+                return Err(p);
+            }
         }
         let _ = store::remove(&self.abort_path());
         c.finish_abort();
@@ -675,9 +787,19 @@ impl Change {
         self.record(&c, OperationOutcome::Cancelled)
     }
 
-    fn restore(&self, c: &LayoutChange, started: bool) -> Outcome<()> {
+    /// 中止の中の sync が件数の上限を超えたので、確認コードを出して待つ。
+    fn ask_abort_sync(&self, c: &mut LayoutChange, what: String) -> Outcome<()> {
+        let display = format!("{}：中止して元の構成で、件数の上限を超えた変更を、この 1 回だけ sync します。\n{what}", self.target_text(c));
+        let operation = ConfirmedOperation { operation: GuardedOperation::LayoutChange, key: key(c), display };
+        c.confirmation_id = self.confirmation.request(operation)?;
+        c.asked = true;
+        c.reason = Some(what);
+        self.save(c)
+    }
+
+    fn restore(&self, c: &mut LayoutChange, started: bool) -> Outcome<Restored> {
         if !started {
-            return Ok(());
+            return Ok(Restored::Done);
         }
         // 中止の間は書き込みを止める。強制して切断する。
         self.pool.begin_change(&c.id)?;
@@ -705,16 +827,27 @@ impl Change {
         }
         snapraid_conf::write(&self.env, &layout)?;
         let missing = self.pool.missing()?;
-        // データ用が欠けていれば sync しない。交換の復元で、直近の sync の内容に戻す。
-        if !missing.iter().any(DiskSlot::is_data) {
-            match self.guard.sync(abort_flags(c.kind), &c.shown, false) {
-                SyncResult::Done => {}
-                SyncResult::TooMany(what) => return Err(Problem::new(what, "「状態」の画面で、件数の上限を超えた変更を確認してください。")),
+        // 欠けたパリティ用を外す変更の中止は、元の構成でも書き込めないので sync しない。
+        let lost = self.removing_lost_parity(c)?;
+        // 欠けた HDD があるか復元中なら sync できない。交換の復元で、直近の sync の内容に戻した後に sync する。
+        if missing.iter().any(DiskSlot::is_data) || (!lost && !missing.is_empty()) || self.guard.held_for_recovery()? {
+            return Ok(Restored::Waiting);
+        }
+        if !lost {
+            match self.guard.sync(abort_flags(c.kind), &c.shown, c.pass_listed) {
+                SyncResult::Done => c.pass_listed = false,
+                SyncResult::TooMany(what) => return Ok(Restored::Ask(what)),
                 SyncResult::Failed(p) => return Err(p),
             }
         }
         self.pool.end_change(&c.id)?;
-        self.pool.apply()
+        self.pool.apply()?;
+        Ok(Restored::Done)
+    }
+
+    /// 中止中の変更が、別のレベルのパリティを書き込み始めて、まだ sync に成功していない割り当て名。
+    pub fn rewritten_parity(&self) -> Outcome<Option<DiskSlot>> {
+        Ok(self.current()?.filter(|c| c.state == ChangeState::Aborting).and_then(|c| c.rewriting))
     }
 
     /// 起動したとき。HDD の初期化の途中だった変更は、中止にする。ほかは、画面か自動の再開で続ける。
@@ -752,4 +885,24 @@ impl Change {
 /// 確認の照合用の値。
 fn key(c: &LayoutChange) -> String {
     serde_json::to_string(&(c.kind, c.target, c.new_disk.as_ref().map(|d| &d.identity), &c.id)).expect("JSON にできる型")
+}
+
+/// 欠けたパリティ用があるときに外せるのは、欠けたもの自身で、番号の付け替えが無い場合だけ
+/// （付け替えは、無事なパリティ用の書き換えになる）。
+fn check_parity_removal(target: DiskSlot, registered: &[DiskSlot], missing: &[DiskSlot]) -> Outcome<()> {
+    let others: Vec<String> = missing.iter().filter(|s| **s != target).map(DiskSlot::name).collect();
+    if !others.is_empty() {
+        let names = others.join("、");
+        return Err(Problem::new(
+            format!("パリティ用の {names} が欠けているので、この取り外しはできません。"),
+            format!("先に、{names} の交換をしてください。"),
+        ));
+    }
+    if missing.contains(&target) && renumber(target, registered).is_some() {
+        return Err(Problem::new(
+            format!("欠けた {target} を外すと、無事なパリティ用を書き換えることになるので、取り外せません。"),
+            format!("先に、{target} の交換をしてください。"),
+        ));
+    }
+    Ok(())
 }

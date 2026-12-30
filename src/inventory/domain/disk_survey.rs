@@ -80,6 +80,23 @@ pub struct DiskSurvey {
 impl DiskSurvey {
     /// 初期化の対象にできない理由。できるなら None。
     pub fn refusal(&self, disk: &SurveyedDisk) -> Option<String> {
+        self.refusal_of(disk, self.disks.len() == 1)
+    }
+
+    /// 構成の変更で初期化の対象にできない理由。使用中の HDD は接続したまま、型番と容量で区別できない
+    /// 未使用の HDD が無ければ、接続位置と容量で 1 台に特定する（INV-0X82DCTM-NEW-DISK-ID）。
+    pub fn refusal_in_place(&self, disk: &SurveyedDisk) -> Option<String> {
+        let twin = self.disks.iter().any(|d| {
+            d.device != disk.device
+                && d.serial_clash
+                && !matches!(d.mark, Some(Mark::InUse(_)))
+                && d.identity.model == disk.identity.model
+                && d.identity.capacity == disk.identity.capacity
+        });
+        self.refusal_of(disk, !twin)
+    }
+
+    fn refusal_of(&self, disk: &SurveyedDisk, identifiable: bool) -> Option<String> {
         if let Some(reason) = &self.blocked {
             return Some(reason.clone());
         }
@@ -96,7 +113,7 @@ impl DiskSurvey {
         if let Some(at) = disk.mounted_at.first() {
             return Some(format!("{at} にマウントされています。"));
         }
-        if disk.serial_clash && self.disks.len() != 1 {
+        if disk.serial_clash && !identifiable {
             return Some(
                 "シリアルが空か、ほかの HDD と同じなので、取り違えるおそれがあります。OS のディスクのほかに、この 1 台だけを接続して調べ直してください。"
                     .into(),

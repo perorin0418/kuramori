@@ -47,6 +47,7 @@ impl Ticker {
         if watch_is_due(self.last_watch.as_ref(), &now) {
             self.last_watch = Some(now);
             problems.extend(Pool::new(env.clone()).inspect().err());
+            problems.extend(crate::protection::application::change_guard::layout_change(env.clone()).inspect().err());
         }
         problems.extend(crate::protection::application::service::tick(env));
         problems.extend(crate::recovery::application::service::tick(env));

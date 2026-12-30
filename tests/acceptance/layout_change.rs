@@ -12,41 +12,41 @@ use kuramori::protection::domain::sync_run::RunState;
 use kuramori::provisioning::application::change::{Change, Request};
 use kuramori::provisioning::domain::layout_change::{ChangeKind, ChangeState, LayoutChange};
 
-fn change(w: &World) -> Change {
+pub fn change(w: &World) -> Change {
     layout_change(w.env())
 }
 
 /// 6 台目の HDD を、動いている状態で接続する。
-fn plug(w: &World, name: &str, serial: &str, size: u64) {
+pub fn plug(w: &World, name: &str, serial: &str, size: u64) {
     let port = format!("2-1.{}", 6 + w.state().disks.len() - 5);
     w.plug(name, "ST-New", serial, size, &port);
 }
 
-fn request(w: &World, kind: ChangeKind, target: Option<&str>, disk: Option<&str>) -> Outcome<LayoutChange> {
+pub fn request(w: &World, kind: ChangeKind, target: Option<&str>, disk: Option<&str>) -> Outcome<LayoutChange> {
     change(w).request(&Request { kind, target: target.map(slot), disk_key: disk.map(|d| w.key(d)) })
 }
 
-fn confirmed(w: &World, kind: ChangeKind, target: Option<&str>, disk: Option<&str>) -> String {
+pub fn confirmed(w: &World, kind: ChangeKind, target: Option<&str>, disk: Option<&str>) -> String {
     let c = request(w, kind, target, disk).unwrap();
     let serial = disk.map(|d| w.disk(d).serial).unwrap_or_default();
     change(w).confirm(&c.id, &w.code(), &serial, false).unwrap();
     c.id
 }
 
-fn now(w: &World) -> LayoutChange {
+pub fn now(w: &World) -> LayoutChange {
     change(w).current().unwrap().unwrap()
 }
 
-fn slots(w: &World) -> Vec<String> {
+pub fn slots(w: &World) -> Vec<String> {
     w.inventory().register().unwrap().unwrap().disks.keys().map(|s| s.name()).collect()
 }
 
-fn config(w: &World) -> String {
+pub fn config(w: &World) -> String {
     std::fs::read_to_string(w.paths().at("/etc/snapraid.conf")).unwrap()
 }
 
 /// プールにいくつかファイルを置いて sync し、名前とハッシュ値を返す。
-fn files(w: &World, count: usize) -> Vec<(String, String)> {
+pub fn files(w: &World, count: usize) -> Vec<(String, String)> {
     let names: Vec<String> = (0..count).map(|i| format!("docs/f{i:03}.txt")).collect();
     for (i, n) in names.iter().enumerate() {
         w.pool_write(n, body(i)).unwrap();
@@ -55,11 +55,11 @@ fn files(w: &World, count: usize) -> Vec<(String, String)> {
     names.iter().map(|n| (n.clone(), w.pool_hash(n).unwrap())).collect()
 }
 
-fn unchanged(w: &World, before: &[(String, String)]) -> usize {
+pub fn unchanged(w: &World, before: &[(String, String)]) -> usize {
     before.iter().filter(|(n, h)| w.pool_hash(n).as_ref() == Some(h)).count()
 }
 
-fn report(w: &World, label: &str) {
+pub fn report(w: &World, label: &str) {
     let c = now(w);
     let records = w.records(OperationKind::LayoutChange);
     println!(
@@ -312,7 +312,8 @@ fn ac_0x84kf51_19_data_missing_mid_change() {
     let result = text_of(change(&w).run(&id));
     report(&w, "d2 の欠け");
     println!("実際: 結果={result}");
-    assert_eq!(now(&w).state, ChangeState::Aborted);
+    println!("実際: 状態={}", now(&w).state.label());
+    assert_eq!(now(&w).state, ChangeState::Aborting);
     assert_eq!(slots(&w).len(), 5);
 }
 
@@ -320,17 +321,17 @@ fn ac_0x84kf51_19_data_missing_mid_change() {
 const DAY: i64 = 24 * 3600;
 
 /// Pi のプロセスが、プールのファイルを開いている状態にする。
-fn open_file(w: &World, rel: &str) {
+pub fn open_file(w: &World, rel: &str) {
     let fd = w.paths().at("/proc/100/fd");
     std::fs::create_dir_all(&fd).unwrap();
     std::os::unix::fs::symlink(w.paths().pool().join(rel), fd.join("3")).unwrap();
 }
 
-fn waiting_display(w: &World) -> String {
+pub fn waiting_display(w: &World) -> String {
     w.confirmation().waiting().unwrap().unwrap().operation.display
 }
 
-fn refused(result: Outcome<LayoutChange>) -> String {
+pub fn refused(result: Outcome<LayoutChange>) -> String {
     assert!(result.is_err(), "始まってしまった");
     let text = text_of(result);
     println!("実際: 断った理由={text}");

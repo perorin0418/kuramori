@@ -104,7 +104,13 @@ fn result(c: &LayoutChange) -> Html {
             };
             notice(Tone::Good, &format!("{what}が終わりました"), unplug)
         }
-        ChangeState::Aborted => notice(Tone::Info, &format!("{what}を中止して、元の構成に戻しました"), html!("<p>{}</p>", reason)),
+        ChangeState::Aborted => {
+            let unplug = match &c.unplug {
+                Some(disk) => html!(r#"<p class="lines"><strong>追加しようとした HDD は、抜いてよい状態です。</strong> {}</p>"#, disk),
+                None => Html::none(),
+            };
+            notice(Tone::Info, &format!("{what}を中止して、元の構成に戻しました"), html!("<p>{}</p>{}", reason, unplug))
+        }
         _ => notice(Tone::Info, &format!("{what}は、始めませんでした"), html!("<p>{}</p>", reason)),
     }
 }
@@ -156,7 +162,7 @@ fn additions(desk: &Desk) -> Outcome<Html> {
     };
     let parity = inventory.register()?.map(|r| r.parity_slots()).unwrap_or_default();
     let list = survey::list(&found, |d| {
-        if let Some(why) = found.refusal(d) {
+        if let Some(why) = found.refusal_in_place(d) {
             return html!(r#"<p class="meta">選べません：{}</p>"#, why);
         }
         let key = d.identity.key();
