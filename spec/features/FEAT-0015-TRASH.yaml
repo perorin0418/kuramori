@@ -20,7 +20,7 @@ requirements:
       elements: [TrashBin, INV-0710-MOVE]
       flows: [FLOW-0013-TRASH-COUNT]
   - id: REQ-0015-03-EXISTING
-    ears: "共有を始めるときに /srv/pool の直下の ごみ箱 フォルダに中身があれば、システムは始めずに、名前を変えるか中を空にするように伝えなければならない"
+    ears: "共有を始めるときに データ用の HDD の ごみ箱 フォルダに中身があるか、中を確かめられなければ、システムは始めずに、名前を変えるか中を空にするように伝えなければならない"
     rationale: "AI が決めた：利用者が前から置いていたファイルが、30 日後に自動で消えるのを防ぐ"
     touches:
       context: sharing
@@ -50,7 +50,7 @@ requirements:
       flows: [FLOW-0013-TRASH-COUNT, FLOW-0004-CONFIRMED-SYNC]
       contracts: [SnapRAID, ENV-0009-SNAPRAID-MOVE]
   - id: REQ-0015-07-RECORD
-    ears: "ごみ箱の自動削除でファイルを消したか失敗したとき、システムは 1 件を履歴に残し、失敗は通知しなければならない。消すものが無かった回は残さない。点検で停止を始めて見送った回と、判定でエラーになった回も、1 件を履歴に残して通知しなければならない"
+    ears: "ごみ箱の自動削除でファイルを消したか失敗したとき、システムは 1 件を履歴に残し、失敗は通知しなければならない。消すものが無かった回は残さない。点検で停止を始めて見送った回と、判定か記録でエラーになった回も、1 件を履歴に残して通知しなければならない"
     rationale: "人から聞いた（STORY-0001 の問い）：画面とログに必ず残す"
     touches:
       context: sharing
@@ -65,7 +65,7 @@ requirements:
       contracts: [systemd]
   - id: REQ-0015-09-RESYNC
     ears: "ごみ箱の自動削除でファイルを 1 件でも消したとき、システムは続けて、夜の sync と同じ条件の sync を 1 回実行しなければならない。何も消さなかった回は実行しない"
-    rationale: "人から聞いた（STORY-0002-SHARE の問い）：いい感じにして。AI が決めた：消したファイルは次の sync まで、ほかの HDD を戻すのに使えないことがあるので、すぐに sync する"
+    rationale: "人から聞いた（STORY-0002-SHARE の問い）：いい感じにして。AI が決めた：ファイルを消すと、次の sync までは、ほかの HDD の一部のファイルを戻せないことがあるので、すぐに sync する"
     touches:
       context: protection
       elements: [TrashPurge, INV-0318-PURGE-GATE]
@@ -232,3 +232,13 @@ acceptance:
     given: "30 日を過ぎたファイルがごみ箱に 1 件あり、自動削除の条件を満たしている"
     when: "自動削除を 2 回続けて実行する"
     then: "1 回目はファイルが消え、続けて sync が 1 回実行される。2 回目は消すものが無く、sync は実行されない"
+  - id: AC-0015-33-NESTED
+    requirement: REQ-0015-01-MOVE
+    given: "共有の下の階層に、ごみ箱 という名前のフォルダがあり、ファイルがある"
+    when: "端末からそのファイルを削除する"
+    then: "完全に消え、直下のごみ箱には入らない"
+  - id: AC-0015-34-HELDRECORD
+    requirement: REQ-0015-07-RECORD
+    given: "消す対象のファイルがあり、1 台の HDD に新しい故障の兆候がある"
+    when: "自動削除を実行する"
+    then: "1 件も消えず、見送りが履歴に 1 件残って通知される"

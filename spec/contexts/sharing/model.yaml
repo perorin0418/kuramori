@@ -25,7 +25,7 @@ aggregates:
         statement: "共有から保存したファイルとフォルダの所有者は、プールの所有者にする。共有から、プールの所有者のファイルを保存・削除できる"
         rationale: "ストーリー STORY-0002-SHARE から：Pi で入れたファイルも、端末から入れたファイルも、両方から扱えるようにする"
       - id: INV-0703-FOLLOW-POOL
-        statement: "プールのマウントが変わったら、接続中の端末をすべて、認証済みのセッションごと切断する。プールをマウントしていない間は接続を受け付けず、microSD に保存させない。読み取り専用の間は、開くことだけができる。接続のたびに /srv/pool がマウントされていることを確かめ、されていなければ拒否する。通知だけに頼らず、起動したときと 5 分ごとに PoolAccess を読み、受け付けの可否と接続をいまの状態に合わせる。失敗した切断は、次の回にやり直す。記録を保存できないとき（microSD が満杯など）も切断は行う。共有の開始は、smb.conf を書き換える前に開始の記録を保存し、途中で電源が切れても、公開した共有がプールの状態に合うようにする"
+        statement: "プールのマウントが変わったら、接続中の端末をすべて、認証済みのセッションごと切断する。プールをマウントしていない間は接続を受け付けず、microSD に保存させない。読み取り専用の間は、開くことだけができる。接続のたびに /srv/pool がマウントされていることを確かめ、されていなければ拒否する。通知だけに頼らず、起動したときと 5 分ごとに PoolAccess を読み、受け付けの可否と接続をいまの状態に合わせる。失敗した切断は、次の回にやり直す。記録を保存できないとき（microSD が満杯など）も切断は行う。共有の開始は、smb.conf を書き換える前に、共有の状態を開始済みにして保存する。その後で電源が切れたら開始済みとして扱い、プールの状態に合わせる。書き換えか起動に失敗したら、設定と状態を開始する前に戻す"
         rationale: "ストーリー STORY-0002-SHARE から：保存できる・できないが画面の状態と食い違わないようにする。AI が決めた：空のフォルダが見えると、ファイルが消えたと思う。Samba は kuramori と別のプロセスなので、通知が届かない場合がある"
       - id: INV-0704-CONFIG-SCOPE
         statement: "smb.conf は、目印の行で囲んだ範囲だけを書き換え、範囲の外の設定は残す。書き換える前にバックアップを取り、書き換えた後に testparm で検査して、通らなければ元に戻す。SELinux と firewalld は、共有に要る許可だけを加え、SELinux は無効にしない。範囲の外の [global] に接続元の制限（hosts allow・hosts deny）があると pool の制限より優先されるので、あるときは共有を始めない"
@@ -40,14 +40,13 @@ aggregates:
         statement: "共有は、パスワードを設定した後にだけ始める。パスワードの設定と変更は ShareAccount の set の 1 つの操作で行う"
         rationale: "AI が決めた：パスワードなしで接続できる時間を作らず、確認を通る経路を 1 つにする"
       - id: INV-0705-RECORD
-        statement: "共有の開始・パスワードの変更・ごみ箱の自動削除の終わり方ごとに、1 回につき 1 件を journal に渡す。消すものが無かった回は渡さない。記録にパスワードを含めない"
+        statement: "共有の開始とパスワードの変更は、終わり方を 1 件 journal に渡す。ごみ箱の自動削除は、ファイルを消したか消せなかった回に 1 件を渡し、消すものが無かった回は渡さない。見送りと判定のエラーは protection が渡す（INV-0318）。記録にパスワードを含めない"
         rationale: "人から聞いた（STORY-0001 の問い）：画面とログに必ず残す"
     commands:
       - { name: enable, from: [unconfigured], to: available }
       - { name: restrict, from: [available, unavailable], to: read_only }
       - { name: suspend, from: [available, read_only], to: unavailable }
       - { name: resume, from: [read_only, unavailable], to: available }
-      - { name: disconnect, from: [available], to: available }
   - name: ShareAccount
     root: ShareAccount
     invariants:
