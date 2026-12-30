@@ -2,7 +2,7 @@ format: sdh/signoff@1
 kind: examination
 bundle: strategy
 by: ai-panel
-at: "2026-12-30T12:46:46Z"
+at: "2026-12-30T12:48:30Z"
 tool_version: 0.12.9
 files:
     - path: spec/flows/FLOW-0001-DISK-IDENTITY.yaml
@@ -36,7 +36,7 @@ files:
     - path: spec/flows/FLOW-0X81NFV0-CONFIRMED-CHANGE.yaml
       blob: faa1c11946165f833fed1c3def9ef61d7435d9bb
     - path: spec/flows/FLOW-0X81NFVM-EVACUATION.yaml
-      blob: f8583cfdd94f26e78cc728e8b2749727c5c8983f
+      blob: 9ee92dd8139db4f6c6d7533aecf64ec15b87f942
     - path: spec/flows/FLOW-0X81NFW8-PARITY-CHANGE.yaml
       blob: 2f4bad8cd66f6bc5764fd13a6cd99488e52e9acf
     - path: spec/strategic/context-map.yaml
@@ -45,5 +45,5 @@ files:
       blob: 2f22aa6250c6057663c1fd69f20d6ff4092cdc3e
     - path: spec/strategic/quality.yaml
       blob: 740f838e7a99f6503412526104abcb69ac7f189c
-round: 1
+round: 2
 epoch: 0

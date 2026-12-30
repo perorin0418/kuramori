@@ -153,3 +153,11 @@ entries:
       by: 16815485+perorin0418@users.noreply.github.com
       at: "2026-12-30T12:47:07Z"
       via: resolve
+    - key: S4:sec-e2e-FLOW-0X81NFVM-EVACUATION
+      rule: S4
+      title: 流れ FLOW-0X81NFVM-EVACUATION（取り外す HDD のファイルの移動と停止）の通しの約束 3 件は、この内容でよいですか。
+      how: accepted
+      note: 元のファイルを失わず、読み取り専用と中止の答えに合い、前回の 2 点の反対理由も約束に反映されています。
+      by: ai-panel
+      at: "2026-12-30T12:48:30Z"
+      via: panel
