@@ -2,7 +2,7 @@ format: sdh/signoff@1
 kind: approval
 bundle: verify
 by: ai-panel
-at: "2026-12-30T02:40:21Z"
+at: "2026-12-30T05:09:07Z"
 tool_version: 0.12.8
 files:
     - path: spec/contexts/confirmation/model.yaml
@@ -14,11 +14,11 @@ files:
     - path: spec/contexts/protection/model.yaml
       blob: 810b7d4978cff5501575e371d0bf347f0f3e2c99
     - path: spec/contexts/provisioning/model.yaml
-      blob: db095176efb57cf065dace05dcaf656b14bc69dc
+      blob: 021b4ac5856f3f630602ef3d0e8a91ab6fa200b8
     - path: spec/contexts/recovery/model.yaml
       blob: ea095884475b7ad6583b17408235c9c489fdfd4a
     - path: spec/contexts/sharing/model.yaml
-      blob: d090c87de6ce8035b68ba93517f7b78a29dd36c6
+      blob: af3b9eba920091bb599b0814fe177243dc5e1cdf
     - path: spec/features/FEAT-0001-SURVEY.yaml
       blob: b4531d327d8dc9d44698ba59ccfcb49e3f5180d1
     - path: spec/features/FEAT-0002-SOFTWARE.yaml
@@ -48,7 +48,7 @@ files:
     - path: spec/features/FEAT-0014-SHARE.yaml
       blob: 75e519c062b352ab27c5c6be7af4784cad8185eb
     - path: spec/features/FEAT-0015-TRASH.yaml
-      blob: d7b91bee88a5598e4b545db6ae198042af151938
+      blob: 7761102101532963af97112089d91f8e54af810f
     - path: spec/flows/FLOW-0001-DISK-IDENTITY.yaml
       blob: 9b8e053586d8a568b5a636ad1e71e9cc46631a35
     - path: spec/flows/FLOW-0002-CONFIRMED-TARGET.yaml

@@ -4,7 +4,7 @@ story: STORY-0002-SHARE
 delegation: "2026-12-29T13:57:24Z"
 round: 1
 result: approved
-at: "2026-12-30T02:40:21Z"
+at: "2026-12-30T05:09:07Z"
 tool_version: 0.12.8
 files:
     - path: spec/contexts/confirmation/model.yaml
@@ -16,11 +16,11 @@ files:
     - path: spec/contexts/protection/model.yaml
       blob: 810b7d4978cff5501575e371d0bf347f0f3e2c99
     - path: spec/contexts/provisioning/model.yaml
-      blob: db095176efb57cf065dace05dcaf656b14bc69dc
+      blob: 021b4ac5856f3f630602ef3d0e8a91ab6fa200b8
     - path: spec/contexts/recovery/model.yaml
       blob: ea095884475b7ad6583b17408235c9c489fdfd4a
     - path: spec/contexts/sharing/model.yaml
-      blob: d090c87de6ce8035b68ba93517f7b78a29dd36c6
+      blob: af3b9eba920091bb599b0814fe177243dc5e1cdf
     - path: spec/features/FEAT-0001-SURVEY.yaml
       blob: b4531d327d8dc9d44698ba59ccfcb49e3f5180d1
     - path: spec/features/FEAT-0002-SOFTWARE.yaml
@@ -50,7 +50,7 @@ files:
     - path: spec/features/FEAT-0014-SHARE.yaml
       blob: 75e519c062b352ab27c5c6be7af4784cad8185eb
     - path: spec/features/FEAT-0015-TRASH.yaml
-      blob: d7b91bee88a5598e4b545db6ae198042af151938
+      blob: 7761102101532963af97112089d91f8e54af810f
     - path: spec/flows/FLOW-0001-DISK-IDENTITY.yaml
       blob: 9b8e053586d8a568b5a636ad1e71e9cc46631a35
     - path: spec/flows/FLOW-0002-CONFIRMED-TARGET.yaml
@@ -83,40 +83,43 @@ votes:
     - panelist: advocate-1
       stance: advocate
       vote: approve
-      reason: STORY-0002-SHARE の開く・保存・削除、kuramori の 1 組と確認コード、30 日のごみ箱、消した後の sync、止まっている間は消さないという人の答えが smb.conf の生成・自動削除の判定・共有の画面に実装されていて、受入基準 359 件がすべて pass なので、次へ進めてよい（実機と CI の確認は未実施）。
+      reason: STORY-0002-SHARE の最後の問いの答え（消えると明記して公開し、警告と説明を具体的にし、仕様と試験を実際の動きに合わせる）に対し、警告・共有の説明・README・REQ-0015-02・AC-0015-05/06/35/36・CI の 3 場合の確認がそろって対応しています。開く・保存・削除とごみ箱 30 日の受入基準は、受領証で全 361 件が pass です。
       concerns:
-          - Pi 4 の実機の SELinux enforcing で root preexec（mountpoint）が拒否されると接続がすべて断られるので、大事なデータを共有で扱う前に docs/device-check.md の 6 章を必ず実施することを最後の報告で人に伝える。
-          - packaging/check-trash-on-mergerfs.sh は一度も実行されておらず、ごみ箱へ移せないと完全に消えるので、push の後に CI の結果を確かめ、失敗したら直す。
-          - レビューで直さなかった試験の不足（通知なしのマウントの変化、kuramori sync の点検での切り替え、続きの sync の見送り）は、次にこの機能を直すときに足す。
+          - mergerfs の 3 場合の確認（packaging/check-trash-on-mergerfs.sh）は GitHub で未実行です。資料の手順どおり、成功した場合だけタグを付けて公開してください。失敗した場合は、画面と説明の文言の根拠が崩れるので、公開せずに見直してください。
+          - 前回の合議が人に伝えるよう勧めた 2 件（構築途中のバックアップへの復元などが重なる場合の件と、書き込みは止まるが記録と通知が欠ける件）は、今の spec/reviews/verify.yaml の一覧にありません。直ったかどうかは今回確かめていないので、残っていれば最後の報告に含めてください。
+          - 今回残した指摘のうち、REL-0023 の説明の不足は、理由の欄に「最後の報告で人に伝える」とあるので、忘れずに伝えてください。
     - panelist: advocate-2
       stance: advocate
       vote: approve
-      reason: STORY-0002-SHARE の「PC とスマホから開き、保存・削除もできる」と答え（パスワード 1 組・確認コード・ごみ箱 30 日・件数への算入・停止中は消さない）は、受領証の受入基準 359 件がすべて pass で裏づけられ（受領証の skip は共有と関係のない 2 件）、README と実機の確認手順もそろっているので、次へ進めてよい。
+      reason: 「消すと完全に消える」場合の条件・値・結果が、画面の警告、共有の説明、README、仕様（REQ-0015-02、AC-0015-05・06・35・36）でそろい、「消えると明記して公開する。画面の警告と説明を具体的にし、仕様と試験を実際の動きに合わせる」という人の答えに応えています。 STORY-0002-SHARE の保存・削除と 30 日のごみ箱は保たれ、受入基準 361 件はすべて pass と受け取っています（自分では実行していません）。
       concerns:
-          - Pi 4 の実機（SELinux enforcing での smbd の root preexec を含む）は未確認なので、docs/device-check.md の 6 章を済ませるまで大事なデータを入れないことを、最後の報告で人に伝える。
-          - CI の mergerfs の上のごみ箱の確認はまだ一度も実行していないので、push の後に結果を確かめ、ごみ箱へ移らず完全に消える動きがあればリリースの前に直す。
-          - 初めて見た日時の記録が再起動やマウントし直しの後も照合でき、30 日を過ぎたファイルが消えることは、実機で確かめる項目に無いので、確認手順に加えるとよい。
+          - packaging/check-trash-on-mergerfs.sh の 3 つの場合は、GitHub でまだ実行されていません。.github/workflows/rpm.yml の release は mergerfs ジョブを needs にしているので、失敗すれば公開されません。成功を確認してからタグを付けてください。
+          - 残す空きは fstab の行、構築の記録、50 GB の順で決まります（src/provisioning/application/pool.rs）。AC-0015-35・36 は fstab の行を書き換える場合だけを見ていて、後ろの 2 段の代わりの値は、今回見た範囲では試験を確認していません。公開を止める理由ではありません。
+          - 直さずに残した指摘のうち、SnapRAID 関連ではない domain-reviewer の REQ 外の 2 件（REL-0023 の説明の不足、用語集の「残す空き」の code_name）は、理由にあるとおり最後の報告で人に伝えてください。
     - panelist: neutral-1
       stance: neutral
       vote: approve
-      reason: 受入基準 359 件がすべて pass で、家の端末から開く・保存・削除する共有、パスワードと確認コード、30 日のごみ箱と止まっている間は消さないという答えが実装と試験で確かめられている。ごみ箱の記録は HDD ごとに照合するので、再起動で番号が変わる懸念にも対応しており、残る未確認の範囲は docs/device-check.md に手順があるので次へ進めてよい。
+      reason: 「保存・削除もできるようにしたい」と、最後の答え「消えると明記して公開する。画面の警告と説明を具体的にし、仕様と試験を実際の動きに合わせる」に照らして、警告・共有の説明・README・REQ-0015-02 と AC・CI の 3 つの場合の確認がそろっている。残す空きは fstab の行から取り、mergerfs が実際に使う値と一致する作りになっている。
       concerns:
-          - Pi 4 の実機(SELinux enforcing の smbd の root preexec、実際の PC とスマホからの接続)は未確認なので、最後の報告で利用者に伝え、大事なデータを入れる前に docs/device-check.md の「6. ファイル共有」を行うよう勧める。
-          - CI の mergerfs のごみ箱の確認(packaging/check-trash-on-mergerfs.sh)は一度も実行していないので、push の後に結果を確かめ、失敗すれば公開する前に直す(移せないと完全に消えるため)。
-          - 前回の合議が「大事なデータの前に直す」「次の修正で直す」と勧めた指摘は今回の一覧に無いので、直したのか未対応なのかを最後の報告で伝える。
+          - 本物の mergerfs での 3 つの場合の確認（packaging/check-trash-on-mergerfs.sh）は、GitHub でまだ実行していない。特に 2 番目（ファイルのある HDD だけが下限を切る場合）は、成功を確かめるまで事実として扱わないこと。タグはこのジョブが成功した場合だけ付ける（rpm.yml の release も mergerfs ジョブに依存している）。失敗したら、仕様と画面の説明を見直す
+          - 警告は、画面を開いたときだけ出る。削除する端末の側では分からない。人は明記して公開すると答えているので、反対の理由にはしないが、最後の報告でこの点を伝えるとよい
+          - 前回の V4 で人に伝えるよう勧めた 2 件（バックアップへの復元と時計の逆行が重なる場合、書き込み停止の記録と通知が欠ける場合）は、今回の verify.yaml の一覧に無い。直したかどうかは私は確かめていない。直していなければ、最後の報告で伝えること
     - panelist: skeptic-1
       stance: skeptic
       vote: approve
-      reason: 開く・保存・削除、確認コード付きの 1 組のパスワード、30 日のごみ箱、sync が止まっている間は消さないという STORY-0002-SHARE の答えが、受入基準 359 件の pass と、私が読んだ共有・自動削除のコードで満たされています（差分の全部は読めていません）。差し戻すほどの不具合は見つかりませんでした。
+      reason: |
+          人の答え「消えると明記して公開する。画面の警告と説明を具体的にし、仕様と試験を実際の動きに合わせる」(STORY-0002-SHARE の verify の問い) に、差分は応えています。 警告は設定した残す空きの値を出し、説明には条件・値・結果が常に書かれ、README・REQ-0015-02・AC-0015-05/06/35/36・CI の 3 つの場合もそれにそろっています。 「保存・削除もできる」という要望を妨げる、直すべき問題は見つかりませんでした。
       concerns:
-          - CI の mergerfs のごみ箱の確認は未実行で、失敗すると共有から消したファイルが完全に消えるので、push の後にすぐ結果を確かめ、通るまで大事なファイルを共有から消さないように最後の報告で人に伝えてください。
-          - Pi 4 の SELinux enforcing で smbd の root preexec（mountpoint）が拒否されると全接続が断られて共有が使えないので、docs/device-check.md の「ファイル共有」を実機で行うまで未確認だと人に伝えてください。
-          - 差し戻さない：開始の途中のやり直しが失敗し続けると「共有の開始」の失敗が 5 分ごとに履歴に残って通知されるおそれがあるので、次の修正で間隔か重複を抑えるとよいです。
+          - 'CI の mergerfs の確認 (packaging/check-trash-on-mergerfs.sh の 3 つの場合) は、GitHub でまだ実行していません。特に 2 つ目の、HDD ごとの下限の指定は未観測です。release ジョブは needs: [test, mergerfs] なので失敗すれば公開されませんが、失敗したときは、画面と仕様の文言が実際の動きと合うかを先に見直してください。'
+          - 残す空きは 0 GB も設定できます。その場合、説明は「どれも 0 GB を下回っていると」となり、警告は出ません。満杯で移せないときは「そのほかの理由で、ごみ箱へ移せないとき」でしか伝わりません。端の場合なので、差し戻しません。
+          - tests/acceptance/trash.rs の configure_minfree は fstab だけを書き換えます。構築の画面で値を決めて画面に出るまでを通した試験はありません。fstab の行 → 構築の記録 → 50 GB の順はコード (pool.rs の access) で確認しました。
+          - 前回 (2026-12-28) の認め方には、最後の報告で人に伝える条件が付いた指摘がありました (バックアップからの復元などが重なる場合、記録と通知が欠ける場合)。今回の spec/reviews/verify.yaml の一覧には出ていません。直っていないなら、最後の報告に残してください。
     - panelist: skeptic-2
       stance: skeptic
       vote: approve
-      reason: コードを読む限り、STORY-0002-SHARE の開く・保存・削除、1 組のパスワードと確認コード、ごみ箱に 30 日残し sync が止まっている間は消さないことが実装されていて、受領証は 359 件すべて pass です。差し戻すほどの欠けは見つかりませんでした。
+      reason: 人の最後の答え「消えると明記して公開する。画面の警告と説明を具体的にし、仕様と試験を実際の動きに合わせる」に、実装（fstab の残す空きを使う判定と、値を示す警告・説明）、AC-0015-05・06・35・36 の試験、README、CI の 3 つの場合の確認が対応している。 「削除もできる」とごみ箱に 30 日残すという答えに対して、差し戻すほどの欠けは見つからない。
       concerns:
-          - Pi 4 の実機は未確認で、SELinux enforcing で smbd の root preexec（mountpoint）が拒否されると全端末が接続できないので、docs/device-check.md の「ファイル共有」を大事なデータを入れる前に行うよう、最後の報告で人に伝えてください。
-          - CI の mergerfs のごみ箱の確認は一度も実行していないので、push の後に成功を確かめてください（失敗すると、空きが少ない HDD で削除が完全削除になる恐れがあります）。
-          - AC-0014-14・20・21・24 のテストは、通知なしの変化や kuramori sync の点検の経路を通していないので、次にこの機能を直すときに足してください（通知のつなぎ込みと起動時の点検は src/entry/startup.rs と command.rs で確認しました）。
+          - 本物の mergerfs で 3 つの場合を確かめる packaging/check-trash-on-mergerfs.sh は、CI でまだ実行していない。.github/workflows/rpm.yml の release は mergerfs のジョブに依存するので、失敗すれば公開されない。失敗した場合は、試験を緩めて通さず、仕様と画面の文を見直すこと。
+          - 警告（src/sharing/presentation/share.rs の 61 行目）は、空きの増やし方を書いていない。空けるつもりで共有から削除すると、そのファイルは完全に消えることがある。注意の文はあるので差し戻さないが、次の修正で一言足すとよい。
+          - 構築の画面の「残す空き」の説明（src/provisioning/presentation/build.rs の 421 行目）は、この値がごみ箱に残らなくなる境目でもあることに触れていない。値を大きくすると境目も早く来るので、次の修正で足すとよい。
+          - 前回の合議が人に伝えるとした 2 件（バックアップへの復元などが重なる場合の件と、書き込みが止まったときに記録と通知が欠ける件）は、今回の spec/reviews/verify.yaml の一覧に無い。直したかは今回確かめていないので、直っていなければ最後の報告に残すこと。
