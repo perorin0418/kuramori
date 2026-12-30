@@ -37,11 +37,11 @@ requirements:
       flows: [FLOW-0005-LAYOUT]
       contracts: [ディスクを初期化してマウントするコマンドと設定, findmnt]
   - id: REQ-0005-05-CONFIG
-    ears: "SnapRAID の設定を作るとき、システムは対応表から設定ファイルを作り、content ファイルを OS のディスクと番号の小さいデータ用の HDD に、合わせて 3 か所かパリティ用の台数に 1 を加えた数の多い方だけ（データ用が足りなければ OS のディスクと全データ用に）置き、対応表のコピーを対象から除き、取り外しの一時の名前のファイルは構成の変更の間だけ対象から除かなければならない"
+    ears: "SnapRAID の設定を作るとき、システムは対応表から設定ファイルを作り、content ファイルを OS のディスクと番号の小さいデータ用の HDD に、合わせて 3 か所かパリティ用の台数に 1 を加えた数の多い方まで（それでパリティ用の台数に 1 を加えた数に足りないときだけ、パリティ用の HDD にも）置き、対応表のコピーを対象から除き、取り外しの一時の名前のファイルは構成の変更の間だけ対象から除かなければならない"
     rationale: "AI が決めた：content ファイルは復元に必要で、どの 1 台が故障しても残るようにするため。対応表のコピーが変わっても、パリティの計算に影響しないようにする。AI が決めた：SnapRAID はパリティの台数より 1 つ多い content ファイルを求める。一時の名前をいつも除くと、利用者が同じ形の名前で保存したファイルが守られないので、変更の間だけ除く"
     touches:
       context: provisioning
-      elements: [StorageBuild, INV-0220-FROM-REGISTER, INV-0223-KEEP-FILE]
+      elements: [StorageBuild, INV-0220-FROM-REGISTER, INV-0223-KEEP-FILE, INV-0X84Z462-CONTENT-PLACE]
       flows: [FLOW-0005-LAYOUT]
       contracts: [SnapRAID]
   - id: REQ-0005-06-BACKUP

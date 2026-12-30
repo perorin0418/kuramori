@@ -1,7 +1,7 @@
 ---
 format: sdh/detail@1
 derives_from:
-  - { id: FEAT-0005-BUILD, blob: 9a07c37c693cb806f1074c7eec84e0c2aa54c261 }
+  - { id: FEAT-0005-BUILD, blob: 5b5d842f0386116e01fbaa6ba420539b5699f088 }
 ---
 # 構築の詳細
 
