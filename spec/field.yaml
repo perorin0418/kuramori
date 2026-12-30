@@ -232,12 +232,12 @@ environment_contracts:
     breaks: 自動の試験に合格していても、家の端末から開けないか、保存できない
     verify: { by: manual, procedure: docs/device-check.md の「ファイル共有」を実機で行い、結果を書く }
   - id: ENV-0011-TRASH-MERGERFS
-    statement: 構築で使うオプションの mergerfs の上では、空きが下限（minfreespace）を切った HDD ばかりでも、ごみ箱へ移したファイルは消えずに、同じ HDD の中のごみ箱に残る
+    statement: 構築で使うオプションの mergerfs の上では、どれかの HDD の空きが下限（minfreespace）以上なら、共有から消したファイルは同じ HDD の中のごみ箱に残る。どの HDD の空きも下限を切ると、ごみ箱に新しいフォルダを作れず、移せないファイルは完全に消える
     used_in: [runtime]
     contexts: [sharing, protection]
     environments: [github]
-    breaks: 空きが少ないときに共有から消すと、ごみ箱に残らず完全に消える
-    verify: { by: manual, procedure: GitHub Actions の mergerfs のジョブで、空きの下限を超える値を指定してマウントし、smbd で消したファイルが同じ HDD のごみ箱に残ることを実行の記録で確認する }
+    breaks: 空きがあるのに、共有から消したファイルがごみ箱に残らず完全に消える
+    verify: { by: manual, procedure: GitHub Actions の mergerfs のジョブで、空きがあるときは smbd で消したファイルが同じ HDD のごみ箱に残り、下限を超える値を指定してマウントし直すと完全に消えることを、実行の記録で確認する }
   - id: ENV-0012-REMOUNT
     statement: プールを読み取り専用にしたときと、書き込みを再開したときに、接続していた端末はいったん切断され、つなぎ直すと新しい状態が見える
     used_in: [runtime]
