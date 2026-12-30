@@ -34,7 +34,7 @@ aggregates:
         statement: "共有を始めるときに、データ用のすべての HDD の ごみ箱 フォルダを直接確かめる。HDD が欠けている、読めない、フォルダでない、持ち主が書けない、中身がある、のどれかなら始めずに、画面で伝える"
         rationale: "AI が決めた：利用者が前から置いていたファイルが、30 日後に自動で消えるのを防ぐ"
       - id: INV-0714-HIDE-ADMIN
-        statement: "アプリと SnapRAID が /srv/pool に置く管理用のファイル（対応表のコピー、構築のときに作るファイル、SnapRAID の content ファイル）は、共有から見せず、開けず、消せないようにする"
+        statement: "アプリと SnapRAID が /srv/pool に置く管理用のファイル（対応表のコピー、構築のときに作るファイル、SnapRAID の content ファイル、データ用の取り外しで書いている途中の一時の名前のファイル）は、共有から見せず、開けず、消せないようにする"
         rationale: "AI が決めた：端末から消されると、sync と復元ができなくなることがある"
       - id: INV-0712-FIRST-PASSWORD
         statement: "共有は、パスワードを設定した後にだけ始める。パスワードの設定と変更は ShareAccount の set の 1 つの操作で行う"
