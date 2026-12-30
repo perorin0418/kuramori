@@ -1,8 +1,8 @@
 format: sdh/review@1
 bundle: feature
-round: 3
-at: "2026-12-29T14:33:40Z"
-tool_version: 0.12.6
+round: 1
+at: "2026-12-30T01:47:16Z"
+tool_version: 0.12.8
 files:
     - path: spec/contexts/confirmation/model.yaml
       blob: e2f01ab29e8e6a2544632f86b1b13aad09ed40fd
@@ -11,13 +11,13 @@ files:
     - path: spec/contexts/journal/model.yaml
       blob: 48269b850503c5c4b68a27caa250cc30a876928c
     - path: spec/contexts/protection/model.yaml
-      blob: bcbd08f5573e33a96a4f8d6cbecc78b47bf0e817
+      blob: 810b7d4978cff5501575e371d0bf347f0f3e2c99
     - path: spec/contexts/provisioning/model.yaml
       blob: db095176efb57cf065dace05dcaf656b14bc69dc
     - path: spec/contexts/recovery/model.yaml
       blob: ea095884475b7ad6583b17408235c9c489fdfd4a
     - path: spec/contexts/sharing/model.yaml
-      blob: f1bc010e4671262a308bf43e2d8512276feda9bc
+      blob: b8cc0b38c8bacc9d68274c6bc0663f1dc6d6c091
     - path: spec/features/FEAT-0001-SURVEY.yaml
       blob: b4531d327d8dc9d44698ba59ccfcb49e3f5180d1
     - path: spec/features/FEAT-0002-SOFTWARE.yaml
@@ -47,7 +47,7 @@ files:
     - path: spec/features/FEAT-0014-SHARE.yaml
       blob: ec013896bf6853e9cb6bb0f6b47830e05dbc8f22
     - path: spec/features/FEAT-0015-TRASH.yaml
-      blob: 0ef5bbf8232e12c93621c0b193a91be3a1ec64e1
+      blob: d7b91bee88a5598e4b545db6ae198042af151938
     - path: spec/flows/FLOW-0001-DISK-IDENTITY.yaml
       blob: 9b8e053586d8a568b5a636ad1e71e9cc46631a35
     - path: spec/flows/FLOW-0002-CONFIRMED-TARGET.yaml
@@ -78,6 +78,23 @@ files:
       blob: f6a5625a31afee9174069a41f0d3fd69fb3b71f5
 reviews:
     - reviewer: spec-reviewer
-      findings: []
+      findings:
+          - summary: 記録を保存できないときの切断、開始の途中の電源断、[global] の hosts 指定、一部を消した後の失敗には受入基準が無い
+            resolution: declined
+            reason: 不変条件に書いてあり、実装段階のレビューと受入テストで確かめる。受入基準を増やすほどの業務の規則ではない
+          - summary: 公開契約 kuramori purge-trash に、続けて sync することが書かれていない
+            resolution: declined
+            reason: sync の実行は INV-0318 と REQ-0015-09 に書いてある。戦略設計を失効させるほどの違いではない
     - reviewer: domain-reviewer
       findings: []
+    - reviewer: flow-reviewer
+      findings:
+          - summary: 削除の後に sync を続ける約束と、自動削除の条件の一部（48 時間、解除日時）が、通しの約束 E2E-0016 に無い
+            resolution: declined
+            reason: 人は sync の扱いを任せた（STORY-0002-SHARE の問い：いい感じにして）。INV-0318 と REQ-0015-09、受入基準 AC-0015-32 で確かめる。次に戦略設計を直すときに足す
+          - summary: 自動削除の見送りと失敗の記録が、通しの約束に無い
+            resolution: declined
+            reason: 画面とログに残すことは STORY-0001 の答えで、REQ-0015-07 と AC-0015-34 で確かめる
+          - summary: sharing が受け取る StorageLayout の流れが宣言されていない
+            resolution: declined
+            reason: sharing は呼ぶたびに今の構成を読み、保存しない。HDD の欠けや不一致は開始前の確認（INV-0713）で拒否する
