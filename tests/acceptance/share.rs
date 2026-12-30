@@ -673,3 +673,16 @@ fn ac_0014_32_resumes_an_interrupted_start() {
     assert!(before.starting && !before.enabled);
     assert!(after.enabled && !after.starting && enabled && conf(&w).contains("[pool]"));
 }
+
+/// 開始の途中で [global] に接続元の制限が足されたら、接続を受け付けず、パスワードの変更は切断の印を残す（INV-0703）。
+#[test]
+fn interrupted_start_does_not_widen_access() {
+    let w = ready();
+    w.cut_power_at("systemctl enable");
+    w.until_power_cut(|| set_password(&w, PASSWORD));
+    let path = w.paths().at("/etc/samba/smb.conf");
+    fs::write(&path, format!("[global]\n  hosts allow = 0.0.0.0/0\n{}", conf(&w))).unwrap();
+    let checked = sharing(&w).check();
+    println!("実際: 成功={}、受け付ける={}", checked.is_ok(), conf(&w).contains("available = yes"));
+    assert!(checked.is_err() && !conf(&w).contains("available = yes") && !sharing(&w).state().unwrap().enabled);
+}

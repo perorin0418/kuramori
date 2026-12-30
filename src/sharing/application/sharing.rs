@@ -155,7 +155,7 @@ impl Sharing {
         samba::ensure_user(&self.env, USER)?;
         // 変えた直後に電源が切れても、前のパスワードの接続を切れるように、先に残す。
         let mut state = self.state()?;
-        state.unapplied = state.enabled;
+        state.unapplied |= state.enabled || state.starting;
         self.save(&state)?;
         samba::set_password(&self.env, USER, password)?;
         state.password_set = true;
@@ -176,10 +176,11 @@ impl Sharing {
 
     /// 共有を始める。
     pub fn enable(&self) -> Outcome<()> {
-        self.recorded("共有の開始", || self.try_enable())
+        self.recorded("共有の開始", || self.try_enable(false))
     }
 
-    fn try_enable(&self) -> Outcome<()> {
+    /// `resume` は、途中で止まった開始の続きを行うとき。
+    fn try_enable(&self, resume: bool) -> Outcome<()> {
         self.require_pool()?;
         self.require_software()?;
         if !self.state()?.password_set {
@@ -190,6 +191,10 @@ impl Sharing {
         let _lock = self.lock()?;
         let access = self.require_pool()?;
         let mut state = self.state()?;
+        // 待っている間に、開始が終わったか取り消されていたら、何もしない。
+        if resume && !state.starting {
+            return Ok(());
+        }
         // 途中からのやり直しでは、公開した後に削除されたファイルがごみ箱にあってもよい。
         let (was_enabled, resumed) = (state.enabled, state.starting);
         if !was_enabled && !resumed {
@@ -295,7 +300,12 @@ impl Sharing {
             kept = self.save(&state);
         }
         let written = samba::read_conf(&self.env).and_then(|before| {
-            let after = SharedFolder::replace(&before, &self.block(access));
+            let mut access = access.clone();
+            // 開始の途中で [global] に接続元の制限があると、家の中だけに限れないので、接続を受け付けない。
+            if !state.enabled && SharedFolder::has_global_hosts(&before) {
+                access.state = PoolState::Unmounted;
+            }
+            let after = SharedFolder::replace(&before, &self.block(&access));
             if before == after {
                 return Ok(());
             }
@@ -330,7 +340,11 @@ impl Sharing {
             self.follow_locked(&self.pool.access()?, false)
         };
         // 開始の途中なら、残りの手順を行う。失敗は「共有の開始」として履歴に残る。
-        let resumed = if state.starting { self.enable() } else { Ok(()) };
+        let resumed = if self.state()?.starting {
+            self.recorded("共有の開始", || self.try_enable(true))
+        } else {
+            Ok(())
+        };
         followed.and(resumed).and(pending)
     }
 }
