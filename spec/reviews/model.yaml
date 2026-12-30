@@ -1,7 +1,7 @@
 format: sdh/review@1
 bundle: model
-round: 2
-at: "2026-12-30T13:09:50Z"
+round: 3
+at: "2026-12-30T13:20:26Z"
 tool_version: 0.12.9
 files:
     - path: spec/contexts/confirmation/model.yaml
@@ -15,9 +15,9 @@ files:
     - path: spec/contexts/protection/model.yaml
       blob: 7e9884281c8691e913eb4ecb7f41d12d0b05ffa3
     - path: spec/contexts/provisioning/model.yaml
-      blob: 20696de92185b8848b05f3f8c226cb848400a5b8
+      blob: e9df1593dc2dc97711cda215f45a409e264e3b49
     - path: spec/contexts/recovery/model.yaml
-      blob: 7aeb58eef9bb5dec0c683eabdf19048ac762f70f
+      blob: 313d0b19e16bf3db28aa6376be844f53b21daff5
     - path: spec/contexts/sharing/model.yaml
       blob: 1ad627955598acb79ef3c14a7e6c7352c93fe30b
     - path: spec/field.yaml
@@ -53,9 +53,9 @@ files:
     - path: spec/flows/FLOW-0X81NFV0-CONFIRMED-CHANGE.yaml
       blob: faa1c11946165f833fed1c3def9ef61d7435d9bb
     - path: spec/flows/FLOW-0X81NFVM-EVACUATION.yaml
-      blob: 440985a41638568ff758d7c15aa9edfe633c9d40
+      blob: 05b3c7db1033568b45eafd663d108c19bfd046ca
     - path: spec/flows/FLOW-0X81NFW8-PARITY-CHANGE.yaml
-      blob: 7660704727773ed1c56e6cbe278f9ea82b1a7d59
+      blob: 84754495a0a6045be9b340a8f7acaca5180cef34
     - path: spec/strategic/context-map.yaml
       blob: cebf3ca530a2973119f2eaa5812a4e06c313e786
     - path: spec/strategic/glossary.yaml
@@ -65,19 +65,19 @@ files:
 reviews:
     - reviewer: spec-reviewer
       findings:
-          - summary: あきらめを受け入れた後の交換が、INV-0417 の台数の点検で断られて行き詰まる
-            at: spec/contexts/recovery/model.yaml INV-0417
-            resolution: open
-            reason: 4 回目のレビューの指摘を受けて直した。直した内容はレビュアーが確認していないので、AI の合議で確認する
+          - summary: 一致しないコピーの扱いと、受け入れ前のあきらめの台数の点検が書かれていない
+            at: spec/contexts/provisioning/model.yaml INV-0X82DCPY-ABORT
+            resolution: declined
+            reason: レビューが 4 回を超えたので再レビューせず AI の合議の判断に回す。指摘のとおり INV-0X82DCPY-ABORT と INV-0417 は直したが、直した内容はレビュアーが確認していない
     - reviewer: domain-reviewer
       findings:
-          - summary: あきらめを受け入れた後の交換に INV-0417 の例外が無く、交換がまだ無いときのあきらめの手順が決まっていない
+          - summary: 一致しないコピーの扱いと、あきらめの確認コードの区別が曖昧
             at: spec/contexts/recovery/model.yaml INV-0407
-            resolution: open
-            reason: 4 回目のレビューの指摘を受けて直した。直した内容はレビュアーが確認していないので、AI の合議で確認する
+            resolution: declined
+            reason: レビューが 4 回を超えたので再レビューせず AI の合議の判断に回す。指摘のとおり直したが、直した内容はレビュアーが確認していない
     - reviewer: flow-reviewer
       findings:
-          - summary: 同上：INV-0417 の例外と、交換が無い状態であきらめた後の交換の始め方が決まっていない
-            at: spec/contexts/recovery/model.yaml INV-0417
-            resolution: open
-            reason: 4 回目のレビューの指摘を受けて直した。直した内容はレビュアーが確認していないので、AI の合議で確認する
+          - summary: 移し終えた後に sync が別の原因で失敗すると中止になり、戻り方によって残したコピーが削除されない
+            at: spec/contexts/provisioning/model.yaml INV-0X82DCR6-LAYOUT-RESUME
+            resolution: declined
+            reason: レビューが 4 回を超えたので再レビューせず AI の合議の判断に回す。指摘の勧める案のとおり直した（人の答え「中止せず完了する」から AI が決めた）。直した内容はレビュアーが確認していない
