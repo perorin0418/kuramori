@@ -4,7 +4,7 @@ story: STORY-0002-SHARE
 delegation: "2026-12-29T13:57:24Z"
 round: 1
 result: approved
-at: "2026-12-30T01:48:50Z"
+at: "2026-12-30T04:05:26Z"
 tool_version: 0.12.8
 files:
     - path: spec/contexts/confirmation/model.yaml
@@ -18,13 +18,13 @@ files:
     - path: spec/contexts/protection/model.yaml
       blob: 810b7d4978cff5501575e371d0bf347f0f3e2c99
     - path: spec/contexts/provisioning/model.yaml
-      blob: db095176efb57cf065dace05dcaf656b14bc69dc
+      blob: 021b4ac5856f3f630602ef3d0e8a91ab6fa200b8
     - path: spec/contexts/recovery/model.yaml
       blob: ea095884475b7ad6583b17408235c9c489fdfd4a
     - path: spec/contexts/sharing/model.yaml
-      blob: d090c87de6ce8035b68ba93517f7b78a29dd36c6
+      blob: af3b9eba920091bb599b0814fe177243dc5e1cdf
     - path: spec/field.yaml
-      blob: 9a1214b6f01e10b4e7152a7792f770abcdc0e5bd
+      blob: a6112209fe92640bd151c3df023ba23b06459f51
     - path: spec/flows/FLOW-0001-DISK-IDENTITY.yaml
       blob: 9b8e053586d8a568b5a636ad1e71e9cc46631a35
     - path: spec/flows/FLOW-0002-CONFIRMED-TARGET.yaml
@@ -54,43 +54,50 @@ files:
     - path: spec/flows/FLOW-0014-SHARE-REMOUNT.yaml
       blob: f6a5625a31afee9174069a41f0d3fd69fb3b71f5
     - path: spec/strategic/context-map.yaml
-      blob: 71d03495b401bd73c673baceaeddbd5d9f1f46fc
+      blob: aa70f296f29b27709f0d147ff722ad5fa5f6647b
     - path: spec/strategic/glossary.yaml
-      blob: cde8f863996fb0a2ae81d20e15ef5ac520264f65
+      blob: 187100b09626aae13e89971ae28719d08be548e7
     - path: spec/strategic/quality.yaml
       blob: 740f838e7a99f6503412526104abcb69ac7f189c
 votes:
     - panelist: advocate-1
       stance: advocate
       vote: approve
-      reason: INV-0703 が開始の途中を別に保存して起動時と 5 分ごとに開始の手順をやり直し、終わるまで開始済みと示さない形になったので、STORY-0002-SHARE の開く・保存・削除が「開始済みなのに共有が無い」状態で止まることはなく、消した後に続けて sync することと「ごみ箱」フォルダ内の限界という人の答えも保たれていて、次の工程へ進めてよい。
+      reason: STORY-0002-SHARE の最後の答え（消えると明記して公開し、画面の警告と説明を具体的にする）に応えて、構築で決めた「残す空き」を PoolAccess で provisioning から sharing へ渡し、INV-0710-MOVE が移せない条件と警告の文を実際の動き（ENV-0011）に合わせています。保存・削除と 30 日のごみ箱（「何をしたい」と人の答え）も保たれ、次の工程は迷わず進めます。
       concerns:
-          - 開始の途中は states に無いので、実装ではやり直しが [global] の制限などで通り続けないときに、画面に理由を示して利用者が直せるようにする。
-          - 削除の後の 5:00 の sync は、3:00 以降の利用者の削除や書き換え（上限以内）もパリティに反映して戻せる期間を縮めるので、説明に書くとよい。
+          - 後の工程で直すこと（資料にある予定どおり）。spec/features/FEAT-0015-TRASH.yaml の警告の要求と受け入れ基準（16 行目、97〜104 行目）はまだ 50 GB 固定です。構築で決めた残す空きに合わせ、初期値でない値（例えば 100 GB と 20 GB）の受け入れ基準と試験を足してください。
+          - INV-0710-MOVE の「この限界を画面に書き」は、機能仕様で文言を決めるときに「データ用の HDD の空きがどれも残す空きを下回ると」という条件と、その値が利用者に分かる形にしてください。
+          - PoolAccess の minfree を構築の記録とマウント中の fstab のどちらから読むかは、実装で実際に効いている値と一致させてください。読めないときに 0 扱いにすると警告が出なくなります。
     - panelist: advocate-2
       stance: advocate
       vote: approve
-      reason: 直した INV-0703 は、開始の途中で電源が切れても起動時と 5 分ごとに開始の手順をやり直し、終わるまで開始済みと示さないので、接続できないまま直せない穴が塞がり、STORY-0002-SHARE の「PC とスマホから開き、保存・削除できる」に届く。ほかの差分も人の答えに食い違わず、次の工程へ進めてよい。
+      reason: 差分の INV-0710-MOVE と両方の PoolAccess は、STORY-0002-SHARE の最後の答え「消えると明記して公開する。画面の警告と説明を具体的にする」に沿い、ENV-0011 の「どの HDD の空きも下限を切ると消える」とも一致する。構築で決めた残す空きが sharing に渡るので、「保存・削除もしたい」の限界を実際の値で知らせる形に次の工程が迷わず進める。
       concerns:
-          - やり直しが失敗し続ける場合（[global] の接続元の制限があるなど）に、画面に理由が出て人が直せることを、次の工程で確かめる。
-          - 消した後の続きの sync が件数の超過などで見送り・失敗になったときは、次の成功まで復元の穴が残るので、通知されることを受け入れテストで確かめる。
+          - 後の工程で直すこと。spec/features/FEAT-0015-TRASH.yaml の警告の要求は 50 GB 固定なので、残す空きに合わせ、初期値でない値の受け入れ基準と試験を足す（資料にある予定どおり）。
+          - 前の合議の指摘では、コード側の残す空きは構築の記録と fstab の 2 か所にある。実装では、実際にマウントしている minfreespace と一致する値を PoolAccess に渡し、読めないときに 0 扱いで警告が出なくならないようにする。今回はコードを読んでいない。
     - panelist: neutral-1
       stance: neutral
       vote: approve
-      reason: INV-0703 は、開始の途中で電源が切れても起動時と 5 分ごとに開始の手順をやり直し、終わるまで開始済みと示さないので、接続できないのに開始済みになる状態とごみ箱のタイマーが有効にならない状態が解消した。家の端末から開く・保存・削除と 30 日のごみ箱に応えていて、次へ進めてよい。
+      reason: STORY-0002-SHARE の最後の答え「消えると明記して公開する。画面の警告と説明を具体的にする」に対し、sharing の INV-0710-MOVE は消える条件（データ用のすべての HDD の空きが残す空きを下回り、移し先のフォルダを新しく作る必要がある）と、当てにしない範囲、残す空きの値を示す警告を決めている。 値は provisioning と sharing の PoolAccess で同じ定義（構築で決めたバイトの整数、初期値 50 GB）になり、ENV-0011・戦略設計とも合うので、次の工程へ進めてよいと見ます。
       concerns:
-          - 「開始の途中」は SharedFolder の states に無いので、実装では状態の持ち方と画面の表示(途中であることと失敗の理由)を決める。やり直しで [global] の接続元の制限が見つかった場合は接続を受け付けないことも確かめる。
-          - 削除後の sync は E2E-0016 と公開契約 kuramori purge-trash に書かれていないので、次に戦略設計を直すときにそろえる。
-          - INV-0711 はデバイスと inode 番号で記録を照合するが、mergerfs では再起動で変わる可能性があり(未確認)、変わると 30 日の起点が戻るので、再起動をまたいだ自動削除を実装と検証で確かめる。
+          - '後の工程で直すこと: 機能仕様に、初期値でない残す空きの受け入れ基準と試験を必ず足す（例: 下限 100 GB で全 HDD の空きが 60 GB なら警告が出る、下限 20 GB で空きが 30 GB なら出ない）。 初期値だけで試すと、50 GB 固定の実装でも合格する。資料にも予定として書かれているので、差し戻す理由にはしない。'
+          - PoolAccess の「構築で決めた値」を、実装で構築の記録と fstab の minfreespace のどちらから読むかは、model には書かれていない（前の戦略設計の合議の指摘では 2 か所にある。今回コードは読んでいない）。 読めないときに 0 として扱うと警告が出ないので、実装では、マウントに使っている値と一致することを確かめる。
+          - INV-0710-MOVE の rationale は「限界は受け入れて注意を出す」までで、最後の答え（仕様と試験を実際の動きに合わせる）には触れていない。内容は一致しているので、直さなくても後の工程は困らない。
+          - sdh check は条件付きの合格だが、資料に条件（未観測の範囲）の内訳が無く、確かめていない。git diff も実行できないため、差分は資料の記述と現在の model.yaml で確かめた。
     - panelist: skeptic-1
       stance: skeptic
       vote: approve
-      reason: INV-0703 が開始の途中を別に保存し、起動時と 5 分ごとに開始の手順をやり直す形になり、AC-0014-32 で確かめるので、前回の指摘は解消しました。続けての sync など他の差分も、STORY-0002-SHARE の開く・保存・削除と 30 日のごみ箱の答えに沿っています。
+      reason: STORY-0002-SHARE の最後の答え（消えると明記し、画面の警告と説明を具体的にする）に対し、INV-0710 は移せない条件を「データ用のすべての HDD の空きが残す空きを下回る」とし、ENV-0011 と一致する。警告に使う値は provisioning から PoolAccess で sharing へ渡ると両方の model.yaml で決まっており、次の工程は迷わず進める。
       concerns:
-          - 次の工程向け（差し戻さない）：やり直しが失敗し続ける場合（[global] に接続元の制限が足されたなど）は、画面に理由を示すか失敗を履歴に残すと、開始の途中のまま気づけないことを防げます。
+          - '後の工程で直すこと: spec/features/FEAT-0015-TRASH.yaml 16 行目の警告条件、src/sharing の LOW_SPACE と share.rs の「50 GB」の文言、tests/acceptance/trash.rs 163 行目がまだ固定値。下限を 50 GB より大きくすると、消える状態でも警告が出ない。資料のとおり、初期値でない残す空きの受け入れ基準と試験が必要。'
+          - packaging/check-trash-on-mergerfs.sh は、前の合議の指摘では minfreespace=1000T でもごみ箱に残ることを期待していて、ENV-0011 と逆（今回はスクリプトの先頭だけを検索で確認）。試験の工程で ENV-0011 の verify の 3 条件に合わせる。
+          - model.yaml は PoolAccess の残す空きを「構築で決めた値」とするが、実装には構築の記録と fstab の行の 2 つの出どころがある（pool.rs 124・158 行目付近）。実装の工程で、警告の値がマウント中の minfreespace と一致することを確かめる。
+          - sdh check の「条件付きの合格」の条件の中身は資料に無く、確認していない。git diff と sdh story tree は実行できないため、対象ファイルを直接読んで確認した。
     - panelist: skeptic-2
       stance: skeptic
       vote: approve
-      reason: 前回の反対理由は解消しました。INV-0703 は開始の途中を区別して保存し、起動時と 5 分ごとに接続元の制限の確認、smb.conf、許可、smbd と自動削除のタイマーの有効化までやり直し、AC-0014-32 もあるので、STORY-0002-SHARE の共有の利用と 30 日後の自動削除が、開始中の電源断でも保たれます。
+      reason: STORY-0002-SHARE の最後の答え（消えると明記し、画面の警告と説明を具体的にし、仕様を実際の動きに合わせる）に対し、INV-0710-MOVE は移せない条件と警告の条件・示す値を書いており、ENV-0011 とも合う。 両コンテキストの PoolAccess に残す空きがそろったので、次の工程は構築で変えた値を使って迷わず進める。
       concerns:
-          - '次の工程への注意: コードを当て直すときは、状態の確認と 5 分ごとの処理が「開始の途中」でも動くようにし（今は開始済みでなければ何もしない）、やり直しが失敗し続ける場合の理由を履歴か画面で分かるようにするとよい。'
+          - '後の工程で決めること: PoolAccess の minfree を構築の記録と fstab のどちらから読むか。読めないときに 0 扱いにすると警告が一度も出ないので、初期値を使うか、判定できないと示すかを機能仕様か実装で決める（前の strategy の合議の指摘で、model.yaml には「構築で決めた値」としか書かれていない）。'
+          - '受け入れ基準と試験: 初期値以外の値（20 GB と 100 GB など）で確かめる。境界は「下回る」なので、1 台でも空きが残す空きと同じかそれ以上なら警告せず、全台が未満なら警告する、の両側を入れる。'
+          - '後の工程で直すこと: FEAT-0015-TRASH.yaml の 16 行目の要求は 50 GB 固定のままで、INV-0710 と食い違う。資料のとおり機能仕様の工程で直し、画面の常設の説明にも値と条件が出るようにする。'
