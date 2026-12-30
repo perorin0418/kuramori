@@ -1,0 +1,8 @@
+format: sdh/story@1
+id: STORY-0X810RQ8-ADD-DISK
+title: HDD か SSD を追加して NAS の容量を増やす
+as: "自宅の NAS を管理する人"
+want: "今の 5 台と中のファイルはそのままで、USB の HDD か SSD を追加して /srv/pool の容量を増やし、追加した分も 1 台の故障から復元できるようにしたい"
+so_that: "空きが足りなくなったときに、NAS を作り直したりデータを退避したりせずに済むから"
+questions:
+  - { stage: story, q: "このストーリーは「今の 5 台と中のファイルはそのままで、USB の HDD か SSD を追加して容量を増やし、追加した分も 1 台の故障から復元できる」でよいですか", a: "ok" }
