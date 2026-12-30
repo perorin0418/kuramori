@@ -2,7 +2,7 @@ format: sdh/signoff@1
 kind: examination
 bundle: strategy
 by: ai-panel
-at: "2026-12-30T12:48:30Z"
+at: "2026-12-30T13:11:39Z"
 tool_version: 0.12.9
 files:
     - path: spec/flows/FLOW-0001-DISK-IDENTITY.yaml
@@ -14,13 +14,13 @@ files:
     - path: spec/flows/FLOW-0004-CONFIRMED-SYNC.yaml
       blob: 8a351c85969c6ae8664551e89bfb9e2283d37fec
     - path: spec/flows/FLOW-0005-LAYOUT.yaml
-      blob: e73b568b5ee95e5a48ac76daf5b48e27aa5c40a6
+      blob: 20e0ca01060f51b1ed77efd7588ca69f53ffa245
     - path: spec/flows/FLOW-0006-RECOVERY-HOLD.yaml
       blob: 89018d2faf3272d87ced1d27c592403f76a7cdd3
     - path: spec/flows/FLOW-0007-DISK-HEALTH.yaml
       blob: 2b28f0485db1e76925df52300ae5c60ad49c2918
     - path: spec/flows/FLOW-0008-REPLACED-DISK.yaml
-      blob: 809c4c8a5c5c806710c8c2abe2bcc3abb8f62cd6
+      blob: 94d1f8483524298a3164a100e3ff4ad7dfced4e1
     - path: spec/flows/FLOW-0009-SLOT-CAPACITY.yaml
       blob: 1e4d61b7738e5bce04e7557b49d9d84838bdc10f
     - path: spec/flows/FLOW-0010-REPLACEMENT-CAPACITY.yaml
@@ -32,18 +32,18 @@ files:
     - path: spec/flows/FLOW-0013-TRASH-COUNT.yaml
       blob: 5e3e5ab49f0114c7917afa72de22153ce5997389
     - path: spec/flows/FLOW-0014-SHARE-REMOUNT.yaml
-      blob: f31fdf2ac64d998d245c93d2ea7e6d8a031ea257
+      blob: b98d77a673687964e8f47beaa0829fa86f0bc79a
     - path: spec/flows/FLOW-0X81NFV0-CONFIRMED-CHANGE.yaml
       blob: faa1c11946165f833fed1c3def9ef61d7435d9bb
     - path: spec/flows/FLOW-0X81NFVM-EVACUATION.yaml
-      blob: 9ee92dd8139db4f6c6d7533aecf64ec15b87f942
+      blob: 440985a41638568ff758d7c15aa9edfe633c9d40
     - path: spec/flows/FLOW-0X81NFW8-PARITY-CHANGE.yaml
-      blob: 2f4bad8cd66f6bc5764fd13a6cd99488e52e9acf
+      blob: 7660704727773ed1c56e6cbe278f9ea82b1a7d59
     - path: spec/strategic/context-map.yaml
-      blob: 7437051a37db6b3a5a1e2797e96835dc95992955
+      blob: cebf3ca530a2973119f2eaa5812a4e06c313e786
     - path: spec/strategic/glossary.yaml
-      blob: 2f22aa6250c6057663c1fd69f20d6ff4092cdc3e
+      blob: 305898985bae1ae8e17e147274511a6a9cba09b8
     - path: spec/strategic/quality.yaml
       blob: 740f838e7a99f6503412526104abcb69ac7f189c
-round: 2
+round: 3
 epoch: 0
