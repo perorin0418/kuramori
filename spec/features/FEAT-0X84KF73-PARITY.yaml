@@ -13,7 +13,7 @@ requirements:
       flows: [FLOW-0X81NFW8-PARITY-CHANGE]
       contracts: [SnapRAID]
   - id: REQ-0X84KF73-02-CONTENTSIZE
-    ears: "content ファイルをパリティ用の HDD にも置く構成になる変更を人が始めようとしたとき、システムは content ファイルを置くパリティ用の容量が、データ用の最大の容量にその 2% を加えた容量より小さければ始めず、必要な容量を示さなければならない"
+    ears: "content ファイルをパリティ用の HDD にも置く構成になる変更を人が始めようとしたとき、システムは content ファイルを置くことになるパリティ用（既存のパリティ用を含む）の容量が、データ用の最大の容量にその 2% を加えた容量より小さければ始めず、必要な容量を示さなければならない"
     rationale: "AI が決めた：パリティと content ファイルの両方が入る空きが要るため"
     touches:
       context: provisioning
@@ -51,7 +51,14 @@ requirements:
       elements: [LayoutChange, INV-0X82DCPY-ABORT]
       flows: [FLOW-0X81NFW8-PARITY-CHANGE]
       contracts: [SnapRAID]
-  - id: REQ-0X84KF73-07-GONE
+  - id: REQ-0X84KF73-07-IDENTIFY
+    ears: "パリティ用の追加か変更で使う HDD のシリアルが空か重複するとき、システムは使用中の HDD を外させずに接続位置と容量で 1 台に特定し、型番と容量で区別できない未使用の HDD が 2 台以上あれば、1 台ずつ接続するよう案内しなければならない"
+    rationale: "人から聞いた（STORY-0X810RQ8-ADD-DISK の問い）：使用中の HDD を外さずに初期化できるようにする"
+    touches:
+      context: provisioning
+      elements: [LayoutChange, INV-0X82DCTM-NEW-DISK-ID]
+      flows: [FLOW-0001-DISK-IDENTITY]
+  - id: REQ-0X84KF73-08-GONE
     ears: "欠けているパリティ用があり、無事なパリティ用を書き換えないと台数を減らせない取り外しを人が始めようとしたとき、システムは始めずに交換を案内し、確認が済んだ変更が実行中に同じ状態になったときは中止しなければならない"
     rationale: "人から聞いた（STORY-0X810RQ8-ADD-DISK の問い）：無事なパリティ用を書き換えないと減らせないときは、始めずに交換を案内する"
     touches:
@@ -71,14 +78,14 @@ acceptance:
     then: "断られる"
   - id: AC-0X84KF73-03-OVERDATA
     requirement: REQ-0X84KF73-01-COUNT
-    given: "データ用が 1 台、パリティ用が 1 台で、追加する HDD がデータ用より 2% 以上大きい"
+    given: "データ用が 1 台、パリティ用が 1 台で、parity1 と追加する HDD の容量がどちらもデータ用より 2% 以上大きい"
     when: "パリティ用の追加を確認して完了する"
     then: "追加が完了し、content ファイルは OS のディスクと d1 とパリティ用の 1 台の 3 か所にある"
   - id: AC-0X84KF73-04-SAMESIZE
     requirement: REQ-0X84KF73-02-CONTENTSIZE
-    given: "データ用が 1 台、パリティ用が 1 台で、追加する HDD がデータ用と同じ容量である"
-    when: "パリティ用の追加に選ぶ"
-    then: "断られ、必要な容量が表示され、どの HDD にも書き込まれない"
+    given: "データ用が 1 台、パリティ用が 1 台で、parity1 がデータ用と同じ容量、追加する HDD はデータ用の 2 倍の容量である"
+    when: "追加する HDD をパリティ用の追加に選ぶ"
+    then: "content ファイルを置く parity1 に要る容量が表示されて断られ、どの HDD にも書き込まれない"
   - id: AC-0X84KF73-05-SMALL
     requirement: REQ-0X84KF73-03-SIZE
     given: "一番大きいデータ用より 1 バイト小さい HDD がある"
@@ -86,7 +93,7 @@ acceptance:
     then: "断られ、必要な容量が表示され、どの HDD にも書き込まれない"
   - id: AC-0X84KF73-06-EQUAL
     requirement: REQ-0X84KF73-03-SIZE
-    given: "一番大きいデータ用と同じ容量の HDD がある"
+    given: "データ用が 4 台、パリティ用が 1 台で、一番大きいデータ用と同じ容量の HDD がある"
     when: "パリティ用の追加に選ぶ"
     then: "確認の画面に進める"
   - id: AC-0X84KF73-07-RO
@@ -124,13 +131,23 @@ acceptance:
     given: "中止の後のパリティの計算が動いている"
     when: "画面を見る"
     then: "中止中と表示され、/srv/pool は読み取り専用である"
-  - id: AC-0X84KF73-14-REFUSE
-    requirement: REQ-0X84KF73-07-GONE
+  - id: AC-0X84KF73-14-INPLACE
+    requirement: REQ-0X84KF73-07-IDENTIFY
+    given: "使用中の HDD を接続したまま、シリアルを読めない HDD を 1 台接続した"
+    when: "パリティ用の追加に選び、確認コードを入力する"
+    then: "使用中の HDD を外さずに、その 1 台だけが初期化される"
+  - id: AC-0X84KF73-15-TWINS
+    requirement: REQ-0X84KF73-07-IDENTIFY
+    given: "型番と容量が同じでシリアルを読めない未使用の HDD が 2 台接続されている"
+    when: "別の HDD への変更の相手を選ぶ"
+    then: "選べず、1 台ずつ接続するよう案内される"
+  - id: AC-0X84KF73-16-REFUSE
+    requirement: REQ-0X84KF73-08-GONE
     given: "parity1 と parity2 があり、parity1 が欠けている"
     when: "parity2 の取り外しを始める"
     then: "始まらず、parity1 の交換が案内される"
-  - id: AC-0X84KF73-15-MISSINGONE
-    requirement: REQ-0X84KF73-07-GONE
+  - id: AC-0X84KF73-17-MISSINGONE
+    requirement: REQ-0X84KF73-08-GONE
     given: "parity1 と parity2 があり、parity2 が欠けている"
     when: "parity2 の取り外しの確認の画面を開く"
     then: "欠けていることが表示され、確認すると始められる"

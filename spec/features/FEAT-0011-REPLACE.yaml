@@ -13,11 +13,11 @@ requirements:
       flows: [FLOW-0007-DISK-HEALTH, FLOW-0008-REPLACED-DISK]
       contracts: [findmnt]
   - id: REQ-0011-02-CAPACITY
-    ears: "交換用の HDD を選ぶとき、システムは容量をバイトで比較し、データ用は、直近に成功した sync の時点のその HDD のファイルの合計に、2% と 1 GB を加えた容量以上か、対応表にある元の HDD の容量以上で、かつ一番小さいパリティ用以下、パリティ用はデータ用の最大以上のものだけを受け付けなければならない"
+    ears: "交換用の HDD を選ぶとき、システムは容量をバイトで比較し、データ用は、直近に成功した sync の時点のその HDD のファイルの合計に、2% と 1 GB を加えた容量以上か、対応表にある元の HDD の容量以上で、かつ一番小さいパリティ用以下、パリティ用はデータ用の最大以上（content ファイルを置くパリティ用は、データ用の最大にその 2% を加えた容量以上）のものだけを受け付けなければならない"
     rationale: "STORY-0001 に残した手順書の要点から：交換用のデータ用 HDD は、復元するデータが収まり、パリティ用以下の容量のもの。2% と 1 GB は AI が決めた。XFS の管理領域の分で、復元の途中に空きが無くなるのを防ぐため"
     touches:
       context: recovery
-      elements: [DiskReplacement, INV-0408-CAPACITY]
+      elements: [DiskReplacement, INV-0408-CAPACITY, INV-0X84Z462-CONTENT-PLACE]
       flows: [FLOW-0010-REPLACEMENT-CAPACITY]
   - id: REQ-0011-03-RESTORE
     ears: "交換用の HDD の初期化が済んだとき、システムは確認コードを得て、交換した HDD だけにデータを復元し、検証がすべて一致したか、残ったファイルを人が確認コードで受け入れたときに、復元のための停止を解除し、ほかに理由が無ければプールを書き込みできる状態に戻さなければならない"
@@ -79,6 +79,18 @@ requirements:
       context: recovery
       elements: [DiskReplacement, INV-0407-ONE-FAILURE]
       flows: [FLOW-0001-DISK-IDENTITY, FLOW-0008-REPLACED-DISK]
+  - id: REQ-0011-11-DURINGCHANGE
+    ears: "終わっていない構成の変更がある間、システムは HDD の交換を始めてはならない。ただし、中止中の変更が HDD の故障で sync できないときは始められなければならない"
+    rationale: "AI が決めた：構成が変わっている途中で交換すると、対応表と HDD が合わなくなる。故障で中止を終えられないときは、交換しないと先へ進めない"
+    touches:
+      context: recovery
+      elements: [DiskReplacement, INV-0411-ONE-WORK]
+  - id: REQ-0011-12-ABORTGIVEUP
+    ears: "中止中の変更で、欠けている台数がパリティ用の台数を超えて交換を始められないとき、システムは人が復元をあきらめることを選び、復元の受け入れとは別の確認コードを入力したときに、台数の条件を当てはめずにその割り当て名の交換を始めなければならない"
+    rationale: "AI が決めた：中止も交換も進められず、画面から何もできなくなるのを防ぐ"
+    touches:
+      context: recovery
+      elements: [DiskReplacement, INV-0407-ONE-FAILURE]
 acceptance:
   - id: AC-0011-01-TGTMISSING
     requirement: REQ-0011-01-TARGET
@@ -260,3 +272,28 @@ acceptance:
     given: "データ用はすべてそろっていて、2 台のパリティ用がどちらも欠けている"
     when: "parity1 の交換を始める"
     then: "受け付けられる"
+  - id: AC-0011-37-CAPCONTENT
+    requirement: REQ-0011-02-CAPACITY
+    given: "データ用が 1 台で 4,000,000,000,000 バイト、パリティ用が 2 台で、content ファイルを置く parity1 が欠けている"
+    when: "parity1 の交換用に 4,000,000,000,000 バイトの HDD を選ぶ"
+    then: "必要な容量 4,080,000,000,000 バイトが表示されて断られ、どの HDD にも書き込まれない"
+  - id: AC-0011-38-CHANGING
+    requirement: REQ-0011-11-DURINGCHANGE
+    given: "d2 に故障の兆候があり、データ用の追加が実行中である"
+    when: "d2 の交換を始める"
+    then: "始まらず、構成の変更中であることが示される"
+  - id: AC-0011-39-ABORTING
+    requirement: REQ-0011-11-DURINGCHANGE
+    given: "構成の変更が中止中で、d2 が故障して元の構成の sync ができない"
+    when: "d2 の交換を始める"
+    then: "交換が始まり、復元が終わると元の構成の sync が実行されて中止の完了になる"
+  - id: AC-0011-40-ABORTGIVEUP
+    requirement: REQ-0011-12-ABORTGIVEUP
+    given: "パリティ用が 1 台で、構成の変更が中止中に d2 と d3 が欠けた"
+    when: "d2 の復元をあきらめて、専用の確認コードを入力する"
+    then: "d2 のすべてのファイルが復元できないファイルと示され、d2 の交換が始まる"
+  - id: AC-0011-41-ABORTNOCODE
+    requirement: REQ-0011-12-ABORTGIVEUP
+    given: "パリティ用が 1 台で、構成の変更が中止中に d2 と d3 が欠けた"
+    when: "確認コードを入力せずに、あきらめて交換を始めることを要求する"
+    then: "拒否され、どの HDD にも書き込まれない"

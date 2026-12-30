@@ -12,11 +12,11 @@ requirements:
       elements: [POL-0301-SCHEDULE]
       contracts: [systemd, ENV-0004-DEVICE-RUN]
   - id: REQ-0008-02-PRECHECK
-    ears: "sync か scrub を始めるとき、システムは停止の理由、構成のすべての HDD のマウントと UUID、故障の兆候を点検し、1 つでも満たさなければ SnapRAID を実行してはならない"
+    ears: "sync か scrub を始めるとき、システムは停止の理由、構成のすべての HDD のマウントと UUID、故障の兆候を点検し、1 つでも満たさなければ SnapRAID を実行してはならない。ただし、構成の変更の中の sync は、構成の変更中の停止と、変更の中で確認を受けた最新の表示にある兆候と欠けがあっても実行しなければならない"
     rationale: "ストーリー STORY-0001 から：1 台が外れたまま sync すると、復元できなくなる"
     touches:
       context: protection
-      elements: [SyncRun, ScrubRun, INV-0303-PRECHECK, INV-0315-SCRUB]
+      elements: [SyncRun, ScrubRun, INV-0303-PRECHECK, INV-0315-SCRUB, INV-0X82DCT0-CHANGE-SYNC]
       flows: [FLOW-0005-LAYOUT, FLOW-0006-RECOVERY-HOLD, FLOW-0007-DISK-HEALTH]
       contracts: [SnapRAID, findmnt]
   - id: REQ-0008-03-LIMIT
@@ -51,11 +51,11 @@ requirements:
       flows: [FLOW-0006-RECOVERY-HOLD]
       contracts: [SnapRAID]
   - id: REQ-0008-07-FORCE
-    ears: "SnapRAID が安全のために中止したとき、システムは強制のオプションを付けず、失敗として、原因と端末で行う手順を示さなければならない"
+    ears: "SnapRAID が安全のために中止したとき、システムは強制のオプションを付けず、失敗として、原因と端末で行う手順を示さなければならない。ただし、構成の変更の中の sync には、確認が済んだ変更の内容と進行状態から要ると決まる強制のオプションだけを付けなければならない"
     rationale: "STORY-0001 に残した手順書の要点から：強制のオプションは、原因を説明し、了承を得てから使う"
     touches:
       context: protection
-      elements: [SyncRun, INV-0307-NO-FORCE]
+      elements: [SyncRun, INV-0307-NO-FORCE, INV-0X82DCT0-CHANGE-SYNC]
       contracts: [SnapRAID, ENV-0002-SNAPRAID]
   - id: REQ-0008-08-SCRUB
     ears: "scrub を実行するとき、システムは全体の 8% を、前の点検から 10 日以上のものを対象に点検し、破損があれば失敗として、ファイルの一覧と端末で直すコマンドを示さなければならない"
@@ -236,3 +236,23 @@ acceptance:
     given: "1 回だけ通す確認コードが作られ、入力を待つ間に scrub が始まった"
     when: "10 分以内に正しいコードを入力する"
     then: "sync は始まらず、依頼は取り消され、scrub が終わったら依頼し直すことが示される"
+  - id: AC-0008-40-CHANGEHELD
+    requirement: REQ-0008-02-PRECHECK
+    given: "d1 の故障の兆候を表示して確認コードで確認し、データ用の追加を始めた"
+    when: "変更の中の sync を実行する"
+    then: "構成の変更中と故障の兆候の停止があっても SnapRAID が実行される"
+  - id: AC-0008-41-CHANGENEWSIGN
+    requirement: REQ-0008-02-PRECHECK
+    given: "構成の変更を始めた状態で、確認の表示に無い兆候が d3 に出た"
+    when: "変更の中の sync を実行する"
+    then: "停止で終わり、SnapRAID は実行されない"
+  - id: AC-0008-42-CHANGEFORCE
+    requirement: REQ-0008-07-FORCE
+    given: "d3 のすべてのファイルを移して、確認が済んだ d3 の取り外しを進めている"
+    when: "新しい構成の sync を実行する"
+    then: "付くのは d3 が空になるための --force-empty だけで、ほかの --force で始まるオプションは無い"
+  - id: AC-0008-43-CHANGEOTHERFORCE
+    requirement: REQ-0008-07-FORCE
+    given: "データ用の追加の中の sync が、--force-zero を求めて失敗する"
+    when: "変更を進める"
+    then: "--force で始まるオプションを付けずに失敗で終わり、原因と端末で行う手順が示される"

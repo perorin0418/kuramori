@@ -66,6 +66,12 @@ requirements:
       context: recovery
       elements: [RecoveryRun, INV-0416-FINISH-REQUESTS]
       flows: [FLOW-0006-RECOVERY-HOLD]
+  - id: REQ-0010-09-DURINGCHANGE
+    ears: "終わっていない構成の変更がある間、システムは復元を始めてはならない。ただし、中止中の変更が HDD の故障で sync できないときに始める交換の中の復元は、始められなければならない"
+    rationale: "AI が決めた：変更の途中の構成で復元すると、移している途中のファイルや計算の途中のパリティを使うことになる"
+    touches:
+      context: recovery
+      elements: [RecoveryRun, INV-0411-ONE-WORK]
 acceptance:
   - id: AC-0010-01-CHOOSE
     requirement: REQ-0010-01-CHOOSE
@@ -182,3 +188,8 @@ acceptance:
     given: "復元を依頼し、書き込みが始まらないうちに d3 が外れた"
     when: "確認コードを入力する"
     then: "復元は始まらず、どの HDD にも書き込まれず、d3 が欠けていることが示される。復元の依頼は取り消され、復元のための停止は解除され、d3 の交換を始められる"
+  - id: AC-0010-30-CHANGING
+    requirement: REQ-0010-09-DURINGCHANGE
+    given: "構成の変更が実行中で、削除したファイルがある"
+    when: "削除したファイルの復元を始める"
+    then: "始まらず、構成の変更中であることが示される"
