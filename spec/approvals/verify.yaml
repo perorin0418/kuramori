@@ -2,80 +2,94 @@ format: sdh/signoff@1
 kind: approval
 bundle: verify
 by: ai-panel
-at: "2026-12-30T05:09:07Z"
-tool_version: 0.12.8
+at: "2026-12-31T18:07:58Z"
+tool_version: 0.12.9
 files:
     - path: spec/contexts/confirmation/model.yaml
-      blob: e2f01ab29e8e6a2544632f86b1b13aad09ed40fd
+      blob: a20684a519c7405fc35321c45cd1af00600cedd5
     - path: spec/contexts/inventory/model.yaml
-      blob: 7f69fe2c6e27ba315752d8ce5c121ef72a5e2942
+      blob: a3b207b06541914c77236f65793b2250e81fe0f5
     - path: spec/contexts/journal/model.yaml
       blob: 48269b850503c5c4b68a27caa250cc30a876928c
     - path: spec/contexts/protection/model.yaml
-      blob: 810b7d4978cff5501575e371d0bf347f0f3e2c99
+      blob: 8755c2bf43631e7b8d11dc44108e4c459aba02d4
     - path: spec/contexts/provisioning/model.yaml
-      blob: 021b4ac5856f3f630602ef3d0e8a91ab6fa200b8
+      blob: b73e553b91f87d62837575f881d5a6b85286f4e9
     - path: spec/contexts/recovery/model.yaml
-      blob: ea095884475b7ad6583b17408235c9c489fdfd4a
+      blob: de8de4c0eb6ca091b3063e19bcee01fd31a712c3
     - path: spec/contexts/sharing/model.yaml
-      blob: af3b9eba920091bb599b0814fe177243dc5e1cdf
+      blob: 95962a6d6d6ee1794d7956ed3d4e45eea35b25d5
     - path: spec/features/FEAT-0001-SURVEY.yaml
-      blob: b4531d327d8dc9d44698ba59ccfcb49e3f5180d1
+      blob: c22363614805e61e8a9f12b27bc05ac3ec3d69c5
     - path: spec/features/FEAT-0002-SOFTWARE.yaml
       blob: a0e284d13da094feaec44442ca6df263c045aab1
     - path: spec/features/FEAT-0003-CONFIRM.yaml
-      blob: ca7b5a693741b163882a7c5c0ee31a80cf10cf91
+      blob: 1f7e82c34363d056180427dde199781b9cfb0d43
     - path: spec/features/FEAT-0004-INITIALIZE.yaml
-      blob: f275f9cc7a9d3c39ed36ef62d4efdad1ef9b5691
+      blob: 5a7f2c573e5a2dfeb279172dbe53e481836c28bf
     - path: spec/features/FEAT-0005-BUILD.yaml
-      blob: f4510b31cfbfb0b6e5eef9e1075a2609a481a10d
+      blob: 04cf6c4c1e79108474b4b33255cee5c357bffd13
     - path: spec/features/FEAT-0006-POOL.yaml
-      blob: d9d65e81bdbc08296af807c26a39e65691f3c9e6
+      blob: 0440a00d70f7c91a6d42a27a3b4097ecfcffd0fd
     - path: spec/features/FEAT-0007-TRIAL.yaml
       blob: 503c0bf3a14525b85abe6781561038c9f73d8c44
     - path: spec/features/FEAT-0008-SYNC.yaml
-      blob: 065374b051d638851b7424ee950189296594ce6c
+      blob: 2cbf31691daa08ad15fb5ce3797164c11ca999c4
     - path: spec/features/FEAT-0009-HEALTH.yaml
       blob: e62e811837a2e7b172e0b70ff07693a002451a5f
     - path: spec/features/FEAT-0010-RESTORE.yaml
-      blob: e51caa09ac39270621078b25491d80ef21a43515
+      blob: 3e9e34f74aa9fbcaca9f413c9e740b8257b6a60e
     - path: spec/features/FEAT-0011-REPLACE.yaml
-      blob: f1b5155ef098cc53c947a68c633c25ccb655bb34
+      blob: 5559f50258b878d34744fc2a682d7a9f78fbe79f
     - path: spec/features/FEAT-0012-HISTORY.yaml
       blob: 9e71225cc48515bce0a4c4b6a884638c37aefa09
     - path: spec/features/FEAT-0013-ACCESS.yaml
-      blob: fb4acdec958369d1ede2fa590fd30e81f1128557
+      blob: 8e17d17940a49f221ea5dd04633f23aebc0628ea
     - path: spec/features/FEAT-0014-SHARE.yaml
-      blob: 75e519c062b352ab27c5c6be7af4784cad8185eb
+      blob: 452b9ff2a06f67b304db8aeb861a2d2869473c79
     - path: spec/features/FEAT-0015-TRASH.yaml
-      blob: 7761102101532963af97112089d91f8e54af810f
+      blob: 1a673eb003ed5e39d1a8eb7c5a8f8daa2c192142
+    - path: spec/features/FEAT-0X84KF51-LAYOUT.yaml
+      blob: f99c11d273624e6c48af53573bd5c2eb15bcac8b
+    - path: spec/features/FEAT-0X84KF5P-ADD-DATA.yaml
+      blob: caa6ba684adfeb1d884c1926769d07cbf0a14df4
+    - path: spec/features/FEAT-0X84KF6F-REMOVE-DATA.yaml
+      blob: 82e540bcf3d2491f01c09f567987db9aeb5e966a
+    - path: spec/features/FEAT-0X84KF73-PARITY.yaml
+      blob: fd759e778e425a3cf43dd806f91f4076dc168cb5
     - path: spec/flows/FLOW-0001-DISK-IDENTITY.yaml
-      blob: 9b8e053586d8a568b5a636ad1e71e9cc46631a35
+      blob: ee96a7c226c6e09e14ab691d08bb065bce48fbad
     - path: spec/flows/FLOW-0002-CONFIRMED-TARGET.yaml
-      blob: f614879f8398cc24c7bf47ace2361a730465d89b
+      blob: e1ae0482fd46e55302c6c587dcf7421f34b45fc7
     - path: spec/flows/FLOW-0003-CONFIRMED-RECOVERY.yaml
       blob: ce11d9c782e8f6114dcaab133c152d0cb7e72816
     - path: spec/flows/FLOW-0004-CONFIRMED-SYNC.yaml
       blob: 8a351c85969c6ae8664551e89bfb9e2283d37fec
     - path: spec/flows/FLOW-0005-LAYOUT.yaml
-      blob: 1dacb159747921866578bfc41331db5098bc8813
+      blob: ab0422279975c4d0adc8be533835aebb7f2bda9a
     - path: spec/flows/FLOW-0006-RECOVERY-HOLD.yaml
       blob: 89018d2faf3272d87ced1d27c592403f76a7cdd3
     - path: spec/flows/FLOW-0007-DISK-HEALTH.yaml
-      blob: fac6184d79f524ef99b9cb0d18a5416e4eeb8742
+      blob: 2b28f0485db1e76925df52300ae5c60ad49c2918
     - path: spec/flows/FLOW-0008-REPLACED-DISK.yaml
-      blob: 4ee58bc90c741828e173e32c6e470513e4652151
+      blob: 94d1f8483524298a3164a100e3ff4ad7dfced4e1
     - path: spec/flows/FLOW-0009-SLOT-CAPACITY.yaml
-      blob: d25ff1031eb5fae7336ab87be0c52a99501cd799
+      blob: 1e4d61b7738e5bce04e7557b49d9d84838bdc10f
     - path: spec/flows/FLOW-0010-REPLACEMENT-CAPACITY.yaml
-      blob: 51d6159a1145820c62a6cd0fa43cb5fd02cd0ae7
+      blob: c8ba412b4c2c694898f618c0a0ed7e529d1bf721
     - path: spec/flows/FLOW-0011-SYNC-RECORD.yaml
       blob: 81e8c977130478498cf4a7c3e2947db668ae7dae
     - path: spec/flows/FLOW-0012-CONFIRMED-PASSWORD.yaml
       blob: fdefaf1d8fc9a678934fbb30d7a6e4b38d728b93
     - path: spec/flows/FLOW-0013-TRASH-COUNT.yaml
-      blob: 140d06ed722a2daaa1cfee486c5c5ccf1860edee
+      blob: 5e3e5ab49f0114c7917afa72de22153ce5997389
     - path: spec/flows/FLOW-0014-SHARE-REMOUNT.yaml
-      blob: f6a5625a31afee9174069a41f0d3fd69fb3b71f5
+      blob: b98d77a673687964e8f47beaa0829fa86f0bc79a
+    - path: spec/flows/FLOW-0X81NFV0-CONFIRMED-CHANGE.yaml
+      blob: faa1c11946165f833fed1c3def9ef61d7435d9bb
+    - path: spec/flows/FLOW-0X81NFVM-EVACUATION.yaml
+      blob: e090a3cee48f2c422ea014eb9a83252311554d10
+    - path: spec/flows/FLOW-0X81NFW8-PARITY-CHANGE.yaml
+      blob: 2c58ba923ddecbc2dbfc9847698c21b4986823ff
 round: 1
 epoch: 0
