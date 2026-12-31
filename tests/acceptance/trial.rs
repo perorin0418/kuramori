@@ -404,9 +404,9 @@ fn ac_0007_13_remount_fails() {
     assert!(w.is_mounted(&w.mount_point("d1")));
 }
 
-/// AC-0007-12-EACHFAIL、AC-0X84KF51-06-UNTESTED：試験の前に d1 を取り外した構成でも、アンマウントの項目は残っている HDD で試す。
+/// AC-0007-02-ALLPASS、AC-0X84KF51-06-UNTESTED：試験の前に d1 を取り外した構成でも、アンマウントの項目は残っている HDD で試す。
 #[test]
-fn ac_0007_12_e_after_removing_d1() {
+fn ac_0007_02_after_removing_d1() {
     use kuramori::provisioning::domain::layout_change::ChangeKind;
     let w = World::built();
     let id = crate::layout_change::confirmed(&w, ChangeKind::RemoveData, Some("d1"), None);
