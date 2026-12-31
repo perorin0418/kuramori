@@ -3,7 +3,10 @@
 use crate::steps::{body, slot, text_of};
 use crate::web::Browser;
 use crate::world::{TB, World, fail};
+use kuramori::foundation::domain::port::{Cmd, Exec};
 use kuramori::foundation::domain::problem::Outcome;
+use kuramori::foundation::infrastructure::system::SystemExec;
+use kuramori::foundation::presentation::jobs::Jobs;
 use kuramori::sharing::application::trash::Trash;
 use std::os::unix::fs::{MetadataExt, PermissionsExt};
 use kuramori::journal::domain::operation_record::{OperationKind, OperationOutcome};
@@ -249,6 +252,116 @@ fn ac_0x84kf51_16_abort_after_power_cut() {
     assert_eq!(unchanged(&w, &before), before.len());
     assert_eq!(w.pool_mode(), "rw");
     assert!(matches!(w.sync(), RunState::Succeeded { .. }));
+}
+
+/// 新しい構成の sync を実行している間に、中止を受け付けさせる。`stopped` なら sync は途中で止まり、そうでなければ成功で終わる。
+fn abort_at_new_sync(w: &World, kind: ChangeKind, id: &str, stopped: bool) {
+    let id = id.to_string();
+    let hook = move |w: &World| {
+        change(w).abort(&id).unwrap();
+        println!("実際: sync の実行中に中止を受け付けた");
+        if stopped { w.stopped_midway() } else { None }
+    };
+    match kind {
+        ChangeKind::RemoveData => w.on("--force-empty sync", 1, hook),
+        ChangeKind::AddData => {
+            // 始める前の sync と区別するため、初期化の後の sync を待つ。
+            let mut hook = Some(hook);
+            w.on("mkfs.xfs", 1, move |w| {
+                if let Some(hook) = hook.take() {
+                    w.on(" sync", 1, hook);
+                }
+                None
+            });
+        }
+        _ => w.on("--force-full sync", 1, hook),
+    }
+}
+
+/// AC-0X84KF51-16-BYHAND：新しい構成の sync が動いている間の中止は、sync が成功で終わっても、途中で止まっても、元の構成に戻す。
+#[test]
+fn ac_0x84kf51_16_abort_during_new_sync() {
+    for kind in [ChangeKind::AddData, ChangeKind::RemoveData, ChangeKind::AddParity] {
+        for stopped in [false, true] {
+            let w = World::built();
+            let before = files(&w, 8);
+            let originals = w.disk_hashes("d1");
+            let id = match kind {
+                ChangeKind::RemoveData => confirmed(&w, kind, Some("d1"), None),
+                _ => {
+                    plug(&w, "sdf", "NEW1", if kind == ChangeKind::AddData { TB } else { 4 * TB });
+                    confirmed(&w, kind, None, Some("sdf"))
+                }
+            };
+            abort_at_new_sync(&w, kind, &id, stopped);
+            let result = text_of(change(&w).run(&id));
+            report(&w, "sync の実行中の中止");
+            let kept = unchanged(&w, &before);
+            println!("実際: 種類={}、途中で停止={stopped}、結果={result}、中身={kept}/{}", kind.label(), before.len());
+            assert_eq!(now(&w).state, ChangeState::Aborted);
+            assert!(!now(&w).synced);
+            assert_eq!(slots(&w), ["d1", "d2", "d3", "d4", "parity1"]);
+            assert!(!config(&w).contains("data d5 ") && !config(&w).contains("2-parity "));
+            assert_eq!(w.disk_hashes("d1"), originals);
+            assert_eq!(kept, before.len());
+            assert_eq!(w.pool_mode(), "rw");
+            assert_eq!(w.outcomes(OperationKind::LayoutChange), [OperationOutcome::Cancelled]);
+            assert!(matches!(w.sync(), RunState::Succeeded { .. }));
+        }
+    }
+}
+
+/// AC-0X84KF51-16-BYHAND：実際の OS では、中止の印ができたら、動いているコマンドに終了を指示して、終わるまで待つ。
+#[test]
+fn ac_0x84kf51_16_stops_running_command() {
+    let mark = std::env::temp_dir().join(format!("kuramori-stop-{}", std::process::id()));
+    let _ = std::fs::remove_file(&mark);
+    let later = mark.clone();
+    let writer = std::thread::spawn(move || {
+        std::thread::sleep(std::time::Duration::from_millis(300));
+        std::fs::write(later, b"x").unwrap();
+    });
+    let started = std::time::Instant::now();
+    let result = SystemExec.run(&Cmd::new("sleep", &["30"]).timeout(0).stop_when(&mark));
+    let seconds = started.elapsed().as_secs();
+    writer.join().unwrap();
+    let _ = std::fs::remove_file(&mark);
+    println!("実際: 結果={result:?}、経過秒={seconds}");
+    assert!(result.is_err());
+    assert!(seconds < 10);
+}
+
+/// AC-0X84KF51-25-MIDCOPY、26-MIDINIT、27-MIDSYNC：サービスの起動の経路で、動作の試験の続きの後に、構成の変更も続ける。
+#[test]
+fn ac_0x84kf51_25_26_27_resumes_at_startup() {
+    for cut in ["mkfs.xfs", "--force-empty sync"] {
+        let w = World::built();
+        let before = files(&w, 8);
+        let id = if cut == "mkfs.xfs" {
+            plug(&w, "sdf", "NEW1", TB);
+            confirmed(&w, ChangeKind::AddData, None, Some("sdf"))
+        } else {
+            confirmed(&w, ChangeKind::RemoveData, Some("d1"), None)
+        };
+        w.cut_power_at(cut);
+        w.until_power_cut(|| change(&w).run(&id));
+        w.clear_hooks();
+        // 起動した直後で、まだ続きを始めていない画面。
+        let stopped = Browser::new(&w).see("/");
+        assert!(!stopped.contains("終わるのを待ってください。終わるまで"));
+        assert!(stopped.contains("構成の変更が途中で止まっています"));
+        kuramori::entry::startup::wire();
+        kuramori::entry::startup::recover(&w.env());
+        let jobs = Jobs::default();
+        kuramori::entry::startup::resume(&w.env(), &jobs).unwrap();
+        jobs.wait();
+        report(&w, "起動の後");
+        let state = now(&w).state;
+        println!("実際: 電源断={cut}、処理の失敗={:?}、中身={}/{}", jobs.failed(), unchanged(&w, &before), before.len());
+        // 初期化の途中だった追加は中止にして元に戻し、ほかは続きから終える。
+        assert_eq!(state, if cut == "mkfs.xfs" { ChangeState::Aborted } else { ChangeState::Completed });
+        assert_eq!(unchanged(&w, &before), before.len());
+    }
 }
 
 /// AC-0X84KF51-29-COUNT：件数の上限を超えていたら停止し、確認コードで 1 回だけ通すと続きを進める。

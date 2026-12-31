@@ -182,7 +182,7 @@ impl Runner {
             return Ok(state);
         }
         (order.writing)()?;
-        let report = snapraid::run_change(&self.env, order.flags, "sync")?;
+        let report = snapraid::run_change(&self.env, order.flags, "sync", order.stop)?;
         if !report.ok() {
             return Ok(report.failure("sync").into());
         }

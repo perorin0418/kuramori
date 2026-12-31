@@ -177,7 +177,7 @@ pub fn copy(env: &Env, change: &str, from: &Path, mut targets: Vec<Target>, stop
                     .map(|t| t.mount.clone())
             }),
         }
-        .ok_or_else(|| Problem::new(format!("{name} を置ける空きのある HDD がありません。"), "ファイルを削除するか、データ用の HDD を追加してください。"))?;
+        .ok_or_else(|| Problem::new(format!("{name} を置ける空きのある HDD がありません。"), "ファイルを削除するか、データ用の HDD か SSD を追加してください。"))?;
         if let Some(t) = targets.iter_mut().find(|t| t.mount == mount) {
             t.free = t.free.saturating_sub(size);
         }

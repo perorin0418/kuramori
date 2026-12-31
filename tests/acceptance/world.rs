@@ -467,6 +467,17 @@ impl World {
         self.with(|s| s.hooks.clear());
     }
 
+    /// 実行中の sync を、パリティを書いた後で止めた状態にする。`on` の中で呼ぶ。
+    /// 書きかけは、SnapRAID の試験用の指定で、本物の SnapRAID に作らせる。
+    pub fn stopped_midway(&self) -> Reply {
+        let mut cmd = self.state().log.last().cloned().expect("実行中のコマンドがある");
+        assert!(cmd.stop_file.as_ref().is_some_and(|f| f.exists()), "中止の印で止める指定が無い");
+        cmd.args.insert(0, "--test-kill-after-sync".into());
+        let code = self.answer(&cmd).map(|o| o.code);
+        println!("実際: 途中で止めた sync の終了コード={code:?}");
+        Some(Err("中止の指示があったので、snapraid を止めました".into()))
+    }
+
     pub fn cut_power_at(&self, part: &str) {
         self.on(part, 1, |_| std::panic::panic_any(PowerCut));
     }

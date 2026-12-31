@@ -23,7 +23,7 @@ use crate::provisioning::domain::storage_build::check_parity;
 use crate::provisioning::domain::storage_layout::{LayoutEntry, StorageLayout};
 use crate::provisioning::infrastructure::{disks, evacuation, fstab, snapraid_conf};
 use std::collections::{BTreeMap, BTreeSet};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 /// 取り外すファイル（パスと大きさ）と、残りのデータ用の空き。
@@ -74,6 +74,8 @@ pub struct SyncOrder<'a> {
     pub writing: &'a dyn Fn() -> Outcome<()>,
     /// 中止して元の構成に戻す sync。パリティの再作成が済んでいなければ、この sync で作り直す。
     pub aborting: bool,
+    /// このファイル（中止の印）ができたら、sync を途中で止める。中止の sync は止めない。
+    pub stop: Option<&'a Path>,
 }
 
 /// 画面の「依頼」の内容。
@@ -428,13 +430,9 @@ impl Change {
         self.record(&c, OperationOutcome::Cancelled)
     }
 
-    /// 中止する。動いている間は印を置き、次の区切りで元に戻す。止まっている間は、ここで元に戻す。
+    /// 中止する。動いている間は印を置き、動いている sync を止めるか、次の区切りで元に戻す。止まっている間は、ここで元に戻す。
     pub fn abort(&self, id: &str) -> Outcome<()> {
-        let c = self.open(id)?;
-        if !c.can_abort() {
-            return Err(Problem::new("新しい構成の sync が終わったので、中止できません。", "仕上げが終わるのを待ってください。"));
-        }
-        store::save(&self.abort_path(), &c.id)?;
+        let c = self.accept_abort(id)?;
         match self.running_lock()? {
             // 実行権が取れなければ、中止の印を残し、点検で中止する。
             Some(_lock) => match self.guard.acquire()? {
@@ -443,6 +441,29 @@ impl Change {
             },
             None => Ok(()),
         }
+    }
+
+    /// 中止できるかの確認と印の保存は、`finish_sync` と同じ排他の中で行う。受け付けた中止は、必ず効く。
+    fn accept_abort(&self, id: &str) -> Outcome<LayoutChange> {
+        // 確認の期限切れの扱いは排他を取るので、先に済ませる。
+        self.open(id)?;
+        let _lock = self.lock()?;
+        let c = store::load::<LayoutChange>(&self.path())?
+            .filter(|c| c.id == id && c.can_abort())
+            .ok_or_else(|| Problem::new("新しい構成の sync が終わったので、中止できません。", "仕上げが終わるのを待ってください。"))?;
+        store::save(&self.abort_path(), &c.id)?;
+        Ok(c)
+    }
+
+    /// 新しい構成の sync が終わったことにする。sync の間に中止を受け付けていれば、しない。
+    fn finish_sync(&self, c: &mut LayoutChange) -> Outcome<()> {
+        let _lock = self.lock()?;
+        if self.abort_requested() {
+            return Err(Problem::new("人が中止しました。", ""));
+        }
+        c.rewriting = None;
+        c.synced = true;
+        self.save(c)
     }
 
     fn abort_requested(&self) -> bool {
@@ -509,8 +530,10 @@ impl Change {
                         Ok(()) => p.cause.clone(),
                     }
                 };
+                // 人の中止で止めた sync の失敗は、異常として示さない。
+                let aborted = self.abort_requested();
                 self.roll_back(c, &why, &permit)?;
-                Err(p)
+                Err(if aborted { Problem::new(why, "") } else { p })
             }
         }
     }
@@ -659,7 +682,10 @@ impl Change {
         excluded: &BTreeSet<(String, String)>,
         writing: &dyn Fn() -> Outcome<()>,
     ) -> SyncResult {
-        let order = SyncOrder { flags, shown: &c.shown, passed: c.pass_listed.as_deref(), layout, excluded, writing, aborting: c.state == ChangeState::Aborting };
+        let aborting = c.state == ChangeState::Aborting;
+        let mark = self.abort_path();
+        let stop = (!aborting).then_some(mark.as_path());
+        let order = SyncOrder { flags, shown: &c.shown, passed: c.pass_listed.as_deref(), layout, excluded, writing, aborting, stop };
         self.guard.sync(permit, &order)
     }
 
@@ -746,9 +772,7 @@ impl Change {
             let registered = self.register()?.slots();
             let moved = (c.kind == ChangeKind::RemoveParity).then(|| renumber(c.target, &registered)).flatten();
             self.sync_rewriting(c, permit, force_flags(c.kind, moved.is_some()), &layout, moved.map(|(from, _)| from))?;
-            c.rewriting = None;
-            c.synced = true;
-            self.save(c)?;
+            self.finish_sync(c)?;
         }
         if c.state == ChangeState::Syncing && !c.kind.changes_parity() {
             self.step(c)?;
@@ -975,19 +999,66 @@ impl Change {
                 return Ok(Restored::Ask(q));
             }
             let excluded = evacuation::removed_copies(&self.env, &c.id)?;
-            match self.order(c, permit, abort_flags(c.kind), &layout, &excluded, &|| Ok(())) {
-                SyncResult::Done => c.pass_listed = None,
-                SyncResult::TooMany { what, list } => {
-                    let display = format!("{}：中止して元の構成で、件数の上限を超えた変更を、この 1 回だけ sync します。\n{what}\n一覧：{list}", self.target_text(c));
-                    return Ok(Restored::Ask(Question { what, display, worse: BTreeSet::new(), list: Some(list) }));
+            let asked = match self.restore_sync(c, permit, abort_flags(c.kind), &layout, &excluded) {
+                // 追加するデータ用が記録に残っていると、SnapRAID は元の構成を読めない。記録から外してから、もう一度実行する。
+                Err(p) if c.kind == ChangeKind::AddData && p.cause.contains("not present in the configuration file") => {
+                    match self.drop_added(c, permit, &layout, &excluded)? {
+                        None => self.restore_sync(c, permit, abort_flags(c.kind), &layout, &excluded)?,
+                        asked => asked,
+                    }
                 }
-                // sync の直前に新しい故障の兆候が出ていれば、確認し直す。
-                SyncResult::Failed(p) => return self.worse(c)?.map(Restored::Ask).ok_or(p),
+                result => result?,
+            };
+            if let Some(q) = asked {
+                return Ok(Restored::Ask(q));
             }
         }
         self.pool.end_change(&c.id)?;
         self.pool.apply()?;
         Ok(Restored::Done)
+    }
+
+    /// 追加しようとしたデータ用を空のフォルダに向けて 1 回 sync し、SnapRAID の記録から外す。
+    fn drop_added(
+        &self,
+        c: &mut LayoutChange,
+        permit: &Lock,
+        original: &StorageLayout,
+        excluded: &BTreeSet<(String, String)>,
+    ) -> Outcome<Option<Question>> {
+        let mut layout = original.clone();
+        let mount = format!("{}/{}", disks_root(&self.env), c.target);
+        layout.entries.insert(c.target, LayoutEntry { uuid: c.new_uuid.clone(), mount });
+        layout.emptied = Some(c.target);
+        snapraid_conf::write(&self.env, &layout)?;
+        let asked = self.restore_sync(c, permit, &["--force-empty"], &layout, excluded)?;
+        if asked.is_none() {
+            snapraid_conf::write(&self.env, original)?;
+        }
+        Ok(asked)
+    }
+
+    /// 中止の中の sync。確認し直しが要るなら、その内容を返す。
+    fn restore_sync(
+        &self,
+        c: &mut LayoutChange,
+        permit: &Lock,
+        flags: &[&str],
+        layout: &StorageLayout,
+        excluded: &BTreeSet<(String, String)>,
+    ) -> Outcome<Option<Question>> {
+        match self.order(c, permit, flags, layout, excluded, &|| Ok(())) {
+            SyncResult::Done => {
+                c.pass_listed = None;
+                Ok(None)
+            }
+            SyncResult::TooMany { what, list } => {
+                let display = format!("{}：中止して元の構成で、件数の上限を超えた変更を、この 1 回だけ sync します。\n{what}\n一覧：{list}", self.target_text(c));
+                Ok(Some(Question { what, display, worse: BTreeSet::new(), list: Some(list) }))
+            }
+            // sync の直前に新しい故障の兆候が出ていれば、確認し直す。
+            SyncResult::Failed(p) => self.worse(c)?.map(Some).ok_or(p),
+        }
     }
 
     /// 中止で消せずに残したコピー。

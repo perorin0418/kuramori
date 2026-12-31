@@ -1,6 +1,7 @@
 //! OS とのやり取りの口。試験では、記録した応答を返すものに替える。
 
 use super::timestamp::Timestamp;
+use std::path::PathBuf;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Cmd {
@@ -9,6 +10,8 @@ pub struct Cmd {
     pub stdin: Option<String>,
     /// この秒数で終わらなければ中止する。0 なら待ち続ける。
     pub timeout_seconds: u64,
+    /// このファイルができたら、コマンドに終了を指示して、終わるのを待つ。
+    pub stop_file: Option<PathBuf>,
 }
 
 impl Cmd {
@@ -18,6 +21,7 @@ impl Cmd {
             args: args.iter().map(|a| a.to_string()).collect(),
             stdin: None,
             timeout_seconds: 120,
+            stop_file: None,
         }
     }
 
@@ -33,6 +37,11 @@ impl Cmd {
 
     pub fn timeout(mut self, seconds: u64) -> Self {
         self.timeout_seconds = seconds;
+        self
+    }
+
+    pub fn stop_when(mut self, file: impl Into<PathBuf>) -> Self {
+        self.stop_file = Some(file.into());
         self
     }
 

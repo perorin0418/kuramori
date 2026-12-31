@@ -1,4 +1,4 @@
-//! 構成の変更の画面。HDD の追加、取り外し、パリティ用の変更を、ここから始める。
+//! 構成の変更の画面。HDD・SSD の追加、取り外し、パリティ用の変更を、ここから始める。
 
 use crate::confirmation::application::confirmation::Confirmation;
 use crate::confirmation::presentation::panel::{CANCEL, Panel};
@@ -84,10 +84,22 @@ pub fn advice(desk: &Desk) -> Outcome<Vec<Advice>> {
             let reason = plain_cause(&reason).map_or(reason, str::to_string);
             ("構成の変更の中止中です", format!("中止の理由：{reason} {} {}", restorable(desk, &c)?, aborting_next(desk, &c)?))
         }
-        _ => ("構成の変更中です", "終わるのを待ってください。終わるまで、定時の sync と scrub はしません。".to_string()),
+        _ if is_running(desk) => ("構成の変更中です", "終わるのを待ってください。終わるまで、定時の sync と scrub はしません。".to_string()),
+        _ if c.blocked => (
+            "構成の変更が、開いているファイルを待っています",
+            "ファイルを閉じてください。1 分ごとに、もう一度試します。終わるまで、定時の sync と scrub はしません。".to_string(),
+        ),
+        _ => {
+            let choice = if c.can_abort() { "続きから進めるか、中止してください" } else { "続きから進めてください" };
+            ("構成の変更が途中で止まっています", format!("「構成」の画面で、{choice}。終わるまで、定時の sync と scrub はしません。"))
+        }
     };
     let title = format!("{title}（{}：{}、{}）", c.kind.label(), c.target, c.state.label());
     Ok(vec![Advice::new(Topic::Layout, title, next).held().link(PAGE, "構成の変更を開く")])
+}
+
+fn is_running(desk: &Desk) -> bool {
+    desk.jobs.running().is_some() || layout_change(desk.env.clone()).is_running_now()
 }
 
 fn aborting_next(desk: &Desk, c: &LayoutChange) -> Outcome<String> {
@@ -120,7 +132,7 @@ fn restorable(desk: &Desk, c: &LayoutChange) -> Outcome<String> {
 
 pub fn page(desk: &Desk) -> Outcome<Html> {
     if !Build::new(desk.env.clone()).current()?.is_some_and(|b| b.is_configured()) {
-        return Ok(section("構成の変更", html!(r#"<p>NAS の構築が終わると、HDD の追加や取り外しができます。</p><p><a class="button main" href="/build">構築を進める</a></p>"#)));
+        return Ok(section("構成の変更", html!(r#"<p>NAS の構築が終わると、HDD・SSD の追加や取り外しができます。</p><p><a class="button main" href="/build">構築を進める</a></p>"#)));
     }
     let current = layout_change(desk.env.clone()).current()?;
     match current {
@@ -245,7 +257,7 @@ fn disks(desk: &Desk, remove: bool, change: Option<&LayoutChange>) -> Outcome<Ht
     // 復元できる台数は、HDD がそろっていて、構成がまだ変わっていないときだけ言える。
     let settled = states.iter().all(|(_, s)| s.is_ready()) && change.is_none_or(|c| c.state == ChangeState::Requested);
     let note = if settled { protection_note(parity) } else { String::new() };
-    let add = if remove { html!(r##"<a class="button small" href="#add">HDD を追加する</a>"##) } else { Html::none() };
+    let add = if remove { html!(r##"<a class="button small" href="#add">HDD・SSD を追加する</a>"##) } else { Html::none() };
     Ok(html!(
         r#"<section><div class="titled"><h2>いまの構成</h2>{}</div><p class="meta">データ用 {} 台、パリティ用 {} 台。{}</p><ul class="rows">{}{}</ul></section>"#,
         add, data, parity, note, rows, planned
@@ -266,14 +278,14 @@ fn protection_note(parity: usize) -> String {
 /// 接続している HDD を選んで、追加や入れ替えを依頼する。
 fn additions(desk: &Desk) -> Outcome<Html> {
     let inventory = Inventory::new(desk.env.clone());
-    let lead = html!("<p>USB で新しい HDD を接続してから調べます。中を見るだけで、書き込みません。</p>");
+    let lead = html!("<p>USB で新しい HDD か SSD を接続してから調べます。中を見るだけで、書き込みません。</p>");
     let Some(found) = inventory.last_survey() else {
-        return Ok(section("HDD を追加する・パリティ用を変更する", html!("{}{}", lead, survey::survey_button("/layout/survey", Press::Main, false))));
+        return Ok(section("HDD・SSD を追加する・パリティ用を変更する", html!("{}{}", lead, survey::survey_button("/layout/survey", Press::Main, false))));
     };
     let parity = inventory.register()?.map(|r| r.parity_slots()).unwrap_or_default();
     let in_use = found.disks.iter().filter(|d| matches!(d.mark, Some(Mark::InUse(_)))).count();
     let addable = found.disks.iter().filter(|d| !matches!(d.mark, Some(Mark::InUse(_))) && found.refusal_in_place(d).is_none()).count();
-    let headline = format!("追加できる HDD {addable} 台（使用中 {in_use} 台）");
+    let headline = format!("追加できる HDD・SSD {addable} 台（使用中 {in_use} 台）");
     let list = survey::list_with(&found, &headline, |d| {
         if let Some(why) = found.refusal_in_place(d) {
             return html!(r#"<p class="meta">選べません：{}</p>"#, why);
@@ -294,7 +306,7 @@ fn additions(desk: &Desk) -> Outcome<Html> {
         )
     });
     Ok(section(
-        "HDD を追加する・パリティ用を変更する",
+        "HDD・SSD を追加する・パリティ用を変更する",
         html!("{}{}{}", lead, survey::survey_button("/layout/survey", Press::Plain, true), list),
     ))
 }
@@ -307,7 +319,7 @@ fn open(desk: &Desk, c: &LayoutChange) -> Outcome<Html> {
     {
         return Ok(panel);
     }
-    let running = desk.jobs.running().is_some() || layout_change(desk.env.clone()).is_running_now();
+    let running = is_running(desk);
     let status = if running {
         working(&format!("{title}：{}", c.state.label()))
     } else {

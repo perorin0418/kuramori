@@ -337,7 +337,7 @@ pub fn check_target(kind: ChangeKind, target: DiskSlot, registered: &[DiskSlot])
     match kind {
         ChangeKind::RemoveData if !target.is_data() || data <= 1 => Err(refuse(
             "データ用は 1 台以上必要です。",
-            "取り外す前に、ほかのデータ用の HDD を追加してください。",
+            "取り外す前に、ほかのデータ用の HDD か SSD を追加してください。",
         )),
         ChangeKind::RemoveParity if !target.is_parity() || parity <= 1 => Err(refuse(
             "パリティ用は 1 台以上必要です。",
@@ -407,14 +407,14 @@ pub fn check_space(files: &[(String, u64)], free: &[u64]) -> Outcome<()> {
                 grouped(needed),
                 grouped(total)
             ),
-            "ファイルを削除するか、データ用の HDD を追加してください。",
+            "ファイルを削除するか、データ用の HDD か SSD を追加してください。",
         ));
     }
     let largest = free.iter().copied().max().unwrap_or_default();
     if let Some((path, size)) = files.iter().find(|(_, size)| *size > largest) {
         return Err(refuse(
             &format!("{path} が入る空きのあるデータ用がありません。あと {} バイトの入る空きが必要です。", grouped(size - largest)),
-            "そのファイルが入る空きのあるデータ用の HDD を追加してください。",
+            "そのファイルが入る空きのあるデータ用の HDD か SSD を追加してください。",
         ));
     }
     Ok(())

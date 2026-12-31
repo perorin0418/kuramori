@@ -4,8 +4,6 @@ use super::startup::{self, Ticker};
 use super::web::Site;
 use crate::foundation::infrastructure::env::Env;
 use crate::foundation::presentation::web::{Form, Request, Response};
-use crate::protection::application::change_guard::resume_change;
-use crate::recovery::application::service::continue_trial;
 use std::io::Read;
 use std::sync::Arc;
 use std::time::Duration;
@@ -31,14 +29,7 @@ pub fn serve(env: &Env) -> i32 {
     };
     println!("画面を提供しています：http://<Pi の IP アドレス>:{PORT}/");
     let site = Arc::new(Site::new(env.clone()));
-    let trial = env.clone();
-    // 再起動の前に始めた試験があれば、続ける。無ければ何もしない。
-    let resumed = site.jobs().start("動作の試験の続き", env.now(), move || continue_trial(&trial));
-    resumed.err().iter().for_each(|p| eprintln!("{p}"));
-    // 電源が切れる前に進めていた構成の変更があれば、続ける。
-    let changing = env.clone();
-    let resumed = site.jobs().start("構成の変更の続き", env.now(), move || resume_change(&changing));
-    resumed.err().iter().for_each(|p| eprintln!("{p}"));
+    startup::resume(env, site.jobs()).err().iter().for_each(|p| eprintln!("{p}"));
     let ticking = env.clone();
     std::thread::spawn(move || {
         let mut ticker = Ticker::default();

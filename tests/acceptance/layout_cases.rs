@@ -819,3 +819,19 @@ fn ac_0x84kf73_17_remove_missing() {
     assert!(shown.contains("欠けて"));
     assert_eq!(now(&w).state, ChangeState::Completed);
 }
+
+/// INV-0307-NO-FORCE：欠けたパリティ用が設定にあると、実物の SnapRAID は sync できない。
+#[test]
+fn inv_0307_missing_parity_fails_new_sync() {
+    let w = World::built();
+    two_parity(&w);
+    w.unplug(&w.name_of("parity2"));
+    plug(&w, "sdg", "NEW2", TB);
+    let c = request(&w, ChangeKind::AddData, None, Some("sdg")).unwrap();
+    change(&w).confirm(&c.id, &w.code(), "NEW2", false).unwrap();
+    let why = text_of(change(&w).run(&c.id));
+    let c = now(&w);
+    println!("実際: 理由={why}、状態={}、synced={}", c.state.label(), c.synced);
+    assert!(why.contains("parity2/snapraid.parity"), "{why}");
+    assert_eq!(c.state, ChangeState::Aborting);
+}

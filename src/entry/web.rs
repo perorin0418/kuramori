@@ -136,7 +136,7 @@ impl Site {
             "/build" => ("構築", "上から順に進めます。途中でやめても、続きから始められます。", build_page(&desk)),
             "/restore" => ("復元", "間違えて消したファイルを、最後の sync の時点に戻します。", restore_page(&desk, query)),
             "/replace" => ("交換", "欠けたか、故障の兆候がある HDD を、新しい HDD に替えます。", replace_page(&desk)),
-            "/layout" => ("構成", "HDD を追加したり、外したり、パリティ用を変えたりします。", layout::page(&desk)),
+            "/layout" => ("構成", "HDD や SSD を追加したり、外したり、パリティ用を変えたりします。", layout::page(&desk)),
             "/share" => ("共有", "家の中の PC やスマートフォンから、/srv/pool のファイルを開きます。", share::page(&desk)),
             "/history" => ("履歴", "sync や復元などの記録です。1 年間残します。", Ok(history::page(&desk, query))),
             "/settings" => ("設定", "", settings_page(&desk)),
