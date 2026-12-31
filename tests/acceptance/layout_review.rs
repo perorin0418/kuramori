@@ -222,6 +222,26 @@ fn ac_0x84kf51_29_worse_sign_does_not_pass_limit() {
     assert_eq!(state(&w), ChangeState::Completed);
 }
 
+/// AC-0X84KF51-45
+#[test]
+fn ac_0x84kf51_45_count_limit_code_expired() {
+    let w = World::built();
+    delete_many(&w);
+    let id = remove_d1(&w);
+    run_change(&w, &id);
+    assert_eq!(state(&w), ChangeState::Reconfirming);
+    w.advance(601);
+    assert!(w.confirmation().waiting().unwrap().is_none());
+    run_change(&w, &id);
+    let shown = waiting_display(&w);
+    println!("実際: 出し直した表示={shown}");
+    assert!(shown.contains("一覧"));
+    change(&w).confirm(&id, &w.code(), "", false).unwrap();
+    run_change(&w, &id);
+    println!("実際: 状態={}", state(&w).label());
+    assert_eq!(state(&w), ChangeState::Completed);
+}
+
 /// INV-0X82DCT0：比べている間に対象でない HDD が外れたら、sync しない。
 #[test]
 fn inv_0x82dct0_disk_lost_during_diff() {

@@ -137,9 +137,9 @@ fn ac_0x84kf51_42_code_expired() {
     assert_eq!(now(&w).state, ChangeState::Completed);
 }
 
-/// AC-0X84KF51-42
+/// AC-0X84KF51-46
 #[test]
-fn ac_0x84kf51_42_code_after_other_confirmation() {
+fn ac_0x84kf51_46_code_after_other_confirmation() {
     let w = World::built();
     let id = add(&w, ChangeKind::AddData, TB);
     w.on("mkfs.xfs", 1, |w| {
@@ -173,6 +173,33 @@ fn ac_0x84kf51_43_data_gone_before_code() {
     assert!(result.contains("欠けて") && result.contains("交換"), "{result}");
     assert_eq!(w.disk("sdf").writes, 0);
     assert!(w.confirmation().waiting().unwrap().is_none());
+    let outcomes: Vec<_> = w.records(OperationKind::LayoutChange).iter().map(|r| r.outcome.label()).collect();
+    println!("実際: 履歴={outcomes:?}");
+    assert!(outcomes.contains(&"取り消し"), "{outcomes:?}");
+}
+
+/// AC-0X84KF51-44
+#[test]
+fn ac_0x84kf51_44_code_after_wrong_inputs() {
+    let w = World::built();
+    let id = add(&w, ChangeKind::AddData, TB);
+    w.on("mkfs.xfs", 1, |w| {
+        sick(w, "d3", 5);
+        None
+    });
+    run(&w, &id);
+    let code = w.code();
+    let wrong = if code == "00000000" { "11111111" } else { "00000000" };
+    for _ in 0..5 {
+        let _ = change(&w).confirm(&id, wrong, "NEW1", false);
+    }
+    let cancelled = w.confirmation().waiting().unwrap().is_none();
+    run(&w, &id);
+    println!("実際: 取り消し={cancelled}、状態={}", now(&w).state.label());
+    assert!(cancelled);
+    change(&w).confirm(&id, &w.code(), "NEW1", false).unwrap();
+    run(&w, &id);
+    assert_eq!(now(&w).state, ChangeState::Completed);
 }
 
 /// AC-0X84KF51-14
