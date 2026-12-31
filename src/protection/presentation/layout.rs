@@ -122,14 +122,29 @@ pub fn page(desk: &Desk) -> Outcome<Html> {
     }
     let current = layout_change(desk.env.clone()).current()?;
     match current {
-        Some(c) if !c.state.is_over() => Ok(html!("{}{}", open(desk, &c)?, disks(desk, false, Some(&c))?)),
+        Some(c) if !c.state.is_over() => Ok(html!("{}{}{}", leftovers(desk)?, open(desk, &c)?, disks(desk, false, Some(&c))?)),
         last => Ok(html!(
-            r##"{}<p><a class="button plain" href="#add">HDD を追加する</a></p>{}<div id="add">{}</div>"##,
+            r##"{}{}<p><a class="button plain" href="#add">HDD を追加する</a></p>{}<div id="add">{}</div>"##,
+            leftovers(desk)?,
             last.as_ref().map(result).unwrap_or_default(),
             disks(desk, true, None)?,
             additions(desk)?
         )),
     }
+}
+
+/// 中止で消さずに残したコピー。
+fn leftovers(desk: &Desk) -> Outcome<Html> {
+    let found = layout_change(desk.env.clone()).leftover_copies()?;
+    if found.is_empty() {
+        return Ok(Html::none());
+    }
+    let rows = Html::join(found.iter().map(|path| html!(r#"<li class="mono">{}</li>"#, path)));
+    Ok(notice(
+        Tone::Warn,
+        &format!("中止で消さずに残したコピーが {} 件あります", found.len()),
+        html!("<p>移す元を読めないか、内容が一致しないので、消していません。元のファイルを確認して、要らなければ消してください。</p><ul>{}</ul>", rows),
+    ))
 }
 
 /// 終わった変更の結果。

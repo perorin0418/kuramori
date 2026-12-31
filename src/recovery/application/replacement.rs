@@ -119,7 +119,10 @@ impl Replacement {
 
     /// 中止中の変更が HDD の故障で sync できない。
     fn abort_blocked(&self) -> Outcome<bool> {
-        let aborting = layout_change(self.env.clone()).current()?.is_some_and(|c| c.state == ChangeState::Aborting);
+        // 欠けた HDD を待っているか、後始末が失敗して止まっている中止に限る。
+        let aborting = layout_change(self.env.clone())
+            .current()?
+            .is_some_and(|c| c.state == ChangeState::Aborting && !c.asked && (c.waiting || c.failed));
         Ok(aborting && !self.eligible()?.is_empty())
     }
 
@@ -236,17 +239,23 @@ impl Replacement {
             .ok_or_else(|| Problem::new("確認を待っている依頼がありません。", "画面の「交換」から、もう一度依頼してください。"))?;
         self.confirmation.confirm(&w.confirmation_id, code, true)?;
         self.check_begin(w.slot)?;
+        // 依頼の後に HDD が戻ると、あきらめなくても交換できることがある。
+        if !self.can_abort_give_up(w.slot)? {
+            self.confirmation.cancel(&w.confirmation_id, "状況が変わりました。")?;
+            store::remove(&self.give_up_path())?;
+            return Err(Problem::new(format!("状況が変わったので、{} の復元はあきらめません。", w.slot), "画面の「交換」で、いまの状態を確認してください。"));
+        }
         self.confirmation.consume(&w.confirmation_id, GuardedOperation::Restore, &give_up_key(w.slot))?;
         store::remove(&self.give_up_path())?;
         let mut lost = vec![format!("{} のすべてのファイル", w.slot)];
         lost.extend(self.restore.lost_with(w.slot)?);
-        tolerance::waive(&self.env, [w.slot])?;
         self.start(w.slot, lost)
     }
 
     /// 進められるところまで進める。5 秒ごとと、操作の後に呼ぶ。
     pub fn advance(&self) -> Outcome<()> {
         let _lock = self.lock()?;
+        tolerance::prune(&self.env)?;
         match self.current()? {
             Some(r) if r.is_open() => self.step(r),
             Some(r) => self.settle(r),
@@ -356,8 +365,9 @@ impl Replacement {
             OperationOutcome::Succeeded
         };
         // あきらめた後は、残りの欠けている HDD の交換に、台数の条件を当てはめない（INV-0407）。
-        let others = if r.given_up && r.state == ReplacementState::Completed { self.pool.missing()? } else { vec![] };
-        tolerance::settle(&self.env, r.slot, others)?;
+        let accepted = r.state == ReplacementState::Completed
+            && self.restore.current()?.is_some_and(|x| x.id == r.recovery_id && x.state == RecoveryState::Accepted);
+        tolerance::settle(&self.env, r.slot, accepted)?;
         self.journal.append(OperationRecord {
             id: r.run_id.clone(),
             kind: OperationKind::Replacement,

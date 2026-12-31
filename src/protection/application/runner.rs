@@ -5,7 +5,6 @@ use super::health::Health;
 use super::hold::Hold;
 use super::limits::Limits;
 use super::parity_state;
-use std::collections::BTreeSet;
 use crate::foundation::domain::problem::{Outcome, Problem};
 use crate::foundation::domain::timestamp::Timestamp;
 use crate::foundation::infrastructure::env::{Env, random_hex};
@@ -13,6 +12,7 @@ use crate::foundation::infrastructure::store::{self, Lock};
 use crate::journal::application::journal::{Ending, Journal, OpenRun};
 use crate::journal::domain::operation_record::OperationKind;
 use crate::provisioning::application::build::Build;
+use crate::provisioning::application::change::SyncOrder;
 use crate::provisioning::application::pool::Pool;
 use crate::protection::domain::change_limit::ChangeLimit;
 use crate::protection::domain::change_set::{ChangeKind, ChangeSet};
@@ -34,6 +34,13 @@ pub struct SkippedChanges {
     pub id: String,
     pub at: Timestamp,
     pub changes: ChangeSet,
+}
+
+impl SkippedChanges {
+    /// 一覧を指す値（ID と内容のハッシュ値）。確認の画面に出し、確認の照合に使う。
+    pub fn token(&self) -> String {
+        format!("{}-{}", self.id, &self.changes.digest()[..16])
+    }
 }
 
 #[derive(Clone)]
@@ -71,6 +78,18 @@ impl Runner {
 
     /// 動いているものが終わるのを待ってから、sync する。
     pub fn sync(&self, mode: SyncMode) -> SyncRun {
+        match self.busy_with_change() {
+            Ok(Some(state)) => {
+                let path = self.env.paths.var(LAST_RUN);
+                if let Err(p) = store::save(&path, &LastRun { started_at: self.env.now(), succeeded: false }) {
+                    self.env.warn(format!("直近の sync の回を保存できませんでした：{p}"));
+                }
+                self.record_held(OperationKind::Sync, &state);
+                return SyncRun { mode, state };
+            }
+            Ok(None) => {}
+            Err(p) => return SyncRun { mode, state: p.into() },
+        }
         match snapraid::wait(&self.env) {
             Ok(lock) => self.sync_with(&lock, mode),
             Err(p) => SyncRun { mode, state: p.into() },
@@ -100,67 +119,84 @@ impl Runner {
         store::load(&self.env.paths.var(LAST_RUN)).ok().flatten()
     }
 
-    /// 構成の変更の中の sync。ほかの sync か scrub が動いていれば始めない。`shown` は確認の画面で示した停止の理由。
-    /// 強制のオプションを付ける sync は、ファイルの移動やパリティの作り直しだけを反映するので、件数を調べない。
-    /// （始める前の sync で、件数を調べている。移したファイルの削除は、件数に数えない。）
-    pub fn change_sync(
-        &self,
-        flags: &[&str],
-        shown: &BTreeSet<String>,
-        passed: Option<&ChangeSet>,
-    ) -> RunState {
-        match snapraid::attempt(&self.env) {
-            Ok(Some(_lock)) => {
-                self.recorded(OperationKind::Sync, false, || self.try_change_sync(flags, shown, passed))
-            }
-            Ok(None) => RunState::Held { reason: "sync か scrub が動いています".into(), next: "終わってから、もう一度実行してください。".into() },
-            Err(p) => p.into(),
-        }
+    /// 構成の変更の中の sync。実行権を持って呼ぶ。
+    /// 強制のオプションを付ける sync も、件数の上限を調べる（INV-0X82DCT0-CHANGE-SYNC）。
+    pub fn change_sync(&self, _lock: &Lock, order: &SyncOrder) -> RunState {
+        self.remembered(|| self.recorded(OperationKind::Sync, false, || self.try_change_sync(order)))
     }
 
-    fn try_change_sync(
-        &self,
-        flags: &[&str],
-        shown: &BTreeSet<String>,
-        passed: Option<&ChangeSet>,
-    ) -> Outcome<RunState> {
+    /// 始める前に直近の sync の回を未完了で保存し、終わったら終わり方で上書きする（INV-0319）。
+    fn remembered(&self, run: impl FnOnce() -> RunState) -> RunState {
+        let path = self.env.paths.var(LAST_RUN);
+        let mut last = LastRun { started_at: self.env.now(), succeeded: false };
+        if let Err(p) = store::save(&path, &last) {
+            let _ = store::remove(&path);
+            return p.into();
+        }
+        let state = run();
+        last.succeeded = state.is_success();
+        if let Err(p) = store::save(&path, &last) {
+            return p.into();
+        }
+        state
+    }
+
+    /// この段階の構成の HDD がそろっていなければ、その終わり方。確認の画面で示した欠けたパリティ用と、空にした扱いの HDD は除く。
+    fn gone(&self, order: &SyncOrder) -> Outcome<Option<RunState>> {
+        let missing = self.pool.not_ready(order.layout, order.shown)?;
+        Ok((!missing.is_empty()).then_some(RunState::Skipped(SyncSkip::Missing(missing))))
+    }
+
+    fn try_change_sync(&self, order: &SyncOrder) -> Outcome<RunState> {
         let hold = self.hold.load()?;
         let blocking: Vec<&HoldReason> = hold
             .reasons
             .iter()
-            .filter(|r| !matches!(r, HoldReason::Changing { .. }) && !shown.contains(&r.describe()))
+            .filter(|r| !matches!(r, HoldReason::Changing { .. }) && !order.shown.contains(&r.describe()))
             .collect();
         if let Some(r) = blocking.first() {
             return Ok(RunState::Held { reason: r.describe(), next: r.next().to_string() });
         }
-        let mut unchanged = false;
-        if flags.is_empty() {
-            let diff = snapraid::diff_for_sync(&self.env)?;
-            unchanged = diff.unchanged;
-            let found = diff.changes;
-            let changes = ChangeSet::new(&found);
-            match passed {
-                Some(confirmed) => {
-                    let extra = changes.missing_from(confirmed);
-                    if !extra.is_empty() {
-                        return Ok(RunState::Skipped(SyncSkip::NotConfirmed(extra)));
-                    }
+        if parity_state::is_unfinished(&self.env) {
+            return Ok(RunState::Held { reason: "パリティの再作成が済んでいません".into(), next: "次の sync が成功してから、続けてください。".into() });
+        }
+        if let Some(state) = self.gone(order)? {
+            return Ok(state);
+        }
+        let diff = snapraid::diff_for_sync(&self.env);
+        // 比べている間に HDD が外れると、その HDD のファイルがすべて消えたように見える。件数より先に確かめる。
+        if let Some(state) = self.gone(order)? {
+            return Ok(state);
+        }
+        let snapraid::Diff { changes: mut found, unchanged } = diff?;
+        found.retain(|c| c.kind != ChangeKind::Removed || !order.excluded.contains(&(c.disk.clone(), c.path.clone())));
+        let changes = ChangeSet::new(&found);
+        let listed = self.skipped_changes().filter(|s| order.passed == Some(s.token().as_str()));
+        match listed {
+            Some(confirmed) => {
+                let extra = changes.missing_from(&confirmed.changes);
+                if !extra.is_empty() {
+                    return Ok(RunState::Skipped(SyncSkip::NotConfirmed(extra)));
                 }
-                None => {
-                    let count = |kind| found.iter().filter(|c| c.kind == kind).count() as u64;
-                    let limit = self.limits.current()?;
-                    if !limit.allows(count(ChangeKind::Removed), count(ChangeKind::Updated)) {
-                        store::save(&self.skipped_path(), &SkippedChanges { id: random_hex(8), at: self.env.now(), changes: changes.clone() })?;
-                        return Ok(RunState::Skipped(SyncSkip::TooMany {
-                            removed: changes.paths(ChangeKind::Removed),
-                            updated: changes.paths(ChangeKind::Updated),
-                            limit,
-                        }));
-                    }
+            }
+            None => {
+                let count = |kind| found.iter().filter(|c| c.kind == kind).count() as u64;
+                let limit = self.limits.current()?;
+                if !limit.allows(count(ChangeKind::Removed), count(ChangeKind::Updated)) {
+                    store::save(&self.skipped_path(), &SkippedChanges { id: random_hex(8), at: self.env.now(), changes: changes.clone() })?;
+                    return Ok(RunState::Skipped(SyncSkip::TooMany {
+                        removed: changes.paths(ChangeKind::Removed),
+                        updated: changes.paths(ChangeKind::Updated),
+                        limit,
+                    }));
                 }
             }
         }
-        let report = snapraid::run_change(&self.env, flags, "sync")?;
+        if let Some(state) = self.gone(order)? {
+            return Ok(state);
+        }
+        (order.writing)()?;
+        let report = snapraid::run_change(&self.env, order.flags, "sync")?;
         if !report.ok() {
             return Ok(report.failure("sync").into());
         }
@@ -168,8 +204,36 @@ impl Runner {
         Ok(RunState::Succeeded { unchanged })
     }
 
+    /// 構成の変更が実行権を持っている間は、待たずに見送る。
+    fn busy_with_change(&self) -> Outcome<Option<RunState>> {
+        let hold = self.hold.load()?;
+        let changing = hold.reasons.iter().any(|r| matches!(r, HoldReason::Changing { .. }));
+        if !changing || snapraid::attempt(&self.env)?.is_some() {
+            return Ok(None);
+        }
+        Ok(Some(RunState::Held { reason: hold.describe(), next: hold.next() }))
+    }
+
+    /// 実行権を待たずに終わる回を記録する。動いている実行の記録は閉じない。
+    fn record_held(&self, kind: OperationKind, state: &RunState) {
+        let done = self.journal.begin(OWNER, kind, "", "").and_then(|run| {
+            self.journal.finish(OWNER, &run, state.outcome(), Ending::because(state.reason()).next(state.next()))
+        });
+        if let Err(p) = done {
+            self.env.warn(format!("{} の終わりを記録できませんでした：{p}", kind.label()));
+        }
+    }
+
     /// `full` なら全体を、そうでなければ 8% ずつ点検する。
     pub fn scrub(&self, full: bool) -> ScrubRun {
+        match self.busy_with_change() {
+            Ok(Some(state)) => {
+                self.record_held(OperationKind::Scrub, &state);
+                return ScrubRun { state };
+            }
+            Ok(None) => {}
+            Err(p) => return ScrubRun { state: p.into() },
+        }
         let state = match snapraid::wait(&self.env) {
             Ok(_lock) => self.recorded(OperationKind::Scrub, false, || self.try_scrub(full)),
             Err(p) => p.into(),

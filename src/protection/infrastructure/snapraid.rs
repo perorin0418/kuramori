@@ -253,5 +253,5 @@ pub fn file_sizes(env: &Env) -> Outcome<BTreeMap<String, u64>> {
 /// 一度でも sync したか。OS を入れ直しても分かるように、HDD にある content も見る。
 pub fn has_content(env: &Env) -> bool {
     env.paths.at("/var/lib/snapraid/snapraid.content").exists()
-        || ["d1", "d2"].iter().any(|d| env.paths.disk(d).join(".snapraid.content").exists())
+        || std::fs::read_dir(env.paths.at("/mnt/disks")).into_iter().flatten().flatten().any(|d| d.path().join(".snapraid.content").exists())
 }

@@ -99,9 +99,21 @@ pub struct LayoutChange {
     /// 外してよい HDD の説明（型番とシリアル）。
     #[serde(default)]
     pub unplug: Option<String>,
-    /// 件数の上限を超えた一覧を、確認コードで 1 回だけ通す。
+    /// 確認コードで 1 回だけ通す、件数の上限を超えた一覧（ID とハッシュ値）。
     #[serde(default)]
-    pub pass_listed: bool,
+    pub pass_listed: Option<String>,
+    /// 確認し直しの理由が件数の超過のときの、確認を待っている一覧。
+    #[serde(default)]
+    pub listed: Option<String>,
+    /// 確認し直しで示した、新しい兆候と欠け。確認が通ったら `shown` に加える。
+    #[serde(default)]
+    pub worse: BTreeSet<String>,
+    /// 中止の後始末が失敗して止まっている。
+    #[serde(default)]
+    pub failed: bool,
+    /// 開いているファイルが閉じられるのを待っている。
+    #[serde(default)]
+    pub blocked: bool,
     /// 新しい構成の sync が終わった。これより後は中止しない。
     #[serde(default)]
     pub synced: bool,
@@ -143,6 +155,15 @@ impl LayoutChange {
         }
         self.state = ChangeState::Confirmed;
         Ok(())
+    }
+
+    /// 確認し直しが通った。示した兆候と欠けを確認済みにし、件数の超過の確認なら一覧を通す。
+    pub fn accept_shown(&mut self) {
+        let worse = std::mem::take(&mut self.worse);
+        self.shown.extend(worse);
+        if let Some(list) = self.listed.take() {
+            self.pass_listed = Some(list);
+        }
     }
 
     pub fn cancel(&mut self) -> Outcome<()> {
@@ -233,6 +254,7 @@ pub struct StartConditions {
     pub trial_running: bool,
     pub reboot_waiting: bool,
     pub open_files: Vec<String>,
+    pub parity_unfinished: bool,
 }
 
 /// INV-0X82DCMH-LAYOUT-START。始められないときは、理由と次にすることを返す。
@@ -264,6 +286,9 @@ pub fn check_start(c: &StartConditions) -> Outcome<()> {
             "パリティ用の HDD がすべて欠けています。",
             "先に、パリティ用の交換をしてください。",
         ));
+    }
+    if c.parity_unfinished {
+        return Err(refuse("パリティの再作成が済んでいません。", "次の sync が成功してから、もう一度始めてください。"));
     }
     if c.trial_running {
         return Err(refuse("動作の試験の実行中です。", "試験が終わってから、もう一度始めてください。"));

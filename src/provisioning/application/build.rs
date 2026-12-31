@@ -331,7 +331,7 @@ impl Build {
         // 新しい HDD を割り当てた後に、前の NAS の対応表を戻したとき。いまの割り当てではなく、対応表に合わせる。
         if let (Some(b), Some(r)) = (&current, self.inventory.register()?)
             && !b.is_configured()
-            && r.has_initial_layout()
+            && r.is_complete()
             && !b.owns(&r.disks.iter().map(|(s, d)| (*s, d.identity.clone())).collect())
         {
             self.finish_run(OperationOutcome::Interrupted, Ending::because("前の NAS の対応表が戻されたので、途中の構築をやめました。"))?;
@@ -348,7 +348,7 @@ impl Build {
     }
 
     fn readopt(&self) -> Outcome<()> {
-        let Some(register) = self.inventory.register()?.filter(|r| r.has_initial_layout()) else { return Ok(()) };
+        let Some(register) = self.inventory.register()?.filter(|r| r.is_complete()) else { return Ok(()) };
         let _lock = self.pool.lock()?;
         let layout = StorageLayout::from_register(&register, &disks_root(&self.env));
         for e in layout.entries.values() {

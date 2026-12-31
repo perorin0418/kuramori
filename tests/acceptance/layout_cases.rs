@@ -261,7 +261,7 @@ fn ac_0x84kf51_25_26_27_28_power_cut() {
 #[test]
 fn ac_0x84kf51_30_moved_files_over_limit() {
     let w = World::built();
-    for i in 0..400 {
+    for i in 0..600 {
         w.pool_write(&format!("many/{i}.txt"), body(i)).unwrap();
     }
     assert!(matches!(w.sync(), RunState::Succeeded { .. }));
@@ -269,7 +269,7 @@ fn ac_0x84kf51_30_moved_files_over_limit() {
     let id = confirmed(&w, ChangeKind::RemoveData, Some("d1"), None);
     run(&w, &id);
     println!("実際: 移した件数={moved}、状態={}", now(&w).state.label());
-    assert!(moved > 50);
+    assert!(moved > 100);
     assert_eq!(now(&w).state, ChangeState::Completed);
 }
 
@@ -482,18 +482,23 @@ fn ac_0x84kf6f_05_mismatch() {
     let before = files(&w, 8);
     let originals = w.disk_hashes("d1");
     let id = confirmed(&w, ChangeKind::RemoveData, Some("d1"), None);
-    // 移し終えた記録の後で、コピー先の内容を壊す。
-    let first = originals[0].0.clone();
-    w.on("--force-empty sync", 1, move |w| {
-        for d in ["d2", "d3", "d4"] {
-            let at = w.paths().disk(d).join(&first);
-            if at.exists() {
-                std::fs::write(&at, "broken").unwrap();
-            }
-        }
-        Some(fail(1, "snapraid: error"))
+    // コピーを書いた直後、一致を確かめる前に、コピーの内容を壊す。
+    let broken = std::sync::Arc::new(std::sync::Mutex::new(None));
+    let seen = broken.clone();
+    w.on("copied ", 1, move |w| {
+        let at = ["d2", "d3", "d4"]
+            .iter()
+            .map(|d| w.paths().disk(d))
+            .find_map(|m| crate::world::tree(&m).into_iter().find(|(p, _)| p.ends_with(".kuramori-moving")).map(|(p, _)| m.join(p)))
+            .expect("書きかけがある");
+        std::fs::write(&at, "broken").unwrap();
+        *seen.lock().unwrap() = Some(at);
+        None
     });
-    run(&w, &id);
+    let result = run(&w, &id);
+    let at = broken.lock().unwrap().clone();
+    println!("実際: 壊したコピー={at:?}");
+    assert!(at.is_some() && result.contains("一致しません"), "{result}");
     aborted(&w);
     assert_eq!(w.disk_hashes("d1"), originals);
     assert_eq!(unchanged(&w, &before), before.len());
@@ -506,14 +511,18 @@ fn ac_0x84kf6f_09_no_write_while_moving() {
     let before = files(&w, 4);
     let id = confirmed(&w, ChangeKind::RemoveData, Some("d1"), None);
     let (name, hash) = before[0].clone();
-    w.on("--force-empty sync", 1, move |w| {
+    let checked = std::sync::Arc::new(std::sync::Mutex::new(None));
+    let seen = checked.clone();
+    w.on("copied ", 1, move |w| {
         let saved = w.pool_write("during.txt", "x").is_ok();
         let read = w.pool_hash(&name) == Some(hash.clone());
-        println!("実際: 移している間の保存={saved}、開く={read}");
-        assert!(!saved && read);
+        *seen.lock().unwrap() = Some((saved, read));
         None
     });
     run(&w, &id);
+    let got = *checked.lock().unwrap();
+    println!("実際: 移している間の（保存, 開く）={got:?}");
+    assert_eq!(got, Some((false, true)));
     assert_eq!(now(&w).state, ChangeState::Completed);
 }
 

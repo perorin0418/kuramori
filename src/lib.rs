@@ -147,6 +147,7 @@ pub mod recovery {
         pub mod disk_replacement;
         pub mod recovery_run;
         pub mod shared;
+        pub mod tolerance;
     }
     pub mod application {
         pub mod restore;

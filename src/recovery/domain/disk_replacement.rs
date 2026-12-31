@@ -58,6 +58,11 @@ impl DiskReplacement {
         !matches!(self.state, ReplacementState::Completed | ReplacementState::Withdrawn)
     }
 
+    /// 確認コードで復元をあきらめて始めた、終わっていない交換か。
+    pub fn gave_up_at_start(&self) -> bool {
+        self.is_open() && !self.given_up_files.is_empty()
+    }
+
     /// この交換で外した HDD か。`serial_is_shared` は、同じシリアルの HDD がほかにもあること（シリアルでは見分けられない）。
     pub fn has_removed(&self, uuids: &[String], identity: &DiskIdentity, serial_is_shared: bool) -> bool {
         let same = |d: &DiskIdentity| (&d.model, &d.serial, d.capacity) == (&identity.model, &identity.serial, identity.capacity);

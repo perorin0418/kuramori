@@ -137,7 +137,9 @@ impl Trash {
         let (layout, states) = (self.pool.layout()?, self.pool.states()?);
         let carry_path = self.env.paths.var("trash-carry.json");
         let pending: Vec<CarriedFile> = store::load(&carry_path)?.unwrap_or_default();
-        let carried = self.carried(&pending, &old, &layout);
+        // 構成の変更の間は、移している途中なので、日時をまだ引き継がず、無くなったファイルの記録も捨てない。
+        let changing = self.pool.is_changing_layout()?;
+        let carried = if changing { BTreeMap::new() } else { self.carried(&pending, &old, &layout) };
         let mut applied = vec![];
         let mut records = old.clone();
         let mut done = Purged::default();
@@ -170,6 +172,11 @@ impl Trash {
             done.deleted.extend(walk.done.deleted);
             done.failed.extend(walk.done.failed);
         }
+        if changing {
+            for (k, v) in &old {
+                records.entry(k.clone()).or_insert_with(|| v.clone());
+            }
+        }
         // 消した後の保存に失敗しても、何を消したかは残るように、先に記録する。
         // 交換した HDD の記録は捨てる。
         records.retain(|k, _| layout.entries.values().any(|e| k.starts_with(&format!("{}/", e.uuid))));
@@ -178,7 +185,7 @@ impl Trash {
                 return Err(p);
             }
             done.trouble = Some(p);
-        } else if !pending.is_empty() {
+        } else if !changing && !pending.is_empty() {
             let left: Vec<&CarriedFile> = pending
                 .iter()
                 .filter(|c| layout.entries.iter().any(|(s, e)| s.name() == c.to && !applied.contains(&format!("{}/{}", e.uuid, c.path))))

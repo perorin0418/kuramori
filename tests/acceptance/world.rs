@@ -1036,7 +1036,30 @@ impl World {
     }
 }
 
+impl World {
+    /// `line` に合う割り込みを 1 つ呼ぶ。応答を替えるなら、それを返す。
+    fn interrupt(&self, line: &str) -> Option<Reply> {
+        // 割り込みの中で World を使えるように、いったん取り出してから呼ぶ。
+        let taken = self.with(|s| {
+            let i = s.hooks.iter().position(|(part, times, _)| *times > 0 && line.contains(part.as_str()))?;
+            Some(s.hooks.remove(i))
+        });
+        let (part, times, mut hook) = taken?;
+        let reply = hook(self);
+        if times > 1 {
+            self.with(|s| s.hooks.insert(0, (part, times - 1, hook)));
+        }
+        Some(reply)
+    }
+}
+
 impl Exec for World {
+    fn copied(&self, temporary: &Path) {
+        self.sync_pool();
+        self.interrupt(&format!("copied {}", temporary.display()));
+        self.sync_pool();
+    }
+
     fn say(&self, line: &str, _warning: bool) {
         println!("{line}");
         self.with(|s| s.said.push(line.to_string()));
@@ -1046,19 +1069,8 @@ impl Exec for World {
         self.sync_pool();
         let line = cmd.line();
         self.with(|s| s.log.push(cmd.clone()));
-        // 割り込みの中で World を使えるように、いったん取り出してから呼ぶ。
-        let taken = self.with(|s| {
-            let i = s.hooks.iter().position(|(part, times, _)| *times > 0 && line.contains(part.as_str()))?;
-            Some(s.hooks.remove(i))
-        });
-        if let Some((part, times, mut hook)) = taken {
-            let reply = hook(self);
-            if times > 1 {
-                self.with(|s| s.hooks.insert(0, (part, times - 1, hook)));
-            }
-            if let Some(r) = reply {
-                return r;
-            }
+        if let Some(Some(r)) = self.interrupt(&line) {
+            return r;
         }
         let result = self.answer(cmd);
         self.sync_pool();

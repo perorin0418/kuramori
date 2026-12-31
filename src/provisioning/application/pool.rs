@@ -1,6 +1,7 @@
 //! プールの点検と、読み取り専用への切り替え。
 
 use super::service::{OWNER, disks_root};
+use crate::provisioning::domain::layout_change::LayoutChange;
 use crate::foundation::domain::problem::{Outcome, Problem};
 use crate::foundation::infrastructure::env::{Env, text};
 use crate::foundation::infrastructure::store::{self, Lock};
@@ -75,6 +76,23 @@ impl Pool {
 
     pub fn states(&self) -> Outcome<Vec<(DiskSlot, DiskState)>> {
         disks::states(&self.env, &self.layout()?)
+    }
+
+    /// 終わっていない構成の変更がある。
+    pub fn is_changing_layout(&self) -> Outcome<bool> {
+        let change: Option<LayoutChange> = crate::foundation::infrastructure::store::load(&self.env.paths.var("change.json"))?;
+        Ok(change.is_some_and(|c| !c.state.is_over()))
+    }
+
+    /// `layout` の HDD のうち、使えないもの。空にした扱いの HDD と、`allowed` に名前のある欠けたパリティ用は除く。
+    pub fn not_ready(&self, layout: &StorageLayout, allowed: &std::collections::BTreeSet<String>) -> Outcome<Vec<(DiskSlot, String)>> {
+        Ok(disks::states(&self.env, layout)?
+            .into_iter()
+            .filter(|(slot, state)| {
+                !state.is_ready() && layout.emptied != Some(*slot) && !(slot.is_parity() && allowed.contains(&slot.name()))
+            })
+            .map(|(slot, state)| (slot, state.describe().to_string()))
+            .collect())
     }
 
     /// 登録してある割り当て名（対応表がまだ無ければ、最初の構築の 5 台）。

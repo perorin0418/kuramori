@@ -61,6 +61,9 @@ impl Output {
 }
 
 pub trait Exec: Send + Sync {
+    /// ファイルの移動で、一時の名前のコピーを書き終えた（一致を確かめる前）。試験で割り込むための口。
+    fn copied(&self, _temporary: &std::path::Path) {}
+
     /// コマンドを起動できなければ Err を返す。
     fn run(&self, cmd: &Cmd) -> Result<Output, String>;
 

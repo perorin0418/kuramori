@@ -6,7 +6,7 @@ use crate::foundation::infrastructure::env::Env;
 use crate::foundation::infrastructure::store;
 use crate::provisioning::domain::shared::{CarriedFile, TRASH_FOLDER};
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs::{self, File, FileTimes};
 use std::io::Read;
 use std::os::unix::fs::{MetadataExt, chown, lchown, symlink};
@@ -31,6 +31,9 @@ pub struct Entry {
 /// 移したファイルとシンボリックリンク（フォルダは含めない）。
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct FileEvacuation {
+    /// この一覧を作った構成の変更。前の変更の残りは、移動の完了の判定と元の削除に使わない。
+    #[serde(default)]
+    pub change: String,
     pub from: PathBuf,
     pub entries: Vec<Entry>,
 }
@@ -43,8 +46,32 @@ pub fn manifest(env: &Env) -> Outcome<Option<FileEvacuation>> {
     store::load(&manifest_path(env))
 }
 
+/// その変更の移動の一覧。
+pub fn manifest_of(env: &Env, change: &str) -> Outcome<Option<FileEvacuation>> {
+    Ok(manifest(env)?.filter(|m| m.change == change))
+}
+
 pub fn forget(env: &Env) -> Outcome<()> {
     store::remove(&manifest_path(env))
+}
+
+fn leftovers_path(env: &Env) -> PathBuf {
+    env.paths.var("change-leftovers.json")
+}
+
+/// 中止で消せずに残したコピー。
+pub fn leftovers(env: &Env) -> Outcome<Vec<FileEvacuation>> {
+    Ok(store::load(&leftovers_path(env))?.unwrap_or_default())
+}
+
+fn removed_path(env: &Env) -> PathBuf {
+    env.paths.var("change-removed.json")
+}
+
+/// その変更の中止で消したコピー（割り当て名とパス）。
+pub fn removed_copies(env: &Env, change: &str) -> Outcome<BTreeSet<(String, String)>> {
+    let all: Vec<(String, String, String)> = store::load(&removed_path(env))?.unwrap_or_default();
+    Ok(all.into_iter().filter(|(c, _, _)| c == change).map(|(_, slot, path)| (slot, path)).collect())
 }
 
 fn io(path: &Path, e: std::io::Error) -> Problem {
@@ -53,7 +80,7 @@ fn io(path: &Path, e: std::io::Error) -> Problem {
 
 /// 移すファイルの相対パスと大きさ（同じ実体を指すハードリンクは 1 回だけ）。
 pub fn files(from: &Path) -> Outcome<Vec<(String, u64)>> {
-    let mut seen = std::collections::BTreeSet::new();
+    let mut seen = BTreeSet::new();
     let mut found = vec![];
     for path in walk(from)? {
         let meta = fs::symlink_metadata(from.join(&path)).map_err(|e| io(from, e))?;
@@ -100,8 +127,13 @@ pub struct Target {
 
 /// `from` の中身を `targets` にコピーする。途中で止まった後は、記録を読んで残りを続ける。
 /// `stop` が true を返したら、そこで止めて失敗にする。
-pub fn copy(env: &Env, from: &Path, mut targets: Vec<Target>, stop: &dyn Fn() -> bool) -> Outcome<()> {
-    let mut manifest = manifest(env)?.unwrap_or_else(|| FileEvacuation { from: from.to_path_buf(), entries: vec![] });
+pub fn copy(env: &Env, change: &str, from: &Path, mut targets: Vec<Target>, stop: &dyn Fn() -> bool) -> Outcome<()> {
+    let mine = |m: &FileEvacuation| m.change == change && m.from == from;
+    if let Some(before) = manifest(env)?.filter(|m| !mine(m)) {
+        keep_leftovers(env, before)?;
+        forget(env)?;
+    }
+    let mut manifest = manifest(env)?.unwrap_or_else(|| FileEvacuation { change: change.into(), from: from.to_path_buf(), entries: vec![] });
     let done: BTreeMap<String, PathBuf> = manifest.entries.iter().map(|e| (e.path.clone(), e.to.clone())).collect();
     let mut links: BTreeMap<(u64, u64), PathBuf> = BTreeMap::new();
     let mut folders = vec![];
@@ -162,6 +194,7 @@ pub fn copy(env: &Env, from: &Path, mut targets: Vec<Target>, stop: &dyn Fn() ->
             if let Ok(f) = &written {
                 f.sync_all().map_err(|e| io(&dest, e))?;
             }
+            env.exec.copied(&temporary);
             if !same_content(&source, &temporary)? {
                 return Err(Problem::new(format!("{} のコピーが元と一致しません。", rel.display()), "HDD の状態を確認してください。"));
             }
@@ -269,8 +302,8 @@ fn same_content(a: &Path, b: &Path) -> Outcome<bool> {
 }
 
 /// 移したファイルの元を消す。コピー先が無いものは消さない。
-pub fn remove_originals(env: &Env) -> Outcome<()> {
-    let Some(manifest) = manifest(env)? else { return Ok(()) };
+pub fn remove_originals(env: &Env, change: &str) -> Outcome<()> {
+    let Some(manifest) = manifest_of(env, change)? else { return Ok(()) };
     for e in &manifest.entries {
         let source = manifest.from.join(&e.path);
         if exists(&e.to.join(&e.path)) && exists(&source) {
@@ -280,26 +313,66 @@ pub fn remove_originals(env: &Env) -> Outcome<()> {
     forget(env)
 }
 
-/// 中止したときに、コピーしたものと書きかけを消す。`mounted` にないコピー先の分は、記録に残して後で消す。
+/// 中止したときに、コピーしたものと書きかけを消す。元が読めて内容が一致するコピーだけを消し、
+/// ほかは残りの一覧に記録して、後でもう一度調べる。
 pub fn remove_copies(env: &Env, mounted: &dyn Fn(&Path) -> bool) -> Outcome<()> {
-    let Some(mut manifest) = manifest(env)? else { return Ok(()) };
-    let mut left = vec![];
-    for e in std::mem::take(&mut manifest.entries) {
-        if !mounted(&e.to) {
-            left.push(e);
-            continue;
-        }
-        let copy = e.to.join(&e.path);
-        for path in [PathBuf::from(format!("{}{SUFFIX}", copy.display())), copy.clone()] {
-            // 元が残っているものだけを消す。同じ名前のフォルダは、書きかけではないので消さない。
-            if exists(&path) && !path.is_dir() && (path != copy || exists(&manifest.from.join(&e.path)) || !mounted(&manifest.from)) {
-                fs::remove_file(&path).map_err(|x| io(&path, x))?;
+    if let Some(current) = manifest(env)? {
+        keep_leftovers(env, current)?;
+        forget(env)?;
+    }
+    let mut removed: Vec<(String, String, String)> = store::load(&removed_path(env))?.unwrap_or_default();
+    let mut all = leftovers(env)?;
+    for moves in &mut all {
+        let mut left = vec![];
+        for e in std::mem::take(&mut moves.entries) {
+            if !mounted(&e.to) {
+                left.push(e);
+                continue;
             }
+            let copy = e.to.join(&e.path);
+            let temporary = PathBuf::from(format!("{}{SUFFIX}", copy.display()));
+            // 同じ名前のフォルダは、書きかけではないので消さない。
+            if exists(&temporary) && !temporary.is_dir() {
+                fs::remove_file(&temporary).map_err(|x| io(&temporary, x))?;
+            }
+            let Ok(meta) = fs::symlink_metadata(&copy) else { continue };
+            if meta.is_dir() {
+                continue;
+            }
+            if !(mounted(&moves.from) && identical(&moves.from.join(&e.path), &copy)) {
+                left.push(e);
+                continue;
+            }
+            // 消した記録を先に残す。電源が切れても、削除の件数から除ける。
+            let slot = e.to.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+            removed.retain(|(c, _, _)| *c == moves.change);
+            removed.push((moves.change.clone(), slot, e.path.clone()));
+            store::save(&removed_path(env), &removed)?;
+            fs::remove_file(&copy).map_err(|x| io(&copy, x))?;
         }
+        moves.entries = left;
     }
-    if left.is_empty() {
-        return forget(env);
+    all.retain(|m| !m.entries.is_empty());
+    save_leftovers(env, &all)
+}
+
+fn keep_leftovers(env: &Env, moves: FileEvacuation) -> Outcome<()> {
+    let mut all = leftovers(env)?;
+    all.retain(|m| m.change != moves.change || m.from != moves.from);
+    if !moves.entries.is_empty() {
+        all.push(moves);
     }
-    manifest.entries = left;
-    store::save(&manifest_path(env), &manifest)
+    save_leftovers(env, &all)
+}
+
+fn save_leftovers(env: &Env, all: &[FileEvacuation]) -> Outcome<()> {
+    if all.is_empty() { store::remove(&leftovers_path(env)) } else { store::save(&leftovers_path(env), &all) }
+}
+
+fn identical(source: &Path, copy: &Path) -> bool {
+    let (Ok(a), Ok(b)) = (fs::symlink_metadata(source), fs::symlink_metadata(copy)) else { return false };
+    if a.is_symlink() || b.is_symlink() {
+        return matches!((fs::read_link(source), fs::read_link(copy)), (Ok(x), Ok(y)) if x == y);
+    }
+    a.is_file() && b.is_file() && same_content(source, copy).unwrap_or(false)
 }

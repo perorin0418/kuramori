@@ -140,8 +140,10 @@ impl Restore {
     /// root はマウントしていないフォルダも読めるので、SnapRAID は「全部が無い」として検証を終えることがある。
     fn require_still_mounted(&self, target: Option<DiskSlot>) -> Outcome<()> {
         let tolerated = match target {
-            Some(t) => self.pool.missing()?.into_iter().filter(|s| *s != t).collect(),
-            None => vec![],
+            Some(t) if tolerance::exceeded(&self.env, t)?.is_none() => {
+                self.pool.missing()?.into_iter().filter(|s| *s != t).collect()
+            }
+            _ => vec![],
         };
         let bad = self.not_ready(&tolerated)?;
         if bad.is_empty() {
@@ -626,7 +628,7 @@ impl Restore {
             .open()?
             .filter(|r| matches!(r.state, RecoveryState::Interrupted | RecoveryState::Incomplete))
             .ok_or_else(|| Problem::new("やり直せる復元はありません。", "画面を開き直してください。"))?;
-        self.check_mounts()?;
+        self.check_mounts_for(run.scope.slot())?;
         // 前の終わりを履歴に残せていなければ、上書きする前に残す。
         self.record_stop(&run)?;
         self.confirmation.cancel(&run.accept_id, "やり直すことにしました。")?;
