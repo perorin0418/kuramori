@@ -1,7 +1,7 @@
 format: sdh/review@1
 bundle: feature
-round: 1
-at: "2026-12-31T16:43:12Z"
+round: 2
+at: "2026-12-31T16:55:28Z"
 tool_version: 0.12.9
 files:
     - path: spec/contexts/confirmation/model.yaml
@@ -13,7 +13,7 @@ files:
     - path: spec/contexts/protection/model.yaml
       blob: 8755c2bf43631e7b8d11dc44108e4c459aba02d4
     - path: spec/contexts/provisioning/model.yaml
-      blob: 2e19112bc5a1e1c9a33fd051a1fa4687bf7e7054
+      blob: 70d2569539d0a57affe9d10b0179bc8b12540238
     - path: spec/contexts/recovery/model.yaml
       blob: de8de4c0eb6ca091b3063e19bcee01fd31a712c3
     - path: spec/contexts/sharing/model.yaml
@@ -94,13 +94,4 @@ reviews:
     - reviewer: spec-reviewer
       findings: []
     - reviewer: domain-reviewer
-      findings:
-          - summary: provisioning の「変更の進行状態」と、glossary・context-map の「変更の進み具合」が、同じものを別の用語で呼んでいる。
-            resolution: declined
-            reason: 機能仕様の側は model の用語に合っている。戦略設計の用語は、機能仕様の確認の後に直し、verify の確認にまとめる。
-          - summary: REL-0007 と「対応表」「構成」の定義が、UUID を対応表だけに保存すると書いていて、構成の変更中の進行状態への保存が抜けている。
-            resolution: declined
-            reason: 機能仕様は model に合っている。戦略設計の説明は、機能仕様の確認の後に直し、verify の確認にまとめる。
-          - summary: INV-0204 の rationale が、構築後の初期化は交換だけと書いたままで、INV-0212 と合わない。
-            resolution: declined
-            reason: 規則は INV-0212 が定めている。rationale は、機能仕様の確認の後に直し、verify の確認にまとめる。
+      findings: []
