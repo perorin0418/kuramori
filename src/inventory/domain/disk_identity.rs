@@ -97,7 +97,7 @@ impl DiskSlot {
         };
         if let Some(rest) = text.strip_prefix("parity") {
             let n = number(rest)?;
-            return (n <= u32::from(MAX_PARITY)).then(|| Self::Parity(n as u8));
+            return (n <= u32::from(MAX_PARITY)).then_some(Self::Parity(n as u8));
         }
         number(text.strip_prefix('d')?).map(Self::Data)
     }

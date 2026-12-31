@@ -302,11 +302,10 @@ pub fn new_slot(kind: ChangeKind, registered: &[DiskSlot]) -> Outcome<DiskSlot> 
 pub fn check_target(kind: ChangeKind, target: DiskSlot, registered: &[DiskSlot]) -> Outcome<()> {
     let parity = registered.iter().filter(|s| s.is_parity()).count();
     let data = registered.iter().filter(|s| s.is_data()).count();
-    if !kind.initializes() || kind == ChangeKind::SwapParity {
-        if !registered.contains(&target) {
+    if (!kind.initializes() || kind == ChangeKind::SwapParity)
+        && !registered.contains(&target) {
             return Err(refuse(&format!("{target} は登録されていません。"), "画面を開き直してください。"));
         }
-    }
     match kind {
         ChangeKind::RemoveData if !target.is_data() || data <= 1 => Err(refuse(
             "データ用は 1 台以上必要です。",

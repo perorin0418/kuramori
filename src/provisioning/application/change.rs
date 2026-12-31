@@ -26,6 +26,9 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 use std::sync::Arc;
 
+/// 取り外すファイル（パスと大きさ）と、残りのデータ用の空き。
+type Space = (Vec<(String, u64)>, Vec<u64>);
+
 /// 構成の変更の中の sync の結果。
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum SyncResult {
@@ -201,7 +204,7 @@ impl Change {
     }
 
     /// 取り外すデータ用のファイルと大きさ、残りのデータ用のそれぞれに使える空き。
-    fn space(&self, target: DiskSlot, data: &[DiskSlot]) -> Outcome<(Vec<(String, u64)>, Vec<u64>)> {
+    fn space(&self, target: DiskSlot, data: &[DiskSlot]) -> Outcome<Space> {
         let files = evacuation::files(&self.env.paths.disk(&target.name()))?;
         let minfree = self.build.current()?.map(|b| b.minfree).unwrap_or_default();
         let mut free = vec![];
@@ -520,11 +523,10 @@ impl Change {
             }
             ChangeKind::RemoveParity => {
                 layout.entries.remove(&c.target);
-                if let Some((from, to)) = renumber(c.target, &register.slots()) {
-                    if let Some(e) = layout.entries.remove(&from) {
+                if let Some((from, to)) = renumber(c.target, &register.slots())
+                    && let Some(e) = layout.entries.remove(&from) {
                         layout.entries.insert(to, LayoutEntry { uuid: e.uuid, mount: format!("{root}/{to}") });
                     }
-                }
             }
         }
         Ok(layout)

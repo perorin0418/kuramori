@@ -89,12 +89,11 @@ impl Walk<'_> {
                     first_seen: self.now,
                     carried: None,
                 });
-            if let Some((c, dates)) = self.carried.get(&key) {
-                if record.is_same(c.inode, c.size, c.modified) {
+            if let Some((c, dates)) = self.carried.get(&key)
+                && record.is_same(c.inode, c.size, c.modified) {
                     record.carried = Some(dates.clone());
                     self.applied.push(key.clone());
                 }
-            }
             let moved = Timestamp::from_micros(meta.atime().max(meta.ctime()).saturating_mul(1_000_000), &self.now);
             let due = self.basis.is_some_and(|basis| moved.is_some_and(|m| record.is_due(&m, &self.now, basis)));
             if due {
