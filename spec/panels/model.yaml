@@ -4,7 +4,7 @@ story: STORY-0X810RQ8-ADD-DISK
 delegation: "2026-12-30T12:30:43Z"
 round: 1
 result: approved
-at: "2026-12-30T13:42:58Z"
+at: "2026-12-31T16:45:53Z"
 tool_version: 0.12.9
 files:
     - path: spec/contexts/confirmation/model.yaml
@@ -16,11 +16,11 @@ files:
     - path: spec/contexts/journal/model.yaml
       blob: 48269b850503c5c4b68a27caa250cc30a876928c
     - path: spec/contexts/protection/model.yaml
-      blob: 8b7c4006d13a8e5231d9b437edb2b79f5cbd7d7d
+      blob: 8755c2bf43631e7b8d11dc44108e4c459aba02d4
     - path: spec/contexts/provisioning/model.yaml
-      blob: 766455576fc291b8a34587e47b3e532231b26973
+      blob: 2e19112bc5a1e1c9a33fd051a1fa4687bf7e7054
     - path: spec/contexts/recovery/model.yaml
-      blob: 30569243ded025547b2aac2250cab2873f4a238c
+      blob: de8de4c0eb6ca091b3063e19bcee01fd31a712c3
     - path: spec/contexts/sharing/model.yaml
       blob: 95962a6d6d6ee1794d7956ed3d4e45eea35b25d5
     - path: spec/field.yaml
@@ -34,7 +34,7 @@ files:
     - path: spec/flows/FLOW-0004-CONFIRMED-SYNC.yaml
       blob: 8a351c85969c6ae8664551e89bfb9e2283d37fec
     - path: spec/flows/FLOW-0005-LAYOUT.yaml
-      blob: 20e0ca01060f51b1ed77efd7588ca69f53ffa245
+      blob: ab0422279975c4d0adc8be533835aebb7f2bda9a
     - path: spec/flows/FLOW-0006-RECOVERY-HOLD.yaml
       blob: 89018d2faf3272d87ced1d27c592403f76a7cdd3
     - path: spec/flows/FLOW-0007-DISK-HEALTH.yaml
@@ -56,53 +56,57 @@ files:
     - path: spec/flows/FLOW-0X81NFV0-CONFIRMED-CHANGE.yaml
       blob: faa1c11946165f833fed1c3def9ef61d7435d9bb
     - path: spec/flows/FLOW-0X81NFVM-EVACUATION.yaml
-      blob: 05b3c7db1033568b45eafd663d108c19bfd046ca
+      blob: e090a3cee48f2c422ea014eb9a83252311554d10
     - path: spec/flows/FLOW-0X81NFW8-PARITY-CHANGE.yaml
-      blob: 84754495a0a6045be9b340a8f7acaca5180cef34
+      blob: 2c58ba923ddecbc2dbfc9847698c21b4986823ff
     - path: spec/strategic/context-map.yaml
-      blob: cebf3ca530a2973119f2eaa5812a4e06c313e786
+      blob: b9fa75a2b8effb441c06d925855e5e1873300c3d
     - path: spec/strategic/glossary.yaml
-      blob: 305898985bae1ae8e17e147274511a6a9cba09b8
+      blob: d68156759b491c38fdbfab26313cbfce71a6e48f
     - path: spec/strategic/quality.yaml
       blob: 740f838e7a99f6503412526104abcb69ac7f189c
 votes:
     - panelist: advocate-1
       stance: advocate
       vote: approve
-      reason: 今回の差分（content ファイルの置き場所と容量の条件、一時の名前のファイルを対象から除く期間の限定、状態が悪化して止めた後の確認コードの受け直し、復元をあきらめる確認コードの位置づけ）は、ストーリーの「今の 5 台と中のファイルはそのままで容量を増やし、追加した分も復元できる」を支える明確化です。人の答え（台数の上限は無し、パリティ用は複数台、兆候や欠けは確認して進める、失敗は自動で中止）との食い違いは見当たらず、sdh check は承認の失効の警告だけで、要判断事項もありません。
+      reason: ストーリーの「今の 5 台と中のファイルはそのままで追加し、追加分も 1 台の故障から復元できる」は、台数の上限なしの追加、sync 成功まで利用者のファイルを新しい HDD に置かない順序、失敗時の自動中止、パリティ用の拡張で満たされています。最新の答え（パリティ用が欠けている間は実施せず、修復か置き換えを先にする）も、INV-0X82DCMH-LAYOUT-START、INV-0X82DCR6-LAYOUT-RESUME、INV-0307-NO-FORCE に食い違いなく反映されています。
       concerns:
-          - INV-0X84Z462-CONTENT-PLACE により、OS のディスクと全データ用を合わせてもパリティ用の台数に 1 を加えた数に足りない構成では、データ用と同じ容量の既存パリティ用があると、パリティ用の追加やデータ用の取り外しが断られます。必要な容量を示して断るので進行は妨げませんが、機能仕様の例でこの場合を示すとよいです。
-          - 一時の名前のファイルを対象から除くのは取り外しの間だけです。中止の完了後に、欠けていた HDD が書きかけを持って戻った場合は、次の sync より前に削除する順序を、実装と検証で確かめるとよいです（差し戻しの理由にはしません）。
-          - feature・model・verify の承認が失効しています（SIGNOFF-STALE）。この合議の後に、承認し直しが必要です。
+          - INV-0X82DCQJ-INTEGRATE は、新しい構成の sync が成功した後にほかの HDD（パリティ用を含む）が欠けても、中止せず完了して交換を案内します。人の答えは「実施できないようにする」ですが、この時点は新しい構成のパリティだけが残るため、戻さず交換で直すのは妥当と判断しました。反対の理由にはしません。
+          - sdh check の警告（DETAIL-STALE 1 件、SIGNOFF-STALE 3 件、feature の SPEC-BLUR 5 件）が残っています。エラーは無く、model の次の工程を止めるものではありません。詳細の書き直しと承認の取り直しは後で必要です。未観測 32 件と仮定 1 件の中身は確認していません。
+          - Bash が使えないため、前回からの差分は取らず、現物（protection・provisioning・recovery の model.yaml と、関係する箇所の検索）を読んで判断しました。confirmation・inventory・sharing は関係する行だけを検索で確認し、journal と戦略設計・流れの全文は読んでいません。
     - panelist: advocate-2
       stance: advocate
       vote: approve
-      reason: 前回の合議の後の変更（content ファイルの置き場所と容量の条件、取り外し中だけの一時ファイルの除外、確認コードの受け直し）は、want の「追加して容量を増やし、追加した分も 1 台の故障から復元できる」を支え、今の 5 台とファイルをそのままにする形を崩していない。人の答え（パリティ用は複数台・1 台以上を残す、兆候とパリティ用の欠けは確認して進める、データ用は残りへ移して外す）との食い違いは見つからず、関係する機能仕様にも同じ条件があるので、次の工程は迷わず進める。
+      reason: 1 台ずつの追加、追加後のパリティの再計算、失敗時の中止が LayoutChange と関連する不変条件で決まっており、「今の 5 台と中のファイルはそのまま、追加分も 1 台の故障から復元できる」に応えています。最新の人の答え（パリティ用が欠けている間は実施できず、修復か置き換えをする）とも、INV-0X82DCMH・INV-0X82DCR6・INV-0307・E2E-0X81ZMKM が一致しています。
       concerns:
-          - content ファイルの分の 2% は AI が決めた値で、ファイル数が多い場合などに足りるかは実物で未確認。実装と検証で確かめるとよい。
-          - パリティ用にも content ファイルを置く構成（データ用が少なくパリティ用が多い場合）では、データ用と同じ容量のパリティ用は断られる。必要な容量は示されるので、ストーリーを妨げる欠けではない。
-          - recovery の INV-0408-CAPACITY は content ファイル用の 2% の条件を足したが、rationale には理由が足されていない（INV-0X84Z462-CONTENT-PLACE を参照しているので読み取れる）。
-          - sdh check の SIGNOFF-STALE（feature・model・verify）は変更による承認の失効なので、合議の後に承認し直す必要がある。
+          - INV-0X82DCR6-LAYOUT-RESUME の「欠けた HDD があるときは、交換するか、つなぎ直して戻ったことを確認した後に、中止の続きを行う」は、元の構成の HDD を指すと読めますが、明記はされていません。追加中の新しい HDD（対応表に無い）が外れた場合に中止が待たされないことを、次の工程で確かめてください（直しは任意で、票には影響しません）。
+          - sdh check にエラーはありません。承認の失効は今回の確認で更新する対象です。SPEC-BLUR（順序を持つ方針を参照していない）と DETAIL-STALE は機能仕様・詳細側の警告で、順序は INV-0X82DCN4-LAYOUT-ORDER で決まっているため、そのまま進めてよいと判断しました。
+          - 未観測 32 件と仮定 1 件の中身は見ていません。
     - panelist: neutral-1
       stance: neutral
       vote: approve
-      reason: 差分の content ファイルの置き場所と容量の条件（INV-0X84Z462-CONTENT-PLACE、INV-0408-CAPACITY）は、ストーリーの「追加した分も 1 台の故障から復元できる」と、パリティ用を複数台にするという答えに必要な決め事を埋めている。一時名の除外範囲と、止めた後の確認コードの受け直しの明確化も、人の答え（元のファイルを残して戻せる、兆候や欠けは警告を確認して進める）と食い違わず、次の工程が迷わず進める。
+      reason: 最新の人の答え「パリティがかけてる場合は実施できないようにする。修復か置き換えを必須にする」が、開始の条件（INV-0X82DCMH-LAYOUT-START）、実行中の中止（INV-0X82DCR6-LAYOUT-RESUME）、E2E-0X81ZMKM-CHANGE-WARNING に食い違いなく反映されています。 「今の 5 台と中のファイルはそのままで増やし、追加分も 1 台の故障から復元できる」に必要な順序、中止と復元への道、容量の条件が決まっており、次の工程は迷わず進めます。
       concerns:
-          - content ファイル分の 2% は AI の仮の見込みで、公式マニュアルの裏付けがあるのは置き場所の数だけである。実際の content ファイルの大きさは、実装と検証で確かめるのがよい（直さないと進めない指摘ではない）。
-          - パリティ用に content ファイルを置くのは、OS のディスクとデータ用の合計が、パリティ用の台数に 1 を加えた数に足りない構成だけで、今の 5 台の使い方には影響しないと読んだ。その構成では、同じ容量のパリティ用が断られるので、画面の必要容量の表示が大事になる（INV に記載あり）。
-          - 一時名の除外が取り外しの間だけになったので、中止の時に欠けていた HDD に残った書きかけは、戻ってから削除されるまで sync の対象になりうる。機能仕様か実装で、削除を次の sync より前に行うことを確かめるとよい（利用者のファイルが失われる話ではない）。
-          - sdh check の SIGNOFF-STALE（feature・model・verify）は、今回の変更による承認の失効で、model を通した後に feature と verify の確認し直しが必要。要判断事項は無く、AI レビューの指摘も残っていない。未観測 34 件と仮定 1 件の中身は確認していない。
+          - '良い点: 欠けたパリティ用は、交換（recovery のパリティ再作成）か、つなぎ直して画面で確認する道があり、始められないまま行き詰まりません。 中止中にパリティが欠けても、INV-0411-ONE-WORK で交換を始められ、データ用も足りない場合は INV-0407 の「あきらめる」道があります。'
+          - '反対の理由ではない: ファイルを移し終えた後でも、パリティ用が一瞬欠ければ中止になり、何時間もかけた移動と sync をやり直すことになります。 USB 接続では起こりうるので、実装と検証で、中止後に元の構成へ戻って読み書きできることを通しで確かめてください。 人の答え（欠けている間は実施できない）には沿っています。'
+          - '反対の理由ではない: content ファイル用の 2%（INV-0X84Z462-CONTENT-PLACE、INV-0408-CAPACITY）は AI が決めた見込みで、実測がありません。実物で確かめてください。'
+          - sdh check の DETAIL-STALE（spec/detail/FEAT-0X84KF51.md が古い）は、実装に進む前に、最新の決定（欠けたときの中止、確認コードの出し直し）に合わせて直してください。 SPEC-BLUR 5 件と SIGNOFF-STALE（feature・model・verify の承認の失効）も残っています。承認し直しが必要です。 未観測 32 件と仮定 1 件の中身は確認していません。
+          - '確認の範囲: provisioning・recovery・protection の model と、関係する flow 3 本、AI レビュー（指摘なし）を現物で読みました。 差分は取っていません。confirmation・inventory・journal・sharing・foundation の model は、前の合議の記録と AI レビューの記録でハッシュが一致するので、読み直していません。'
     - panelist: skeptic-1
       stance: skeptic
       vote: approve
-      reason: 差分は、ストーリーの「追加した分も 1 台の故障から復元できる」と答えの「パリティ用を複数台にできる」「上限は設けない」に向けて、content ファイルの置き場所と容量の条件、交換時の容量の条件、確認コードの扱い、一時の名前のファイルの除外範囲を決めるもので、人の答えとの食い違いは見つかりません。割り当て・構成の変更・交換のそれぞれで断る条件があり、次の工程が迷う曖昧さは差し戻すほどではありません。
+      reason: |
+          「今の 5 台と中のファイルはそのままで追加し、追加した分も 1 台の故障から復元できる」に対して、 追加・取り外し・パリティ変更の順序、中止、再開、復元との関係がモデルで決まっています。 人の最新の答え（パリティ用が欠けている間は実施させず、修復か置き換えを先にする）も、 開始時、確認コードの入力時、実行中の中止に反映されていて、差し戻すほどの食い違いは見つかりませんでした。
       concerns:
-          - 差し戻し不要。content ファイルを置くパリティ用の余裕 2%（INV-0X84Z462-CONTENT-PLACE）は AI の見込みで、実測ではありません。ファイル数が多いときに content とパリティが収まるかは、実装と検証で確かめるとよいです。
-          - 差し戻し不要。INV-0X82DCPB-EVACUATE の除外は取り外しの間だけです。中止の時点で欠けていた HDD に残った一時の名前の書きかけは、HDD が戻った後の最初の sync より前に削除する順を、実装と検証で確かめるとよいです（INV-0X82DCPY-ABORT は、戻ったときに削除すると定めています）。
+          - "INV-0X82DCR6-LAYOUT-RESUME の「データ用かパリティ用の HDD が 1 台でも欠けたら中止…欠けた HDD があるときは、 交換するか、つなぎ直して画面で確認した後に中止の続き」は、追加中でまだ対応表に無い新しい HDD を含むかが明記されていません。 含むと読むと、壊れた追加 HDD の交換を待って中止が終わらなくなります。 spec/detail/FEAT-0X84KF51.md では追加データ用をマウントせずに中止を進める扱いなので、差し戻しはしません。 「欠けは対応表（元の構成）の HDD に限る」と一言足すと、追加パリティ用の場合も迷いません。\n"
+          - "INV-0215 の欠けの例外は「中止中」には当てはまりません。パリティ用の別の HDD への変更や番号の付け替えを中止するときは、 元の HDD を元のマウント先に戻し終える前に 5 分ごとの点検（POL-0201）が走ると、 外れていない HDD が欠けと記録され、人の確認を求めるおそれがあります。 戻し終えるまで点検が欠けにしないこと（または戻してから判定すること）を、詳細・実装と中止の試験で確かめてください。\n"
+          - "check の警告のうち、DETAIL-STALE（spec/detail/FEAT-0X84KF51.md）と SPEC-BLUR 5 件は model の差し戻し理由にしません。 詳細は実装の前に書き直すのが望ましいです。SIGNOFF-STALE は、今回の確認し直しの対象です。\n"
+          - "確認した範囲は、ストーリー、provisioning・recovery・protection の model.yaml、flows の 3 件 （0005・NFVM・NFW8）、FEAT-0X84KF51 と FEAT-0X84KF73、AI レビューの記録です。 inventory は該当箇所の検索だけで、confirmation・sharing・journal・foundation のモデルは読んでいません。 木の出力は前半と、追加機能の見出し行だけです。Bash が無いので、git の差分ではなく現物を読みました。\n"
     - panelist: skeptic-2
       stance: skeptic
       vote: approve
-      reason: 前回の合議後の差分（content ファイルの置き場所と容量条件、一時の名前のファイルを除くのを取り外し中だけにすること、状態悪化後の確認コードでの受け直し）は、ストーリーの「中のファイルはそのまま」と「追加した分も 1 台の故障から復元できる」に沿っていて、人の答えとの食い違いは見つかりませんでした。割り当て・構成の変更・交換の受け付け条件も決まっていて、次の工程に進めます。
+      reason: 「今の 5 台とファイルはそのまま、追加して容量を増やし、追加分も 1 台の故障から復元できる」は、LayoutChange の段階の順、中止、再開、パリティの条件で実現に向かっている。最新の答え（パリティ用が欠けている間は実施せず、修復か置き換えをする）も、INV-0X82DCMH・INV-0X82DCR6・INV-0X82DCN4 と FLOW-0X81NFW8 の間で食い違いがなく、差し戻すほどの欠けは見つからなかった。
       concerns:
-          - 反対の理由ではない：POL-0501-SCOPE の rationale は「故障の兆候は画面での確認だけで再開する」です（sync の停止の解除の話）。一方 INV-0X82DCR6-LAYOUT-RESUME は、構成の変更中の兆候の悪化では確認コードの受け直しを求めます。場面が違うので矛盾ではありませんが、次に直すときは rationale に「sync の再開では」と補うと読み違えにくくなります。同じ兆候について、sync の停止の解除（画面の確認）と段階の再開（確認コード）の 2 つが必要かどうかは、実装と検証の工程で通しで確かめてください。
-          - 反対の理由ではない：INV-0X84Z462-CONTENT-PLACE により、パリティ用の台数がデータ用の台数より多くなる構成では、同じ容量の HDD だとパリティ用の追加やデータ用の取り外しが断られます（例：データ用 2 台・パリティ用 2 台からデータ用を 1 台に減らす場合）。必要な容量を示して断る形で決まっていますが、取り外しの場面の試験を 1 つ置くと取りこぼしを防げます。
+          - （非阻害）INV-0X82DCR6 と REQ-0X84KF51-05-ABORT の「欠けた HDD があるときは、交換するか、つなぎ直して画面で確認した後に中止の続きを行う」は、「欠けた HDD」に追加しようとしている未登録の新しい HDD が含まれるかを model で言い切っていない。含まれると読むと、壊れた新しい HDD は交換もつなぎ直しもできず、中止が完了しない。「対応表にある HDD に限る」と一言足すと明確になる。detail/FEAT-0X84KF51.md の「追加しようとした HDD はマウントしない」と AC-41 は、含めない前提に読める。
+          - （非阻害）パリティ用を別の HDD に変更する計算中は、INV-0215 の例外で同じ割り当て名を欠けとしないため、外した元のパリティ用が抜けても検知されない。中止で元に戻すには、その元の HDD をつなぎ直す必要がある。このときの案内（元の HDD を抜かないこと、無いときの交換の道）は、実装と検証で確かめるとよい。
+          - sdh check にエラーは無い。DETAIL-STALE（detail/FEAT-0X84KF51.md が機能仕様の変更より古い）は、実装の前に書き直すのが望ましい。SPEC-BLUR 5 件、未観測 32 件、仮定 1 件は中身を確認していないが、この票を変える材料とは扱っていない。SIGNOFF-STALE は、この合議の後の承認で扱うもの。
