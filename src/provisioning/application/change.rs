@@ -620,6 +620,12 @@ impl Change {
         if self.abort_requested() {
             return Err(Problem::new("人が中止しました。", ""));
         }
+        if self.new_parity_gone(c)? {
+            return Err(Problem::new(
+                format!("{} にする新しい HDD が使えないので、中止します。", c.target.name()),
+                "新しい HDD の接続を確かめてから、もう一度依頼してください。",
+            ));
+        }
         let next = |names: &str| format!("中止の後に、{names} をつなぎ直して「交換」の画面で戻ったことを確認するか、交換してください。");
         if unmoved && missing.contains(&c.target) {
             let name = c.target.name();
@@ -634,6 +640,23 @@ impl Change {
             }
         }
         Ok(())
+    }
+
+    /// パリティ用の変更で、初期化した新しい HDD を使えない。この間は欠けに数えないので、ここで調べる。
+    fn new_parity_gone(&self, c: &LayoutChange) -> Outcome<bool> {
+        let stage = if c.state == ChangeState::Reconfirming { c.resume_to } else { Some(c.state) };
+        let initialized = !c.new_uuid.is_empty() && !c.synced && stage == Some(ChangeState::Syncing);
+        if c.kind != ChangeKind::SwapParity || !initialized {
+            return Ok(false);
+        }
+        let layout = self.next_layout(c)?;
+        // 再起動の後はマウントされていないことがあるので、先にマウントする。
+        if self.mount_new(c, &layout).is_err() {
+            return Ok(true);
+        }
+        let entries = layout.entries.into_iter().filter(|(s, _)| *s == c.target).collect();
+        let new = StorageLayout { entries, ..Default::default() };
+        Ok(disks::states(&self.env, &new)?.iter().any(|(_, s)| !s.is_ready()))
     }
 
     /// 変更の後の構成。

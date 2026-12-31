@@ -789,7 +789,7 @@ fn ac_0x84kf51_16_screen_abort() {
     assert_eq!(slots(&w).len(), 5);
 }
 
-/// INV-0215-READ-ONLY-ON-FAILURE：中止で元の HDD を戻す前の点検は、差し替えた後の HDD を欠けにしない。外れたときは欠けにする。
+/// INV-0215-READ-ONLY-ON-FAILURE：中止で元の HDD を戻す前の点検は、差し替えた後の HDD を、抜けていても欠けにしない。
 #[test]
 fn inv_0215_inspect_during_abort() {
     for lost in [false, true] {
@@ -811,14 +811,106 @@ fn inv_0215_inspect_during_abort() {
         w.pool().inspect().unwrap();
         let missing = w.pool().missing().unwrap();
         println!("実際: 抜いた={lost}、中止中の点検の後の欠け={missing:?}");
-        assert_eq!(missing.contains(&slot("parity1")), lost);
-        if !lost {
-            change(&w).run(&id).unwrap();
-            report(&w, "中止の続き");
-            assert_eq!(now(&w).state, ChangeState::Aborted);
-            assert_eq!(w.pool_mode(), "rw");
-        }
+        assert_eq!(missing, []);
+        w.clear_hooks();
+        change(&w).run(&id).unwrap();
+        report(&w, "中止の続き");
+        assert_eq!(now(&w).state, ChangeState::Aborted);
+        assert_eq!(w.pool_mode(), "rw");
     }
+}
+
+/// INV-0215-READ-ONLY-ON-FAILURE：新しいパリティ用が sync の間に抜けたら、欠けにせず中止し、元の構成に戻す。
+#[test]
+fn inv_0215_new_parity_gone() {
+    for inspected in [false, true] {
+        let w = World::built();
+        plug(&w, "sdg", "NEW9", 4 * TB);
+        let old = w.uuid_of("parity1");
+        let id = confirmed(&w, ChangeKind::SwapParity, Some("parity1"), Some("sdg"));
+        w.on("--force-full sync", 1, move |w| {
+            w.unplug("sdg");
+            if inspected {
+                w.pool().inspect().unwrap();
+            }
+            Some(fail(1, "Input/output error"))
+        });
+        let result = text_of(change(&w).run(&id));
+        let c = now(&w);
+        let missing = w.pool().missing().unwrap();
+        println!("実際: 点検={inspected}、状態={}、理由={:?}、欠け={missing:?}、{result}", c.state.label(), c.reason);
+        assert_eq!(c.state, ChangeState::Aborted);
+        assert!(c.reason.is_some_and(|r| r.contains("新しい HDD が使えない")));
+        assert_eq!(missing, []);
+        assert_eq!(w.uuid_of("parity1"), old);
+        assert_eq!(w.pool_mode(), "rw");
+    }
+}
+
+/// INV-0215-READ-ONLY-ON-FAILURE：確認し直しを待っている間に新しいパリティ用が抜けても、点検で中止して元に戻す。
+/// 待っていた段階（sync）に従って例外を当てるので、戻している間も欠けにしない。
+#[test]
+fn inv_0215_abort_while_reconfirming() {
+    for lost in [false, true] {
+        let w = World::built();
+        plug(&w, "sdg", "NEW9", 4 * TB);
+        let id = confirmed(&w, ChangeKind::SwapParity, Some("parity1"), Some("sdg"));
+        let d2 = w.name_of("d2");
+        w.on("mkfs.xfs", 1, move |w| {
+            w.edit(&d2, |d| d.smart.reallocated = 80);
+            None
+        });
+        let _ = change(&w).run(&id);
+        assert_eq!(now(&w).state, ChangeState::Reconfirming);
+        if lost {
+            w.unplug("sdg");
+            w.pool().inspect().unwrap();
+            change(&w).inspect().unwrap();
+        } else {
+            w.on("umount", 2, |_| Some(fail(32, "target is busy")));
+            // 確認を待っていた変更の中止は、その場で元に戻し始める。
+            let _ = change(&w).abort(&id);
+            assert_eq!(now(&w).restoring_from, Some(ChangeState::Syncing));
+            w.pool().inspect().unwrap();
+            assert_eq!(w.pool().missing().unwrap(), []);
+            w.clear_hooks();
+            change(&w).run(&id).unwrap();
+        }
+        // d2 の兆候があるので、元の構成のパリティを計算し直す前に、確認を求められる。
+        if now(&w).asked {
+            change(&w).confirm(&id, &w.code(), "", false).unwrap();
+            change(&w).run(&id).unwrap();
+        }
+        let missing = w.pool().missing().unwrap();
+        report(&w, "確認し直しの待ちから中止");
+        println!("実際: 抜いた={lost}、欠け={missing:?}");
+        assert_eq!(now(&w).state, ChangeState::Aborted);
+        assert_eq!(missing, []);
+    }
+}
+
+/// INV-0215-READ-ONLY-ON-FAILURE：番号を付け替える取り外しの中止中の点検は、下がる番号の割り当て名を欠けにしない。
+#[test]
+fn inv_0215_inspect_during_abort_renumber() {
+    let w = World::built();
+    files(&w, 4);
+    plug(&w, "sdf", "NEW1", 4 * TB);
+    let id = confirmed(&w, ChangeKind::AddParity, None, Some("sdf"));
+    change(&w).run(&id).unwrap();
+    let id = confirmed(&w, ChangeKind::RemoveParity, Some("parity1"), None);
+    let abort_id = id.clone();
+    w.on("--force-full sync", 1, move |w| {
+        change(w).abort(&abort_id).unwrap();
+        // 元の HDD を戻すためのアンマウントが失敗すると、parity1 のマウント先に parity2 の HDD が残る。
+        w.on("umount", 2, |_| Some(fail(32, "target is busy")));
+        w.stopped_midway()
+    });
+    let _ = change(&w).run(&id);
+    assert_eq!(now(&w).state, ChangeState::Aborting);
+    w.pool().inspect().unwrap();
+    let missing = w.pool().missing().unwrap();
+    println!("実際: 中止中の点検の後の欠け={missing:?}");
+    assert_eq!(missing, []);
 }
 
 /// INV-0215-READ-ONLY-ON-FAILURE：中止で元の HDD を戻している間は欠けにせず、戻せなければ欠けにする。
@@ -833,9 +925,15 @@ fn inv_0215_restore_original_parity() {
         w.on(during, 1, move |w| {
             change(w).abort(&abort_id).unwrap();
             let record = record.clone();
-            w.on("disks/parity1", 1, move |w| {
-                record.lock().unwrap().push(w.pool().missing().unwrap());
-                fails.then(|| fail(32, "mount failed"))
+            let mount = w.mount_point("parity1");
+            // 中止の後は、新しい HDD のアンマウント、元の HDD のマウントの順になる。
+            w.on(&format!("umount {mount}"), 1, move |w| {
+                let record = record.clone();
+                w.on(&format!("mount {mount}"), 1, move |w| {
+                    record.lock().unwrap().push((now(w).restoring_from.is_some(), w.pool().missing().unwrap()));
+                    fails.then(|| fail(32, "mount failed"))
+                });
+                None
             });
             if during == "mkfs.xfs" { None } else { w.stopped_midway() }
         });
@@ -843,7 +941,7 @@ fn inv_0215_restore_original_parity() {
         let (seen, missing) = (seen.lock().unwrap().clone(), w.pool().missing().unwrap());
         report(&w, "中止で元の HDD を戻す");
         println!("実際: {during}、戻せない={fails}、戻している間の欠け={seen:?}、後の欠け={missing:?}");
-        assert_eq!(seen, [vec![]]);
+        assert_eq!(seen, [(true, vec![])]);
         assert_eq!(missing.contains(&slot("parity1")), fails);
     }
 }
