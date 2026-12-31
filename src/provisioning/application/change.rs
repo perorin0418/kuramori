@@ -981,7 +981,8 @@ impl Change {
                     let display = format!("{}：中止して元の構成で、件数の上限を超えた変更を、この 1 回だけ sync します。\n{what}\n一覧：{list}", self.target_text(c));
                     return Ok(Restored::Ask(Question { what, display, worse: BTreeSet::new(), list: Some(list) }));
                 }
-                SyncResult::Failed(p) => return Err(p),
+                // sync の直前に新しい故障の兆候が出ていれば、確認し直す。
+                SyncResult::Failed(p) => return self.worse(c)?.map(Restored::Ask).ok_or(p),
             }
         }
         self.pool.end_change(&c.id)?;

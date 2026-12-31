@@ -148,14 +148,8 @@ impl Runner {
     }
 
     fn try_change_sync(&self, order: &SyncOrder) -> Outcome<RunState> {
-        let hold = self.hold.load()?;
-        let blocking: Vec<&HoldReason> = hold
-            .reasons
-            .iter()
-            .filter(|r| !matches!(r, HoldReason::Changing { .. }) && !order.shown.contains(&r.describe()))
-            .collect();
-        if let Some(r) = blocking.first() {
-            return Ok(RunState::Held { reason: r.describe(), next: r.next().to_string() });
+        if let Some(held) = self.held_for_change(order)? {
+            return Ok(held);
         }
         // 中止の sync は、止めると中止が終わらないので、通常の sync と同じ再作成と検証をする。
         let unfinished = parity_state::is_unfinished(&self.env);
@@ -169,6 +163,11 @@ impl Runner {
             // 作り直しには長い時間がかかる。その間に変わったかもしれないので、点検も件数の判定もやり直す。
             if let Some(state) = self.gone(order)? {
                 return Ok(state);
+            }
+            // 故障の兆候も、sync の直前にもう一度調べる（INV-0303-PRECHECK）。
+            self.health.check()?;
+            if let Some(held) = self.held_for_change(order)? {
+                return Ok(held);
             }
             if !rebuilt.is_complete() {
                 return Ok(rebuilt.failure("fix").into());
@@ -192,6 +191,13 @@ impl Runner {
         }
         store::remove(&self.skipped_path())?;
         Ok(RunState::Succeeded { unchanged })
+    }
+
+    /// 確認の画面で示していない停止の理由があれば、その終わり方。
+    fn held_for_change(&self, order: &SyncOrder) -> Outcome<Option<RunState>> {
+        let hold = self.hold.load()?;
+        let blocking = hold.reasons.iter().find(|r| !matches!(r, HoldReason::Changing { .. }) && !order.shown.contains(&r.describe()));
+        Ok(blocking.map(|r| RunState::Held { reason: r.describe(), next: r.next().to_string() }))
     }
 
     /// 構成の変更の sync の前に、最後の sync と比べる。sync してよければ変更が無いかどうかを、だめなら終わり方を返す。

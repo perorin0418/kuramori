@@ -552,3 +552,33 @@ fn inv_0407_give_up_only_for_missing_disk() {
     println!("実際: 兆候だけの d1={sign}、欠けた d2={missing}");
     assert!(!sign && missing);
 }
+
+/// INV-0303-PRECHECK：中止の sync でパリティを作り直している間に故障の兆候が出たら、sync せずに確認し直す。
+#[test]
+fn inv_0303_new_sign_during_parity_rebuild() {
+    let w = World::built();
+    files(&w, 4);
+    let id = add_data(&w);
+    let synced_before = Arc::new(Mutex::new(0));
+    let seen = synced_before.clone();
+    w.on("mkfs.xfs", 1, |w| {
+        parity_state::mark_unfinished(&w.env()).unwrap();
+        Some(fail(1, "mkfs: error"))
+    });
+    w.on(" fix", 1, move |w| {
+        w.edit(&w.name_of("d3"), |d| d.smart.reallocated = 5);
+        *seen.lock().unwrap() = w.snapraid("sync");
+        None
+    });
+    run_change(&w, &id);
+    let c = now(&w);
+    let synced = w.snapraid("sync") - *synced_before.lock().unwrap();
+    println!("実際: 状態={}、確認待ち={}、作り直しの後の sync={synced}", c.state.label(), c.asked);
+    assert_eq!(c.state, ChangeState::Aborting);
+    assert!(c.asked && waiting_display(&w).contains("d3"));
+    assert_eq!(synced, 0);
+    change(&w).confirm(&id, &w.code(), "", false).unwrap();
+    run_change(&w, &id);
+    assert_eq!(state(&w), ChangeState::Aborted);
+    assert!(!parity_state::is_unfinished(&w.env()));
+}
