@@ -186,8 +186,7 @@ fn banners(desk: &Desk, path: &str, body: &Html) -> Html {
         Ok(_) => Html::none(),
         Err(p) => html::problem(&p),
     };
-    let aborted = if path == "/" { layout::aborted(desk).unwrap_or_else(|p| html::problem(&p)) } else { Html::none() };
-    html!("{}{}{}{}{}", running, failed, aborted, overdue, waiting)
+    html!("{}{}{}{}", running, failed, overdue, waiting)
 }
 
 /// 各コンテキストの「次にすること」を、決まった順に並べる（REQ-0013-01）。
@@ -246,9 +245,12 @@ fn status_page(desk: &Desk) -> Html {
     let runs = show(protection::summary(desk));
     let runs = if runs.is_empty() { welcome() } else { section("sync と scrub", runs) };
     let space = show(share::low_space(desk));
+    // 中止で終わった構成の変更は、全体の状態の次に知らせる。
+    let aborted = show(layout::aborted(desk));
     html!(
-        "{}{}{}{}{}{}{}{}{}",
+        "{}{}{}{}{}{}{}{}{}{}",
         headline,
+        aborted,
         space,
         Html::join(problems.iter().map(html::problem)),
         steps,

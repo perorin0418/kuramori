@@ -37,21 +37,37 @@ impl Panel<'_> {
     /// 確認を待っている依頼 `id` の入力欄。もう待っていなければ None。
     pub fn show(&self, desk: &Desk, id: &str) -> Outcome<Option<Html>> {
         let waiting = Confirmation::new(desk.env.clone()).waiting()?.filter(|w| w.id == id);
-        Ok(waiting.map(|w| self.render(desk, &w, false)))
+        Ok(waiting.map(|w| self.render(desk, &w, false, Html::none())))
     }
 
     /// データを失わない操作の入力欄。赤は、消える操作や戻せない操作だけに使う。
     pub fn show_calm(&self, desk: &Desk, id: &str) -> Outcome<Option<Html>> {
         let waiting = Confirmation::new(desk.env.clone()).waiting()?.filter(|w| w.id == id);
-        Ok(waiting.map(|w| self.render(desk, &w, true)))
+        Ok(waiting.map(|w| self.render(desk, &w, true, Html::none())))
     }
 
-    fn render(&self, desk: &Desk, w: &WaitingView, calm: bool) -> Html {
+    /// `beside` は、実行のボタンの横に置く、同じフォームの別のボタン。`calm` は `show_calm` と同じ。
+    pub fn show_beside(&self, desk: &Desk, id: &str, calm: bool, beside: Html) -> Outcome<Option<Html>> {
+        let waiting = Confirmation::new(desk.env.clone()).waiting()?.filter(|w| w.id == id);
+        Ok(waiting.map(|w| self.render(desk, &w, calm, beside)))
+    }
+
+    fn render(&self, desk: &Desk, w: &WaitingView, calm: bool, beside: Html) -> Html {
+        // 取り消しのボタンは実行のボタンの横に置き、送り先のフォームは枠の末尾に置く。
+        let (beside, cancel) = if self.cancel.is_empty() {
+            (beside, Html::none())
+        } else {
+            (
+                html!(r#"<button type="submit" form="cancel-{}" class="button plain">{}</button>"#, w.id, self.cancel),
+                html!(r#"<form method="post" action="/confirmation/cancel" id="cancel-{}" hidden>{}</form>"#, w.id, hidden("id", &w.id)),
+            )
+        };
         let fields = html!(
-            r#"{}<label class="field code"><span>確認コード（8 桁の数字）</span><input name="code" inputmode="numeric" autocomplete="off" maxlength="20" required><small>あと {} 回間違えると取り消し</small></label>{}"#,
+            r#"{}<label class="field code"><span>確認コード（8 桁の数字）</span><input name="code" inputmode="numeric" autocomplete="off" maxlength="20" required><small>あと {} 回間違えると、この依頼は取り消されます</small></label><div class="row actions">{}{}</div>"#,
             self.extra,
             w.remaining_tries.to_string(),
             submit(if calm { Press::Main } else { Press::Danger }, self.button),
+            beside,
         );
         let (title, target) = match &self.about {
             Some((title, target)) => (title.clone(), target.clone()),
@@ -68,15 +84,6 @@ impl Panel<'_> {
             _ => full.clone(),
         };
         let minutes = (w.expires_at.seconds_since(&now).max(0) + 59) / 60;
-        let cancel = if self.cancel.is_empty() {
-            Html::none()
-        } else {
-            html!(
-                r#"<form method="post" action="/confirmation/cancel" class="inline">{}{}</form>"#,
-                hidden("id", &w.id),
-                submit(Press::Plain, self.cancel)
-            )
-        };
         html!(
             r#"<div class="confirm{}" data-waiting="{}"><h3>{}<span>{}</span></h3>{}
 <dl class="facts"><div><dt>実行すると</dt><dd>{}</dd></div><div><dt>期限</dt><dd><time>{}</time> まで（あと {} 分）</dd></div></dl>
@@ -85,7 +92,7 @@ impl Panel<'_> {
 {}</div>"#,
             Html::join(calm.then(|| html!(" calm"))),
             w.id,
-            icon(if calm { Tone::Info } else { Tone::Bad }),
+            icon(Tone::Warn),
             title,
             target,
             self.effect,

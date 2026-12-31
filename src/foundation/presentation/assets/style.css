@@ -145,6 +145,12 @@ details .inside { display: grid; gap: .8rem; padding-top: .8rem; }
 .facts .mono { white-space: nowrap; }
 .facts.target > div { grid-template-columns: 9rem 1fr; }
 .facts.target dd { font-size: 1.15rem; font-weight: 700; line-height: 1.55; }
+.confirm .facts > div { grid-template-columns: 13rem 1fr; }
+.identity { list-style: none; padding: 0; display: grid; gap: .2rem; }
+.identity li { display: grid; grid-template-columns: 5.5rem 1fr; gap: .5rem; align-items: baseline; }
+.identity span { color: var(--soft); font-size: .92rem; font-weight: 400; } .identity b { font-weight: 600; font-size: 1.02rem; }
+.identity .serial b { justify-self: start; font-family: ui-monospace, "SFMono-Regular", Consolas, "DejaVu Sans Mono", monospace; font-size: 1.4rem; font-weight: 700; letter-spacing: .06em; background: var(--warn-wall); border: 1px solid var(--warn); border-radius: 5px; padding: 0 .5rem; }
+.titled { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem 1rem; }
 .rows > li.marked { background: var(--warn-wall); border-left: 4px solid var(--warn); padding-inline: .75rem; }
 .rows > li.planned { background: var(--info-wall); border-left: 4px dashed var(--info); padding-inline: .75rem; }
 .choices { list-style: none; padding: 0; display: grid; gap: .8rem; }
@@ -192,8 +198,7 @@ details .inside { display: grid; gap: .8rem; padding-top: .8rem; }
 .rows > li.opened { display: block; border-top: 0; padding-top: 0; }
 .rows > li.opened > * + * { margin-top: 1rem; }
 .confirm h3 { display: flex; gap: .6rem; font-size: 1.12rem; } .confirm h3 .icon { margin-top: .15rem; }
-.confirm > form.inline { margin-top: .75rem; }
-.confirm { display: grid; gap: 1.1rem; border: 2px solid var(--bad); border-radius: var(--radius); padding: 1.25rem; }
+.confirm { display: grid; gap: 1.1rem; background: var(--wall); border: 2px solid var(--bad); border-radius: var(--radius); padding: 1.25rem; }
 .confirm.calm { border-color: var(--indigo); }
 .howto > details { border-top: 1px solid var(--line); }
 .howto > details > summary { padding-block: .7rem; }
@@ -237,6 +242,7 @@ details .inside { display: grid; gap: .8rem; padding-top: .8rem; }
   .facts > div { grid-template-columns: 5.5rem 1fr; }
   .facts.target > div { grid-template-columns: 1fr; gap: 0; }
   .confirm { padding: 1rem; } .confirm .facts > div { grid-template-columns: 1fr; gap: 0; }
+  .confirm .actions { flex-direction: column; align-items: flex-start; }
   .either { grid-template-columns: 1fr; }
   .peek { margin-left: 2.05rem; padding-block: .5rem; }
   .track { gap: .3rem; } .track li { font-size: .85rem; line-height: 1.45; }
