@@ -464,7 +464,7 @@ fn ac_0x84kf51_01_open_files() {
     assert_eq!(w.pool_mode(), "rw");
 }
 
-/// AC-0X84KF51-02-DATAGONE と AC-0X84KF51-03-ALLPARITY：欠けていると始めず、交換を案内する。
+/// AC-0X84KF51-02-DATAGONE と AC-0X84KF51-03-ALLPARITY（パリティ用が欠けている）：欠けていると始めず、交換を案内する。
 #[test]
 fn ac_0x84kf51_02_03_missing_disks() {
     let w = World::built();

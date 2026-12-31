@@ -15,7 +15,7 @@ use crate::journal::application::journal::{Ending, Journal, OpenRun};
 use crate::journal::domain::operation_record::{OperationKind, OperationOutcome};
 use crate::provisioning::domain::disk_initialization::describe_found;
 use crate::provisioning::domain::layout_change::{
-    ChangeKind, ChangeState, LayoutChange, StartConditions, abort_flags, check_space, check_start, check_target, force_flags,
+    ChangeKind, ChangeState, LayoutChange, StartConditions, abort_flags, check_space, check_parity_present, check_start, check_target, force_flags,
     new_slot, renumber, warnings,
 };
 use crate::provisioning::domain::shared::{ConfirmedOperation, DiskCapacity, DiskSlot};
@@ -200,7 +200,6 @@ impl Change {
     }
 
     fn conditions(&self) -> Outcome<StartConditions> {
-        let slots = self.register()?.slots();
         let missing = self.pool.missing()?;
         let replacing = self.pool.reasons()?.reasons.iter().any(|r| {
             matches!(r, crate::provisioning::domain::storage_pool::PoolReason::Replacing { .. })
@@ -211,7 +210,6 @@ impl Change {
             sync_running: self.guard.sync_running()?,
             held_for_recovery: self.guard.held_for_recovery()?,
             missing_data: missing.iter().copied().filter(DiskSlot::is_data).collect(),
-            parity_total: slots.iter().filter(|s| s.is_parity()).count(),
             missing_parity: missing.into_iter().filter(DiskSlot::is_parity).collect(),
             trial_running: self.guard.trial_running()?,
             reboot_waiting: self.guard.reboot_waiting()?,
@@ -267,9 +265,6 @@ impl Change {
         };
         check_target(r.kind, target, &slots)?;
         let parity: Vec<DiskSlot> = register.parity_slots();
-        if r.kind == ChangeKind::RemoveParity {
-            check_parity_removal(target, &slots, &conditions.missing_parity)?;
-        }
         let mut capacities: BTreeMap<DiskSlot, DiskCapacity> =
             register.disks.iter().map(|(s, d)| (*s, d.identity.capacity)).collect();
         let new_disk = if r.kind.initializes() {
@@ -311,7 +306,7 @@ impl Change {
             _ => parity.len(),
         };
         let signs = self.guard.signs()?;
-        let shown: BTreeSet<String> = signs.iter().cloned().chain(conditions.missing_parity.iter().map(DiskSlot::name)).collect();
+        let shown: BTreeSet<String> = signs.iter().cloned().collect();
         let mut c = LayoutChange {
             id: random_hex(8),
             kind: r.kind,
@@ -337,7 +332,7 @@ impl Change {
             asked: false,
             moving,
         };
-        let display = self.describe(&c, parity_after, &signs, &conditions.missing_parity)?;
+        let display = self.describe(&c, parity_after, &signs)?;
         c.run_id = self.journal.begin(OWNER, OperationKind::LayoutChange, self.target_text(&c), &c.id)?.id;
         let operation = ConfirmedOperation { operation: GuardedOperation::LayoutChange, key: key(&c), display };
         match self.confirmation.request(operation) {
@@ -355,7 +350,7 @@ impl Change {
     }
 
     /// 確認の画面と端末に出す文。対象の割り当て名・識別情報・消えるデータ・警告を示す。
-    fn describe(&self, c: &LayoutChange, parity_after: usize, signs: &[String], missing: &[DiskSlot]) -> Outcome<String> {
+    fn describe(&self, c: &LayoutChange, parity_after: usize, signs: &[String]) -> Outcome<String> {
         let register = self.register()?;
         let old = register.disks.get(&c.target).map(|d| d.identity.describe());
         let mut lines = vec![format!("{}：{}", c.kind.label(), c.target)];
@@ -368,7 +363,7 @@ impl Change {
         if let Some((from, to)) = (c.kind == ChangeKind::RemoveParity).then(|| renumber(c.target, &register.slots())).flatten() {
             lines.push(format!("{from} の HDD は {to} になります。"));
         }
-        lines.extend(warnings(c.kind, parity_after, signs, missing));
+        lines.extend(warnings(c.kind, parity_after, signs, &[]));
         Ok(lines.join("\n"))
     }
 
@@ -378,19 +373,20 @@ impl Change {
         let _lock = self.lock()?;
         let mut c = self.open(id)?;
         let mut also = true;
-        // 確認の画面を開いた後に差し替えられていたら、始めない。
-        if let Some(disk) = c.new_disk.as_ref().filter(|_| c.state == ChangeState::Requested) {
-            let key = disk.identity.key();
-            if !self.inventory.survey()?.disks.iter().any(|d| d.identity.key() == key) {
-                c.cancel()?;
-                c.reason = Some("確認の画面を開いた後に、HDD の接続が変わりました。".into());
-                self.confirmation.cancel(&c.confirmation_id, "HDD の接続が変わりました。")?;
-                self.save(&c)?;
-                self.record(&c, OperationOutcome::Cancelled)?;
-                return Err(Problem::new(
-                    "確認の画面を開いた後に、HDD の接続が変わりました。",
-                    "HDD をもう一度調べて、確認からやり直してください。",
-                ));
+        if c.state == ChangeState::Requested {
+            // 確認の画面を開いた後にパリティ用が欠けていたら、始めない。
+            let missing: Vec<DiskSlot> = self.pool.missing()?.into_iter().filter(DiskSlot::is_parity).collect();
+            if let Err(p) = check_parity_present(&missing) {
+                let why = p.cause.clone();
+                return self.discard(c, &why, p);
+            }
+            // 確認の画面を開いた後に差し替えられていたら、始めない。
+            if let Some(disk) = &c.new_disk {
+                let key = disk.identity.key();
+                if !self.inventory.survey()?.disks.iter().any(|d| d.identity.key() == key) {
+                    let why = "確認の画面を開いた後に、HDD の接続が変わりました。";
+                    return self.discard(c, why, Problem::new(why, "HDD をもう一度調べて、確認からやり直してください。"));
+                }
             }
         }
         if let Some(disk) = &c.new_disk {
@@ -417,6 +413,16 @@ impl Change {
         self.confirmation.confirm(&c.confirmation_id, code, also)?;
         c.confirm()?;
         self.save(&c)
+    }
+
+    /// 確認の時点で始められなくなった依頼を取り消し、理由を返す。
+    fn discard(&self, mut c: LayoutChange, why: &str, p: Problem) -> Outcome<()> {
+        c.cancel()?;
+        c.reason = Some(why.into());
+        self.confirmation.cancel(&c.confirmation_id, why)?;
+        self.save(&c)?;
+        self.record(&c, OperationOutcome::Cancelled)?;
+        Err(p)
     }
 
     /// 始める前に取り消す。

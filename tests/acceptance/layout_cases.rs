@@ -805,29 +805,61 @@ fn ac_0x84kf73_16_refuse_other_missing() {
     assert!(why.contains("parity1") && why.contains("交換"), "{why}");
 }
 
-/// AC-0X84KF73-17
+/// AC-0X84KF73-17：欠けたパリティ用そのものを外す変更も始めない。
 #[test]
 fn ac_0x84kf73_17_remove_missing() {
     let w = World::built();
     two_parity(&w);
     w.unplug(&w.name_of("parity2"));
-    let c = request(&w, ChangeKind::RemoveParity, Some("parity2"), None).unwrap();
-    let shown = waiting_display(&w);
-    change(&w).confirm(&c.id, &w.code(), "", false).unwrap();
-    run(&w, &c.id);
-    println!("実際: 表示={shown}");
-    assert!(shown.contains("欠けて"));
-    assert_eq!(now(&w).state, ChangeState::Completed);
+    let why = refused(request(&w, ChangeKind::RemoveParity, Some("parity2"), None));
+    assert!(why.contains("parity2 が欠けています") && why.contains("交換"), "{why}");
 }
 
-/// INV-0307-NO-FORCE：欠けたパリティ用が設定にあると、実物の SnapRAID は sync できない。
+/// AC-0X84KF51-35-PARITYLATE：確認の画面を開いた後に欠けたら、確認コードを入れても始めない。
+#[test]
+fn ac_0x84kf51_35_parity_lost_before_code() {
+    let w = World::built();
+    two_parity(&w);
+    plug(&w, "sdg", "NEW2", TB);
+    let c = request(&w, ChangeKind::AddData, None, Some("sdg")).unwrap();
+    w.unplug(&w.name_of("parity2"));
+    let why = text_of(change(&w).confirm(&c.id, &w.code(), "NEW2", false));
+    let state = now(&w).state;
+    println!("実際: 理由={why}、状態={}、書き込み={}", state.label(), w.disk("sdg").writes);
+    assert!(why.contains("parity2") && why.contains("交換"), "{why}");
+    assert_eq!(state, ChangeState::Cancelled);
+    assert_eq!(w.disk("sdg").writes, 0);
+}
+
+/// AC-0X84KF51-36-REPLACED：欠けたパリティ用を交換すると、構成の変更を始められる。
+#[test]
+fn ac_0x84kf51_36_starts_after_parity_replaced() {
+    let w = World::built();
+    two_parity(&w);
+    files(&w, 4);
+    assert!(w.sync().is_success());
+    begin_missing(&w, "parity2", "sdg", 4 * TB);
+    plug(&w, "sdh", "NEW3", TB);
+    refused(request(&w, ChangeKind::AddData, None, Some("sdh")));
+    initialize(&w, "sdg");
+    restore(&w);
+    assert!(w.sync().is_success());
+    let r = request(&w, ChangeKind::AddData, None, Some("sdh"));
+    println!("実際: 交換の後の依頼={}", text_of(r.clone()));
+    assert!(r.is_ok());
+}
+
+/// INV-0307-NO-FORCE：途中で欠けたパリティ用が設定にあると、実物の SnapRAID は sync できない。
 #[test]
 fn inv_0307_missing_parity_fails_new_sync() {
     let w = World::built();
     two_parity(&w);
-    w.unplug(&w.name_of("parity2"));
     plug(&w, "sdg", "NEW2", TB);
     let c = request(&w, ChangeKind::AddData, None, Some("sdg")).unwrap();
+    change(&w).confirm(&c.id, &w.code(), "NEW2", false).unwrap();
+    w.unplug(&w.name_of("parity2"));
+    let first = text_of(change(&w).run(&c.id));
+    assert_eq!(now(&w).state, ChangeState::Reconfirming, "{first}");
     change(&w).confirm(&c.id, &w.code(), "NEW2", false).unwrap();
     let why = text_of(change(&w).run(&c.id));
     let c = now(&w);

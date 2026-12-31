@@ -1,7 +1,7 @@
 ---
 format: sdh/detail@1
 derives_from:
-  - { id: FEAT-0X84KF51-LAYOUT, blob: 555f1c7d30497cc0db9ba3971324e9ad2956c544 }
+  - { id: FEAT-0X84KF51-LAYOUT, blob: 9dd0bb29961e4081c74b917071061184e0f1aa65 }
 ---
 # 構成の変更の詳細
 

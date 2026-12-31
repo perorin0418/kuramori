@@ -249,12 +249,23 @@ pub struct StartConditions {
     pub sync_running: bool,
     pub held_for_recovery: bool,
     pub missing_data: Vec<DiskSlot>,
-    pub parity_total: usize,
     pub missing_parity: Vec<DiskSlot>,
     pub trial_running: bool,
     pub reboot_waiting: bool,
     pub open_files: Vec<String>,
     pub parity_unfinished: bool,
+}
+
+/// パリティ用が 1 台でも欠けていれば、構成の変更を始めない。
+pub fn check_parity_present(missing: &[DiskSlot]) -> Outcome<()> {
+    if missing.is_empty() {
+        return Ok(());
+    }
+    let names = missing.iter().map(DiskSlot::name).collect::<Vec<_>>().join("、");
+    Err(refuse(
+        &format!("パリティ用の {names} が欠けています。"),
+        &format!("先に、{names} をつなぎ直すか、「交換」の画面で交換してください。"),
+    ))
 }
 
 /// INV-0X82DCMH-LAYOUT-START。始められないときは、理由と次にすることを返す。
@@ -281,12 +292,7 @@ pub fn check_start(c: &StartConditions) -> Outcome<()> {
             &format!("先に、{} の交換をしてください。", names(&c.missing_data)),
         ));
     }
-    if c.parity_total > 0 && c.missing_parity.len() >= c.parity_total {
-        return Err(refuse(
-            "パリティ用の HDD がすべて欠けています。",
-            "先に、パリティ用の交換をしてください。",
-        ));
-    }
+    check_parity_present(&c.missing_parity)?;
     if c.parity_unfinished {
         return Err(refuse("パリティの再作成が済んでいません。", "次の sync が成功してから、もう一度始めてください。"));
     }
