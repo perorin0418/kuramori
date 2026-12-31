@@ -3,8 +3,8 @@ bundle: strategy
 story: STORY-0X810RQ8-ADD-DISK
 delegation: "2026-12-30T12:30:43Z"
 round: 1
-result: approved
-at: "2026-12-30T13:23:08Z"
+result: rejected
+at: "2026-12-31T16:04:09Z"
 tool_version: 0.12.9
 files:
     - path: spec/flows/FLOW-0001-DISK-IDENTITY.yaml
@@ -16,7 +16,7 @@ files:
     - path: spec/flows/FLOW-0004-CONFIRMED-SYNC.yaml
       blob: 8a351c85969c6ae8664551e89bfb9e2283d37fec
     - path: spec/flows/FLOW-0005-LAYOUT.yaml
-      blob: 20e0ca01060f51b1ed77efd7588ca69f53ffa245
+      blob: ab0422279975c4d0adc8be533835aebb7f2bda9a
     - path: spec/flows/FLOW-0006-RECOVERY-HOLD.yaml
       blob: 89018d2faf3272d87ced1d27c592403f76a7cdd3
     - path: spec/flows/FLOW-0007-DISK-HEALTH.yaml
@@ -40,56 +40,62 @@ files:
     - path: spec/flows/FLOW-0X81NFVM-EVACUATION.yaml
       blob: 05b3c7db1033568b45eafd663d108c19bfd046ca
     - path: spec/flows/FLOW-0X81NFW8-PARITY-CHANGE.yaml
-      blob: 84754495a0a6045be9b340a8f7acaca5180cef34
+      blob: 23c89f3d121852b1db0127f8d2696dd65eca1fed
     - path: spec/strategic/context-map.yaml
-      blob: cebf3ca530a2973119f2eaa5812a4e06c313e786
+      blob: b9fa75a2b8effb441c06d925855e5e1873300c3d
     - path: spec/strategic/glossary.yaml
-      blob: 305898985bae1ae8e17e147274511a6a9cba09b8
+      blob: d68156759b491c38fdbfab26313cbfce71a6e48f
     - path: spec/strategic/quality.yaml
       blob: 740f838e7a99f6503412526104abcb69ac7f189c
 votes:
     - panelist: advocate-1
       stance: advocate
-      vote: approve
-      reason: ストーリーの「中のファイルはそのまま」と、問いの答え「取り外す HDD がファイルを移し終えた後に故障した場合は中止せず完了する」に、2 つの flow の直しが合っています。中止するときも読めるコピー元と中身が一致するコピーだけを削除するので、ファイルを失う経路が塞がれ、後の工程へ進めます。
+      vote: reject
+      reason: 差分の大半は STORY-0X810RQ8-ADD-DISK の「中のファイルはそのまま」と「追加した分も 1 台の故障から復元できる」に沿っていて、実装と仕様のずれも埋まっています。ただし E2E-0X81ZMK1-CHANGE-ABORT だけ「パリティ用がすべて欠けない限り」が直し残されていて、人の答え「パリティ用が欠けている場合は実施できないようにする」を反映した他の約束・仕様・実装と食い違うため、この 1 句を直してから進めます。
       concerns:
-          - E2E-0X81ZMKM-CHANGE-WARNING の例外は「故障した場合」だけで、E2E-0X81ZMK1-CHANGE-ABORT の「欠けるか故障」と但し書き（ほかのデータ用が欠けるか、パリティ用がすべて欠ける場合を除く）がありません。機能仕様では ABORT 側の条件にそろえてください（差し戻すほどではありません）。
-          - 「ファイルを移し終え」（ABORT）と「移し終えて中身の一致を確認した後」（WARNING）は、後者の意味に統一して実装するのが安全です。
-          - 中止でコピーを残した場合、残したコピーがある状態での元の構成の sync の扱いと、一覧の見せ方は、機能仕様で決める必要があります。
-          - sdh check の審査と承認の失効（SIGNOFF-STALE）は、直しに伴うものです。再審査と、後の工程での再承認が必要です。
+          - 【直すこと】spec/flows/FLOW-0X81NFVM-EVACUATION.yaml の E2E-0X81ZMK1-CHANGE-ABORT の「ほかのデータ用が欠けるかパリティ用がすべて欠けない限り、自動では中止せず」を「ほかのデータ用もパリティ用も欠けない限り」にする（REQ-0X84KF6F-05-TARGETGONE、INV-0X82DCR6、src/provisioning/application/change.rs の check_disks はいずれも 1 台の欠けで中止するので、パリティ用 2 台のうち 1 台が欠けた場合に約束と逆の動きになる）。
+          - 【同時にそろえるとよい】E2E-0X81ZMKM-CHANGE-WARNING の但し書きは「故障した場合」だけなので、「欠けるか故障」とし、ほかの HDD が欠けた場合は除くことも書く。
+          - それ以外の差分（FLOW-0005 の例外の削除、パリティ用が欠けていれば始めないこと、context-map の factory・trash-carry.json・中止の指示、用語集の進行状態）は、そのまま進めてよいです。
+          - sdh check の SIGNOFF-STALE は直しに伴う失効で、各工程の確認し直しで足ります。SPEC-BLUR の 3 件は機能仕様の書き方の警告で、strategy の反対理由にはしません。未観測 32 件と仮定 1 件の中身は確認していません。
     - panelist: advocate-2
       stance: advocate
-      vote: approve
-      reason: ストーリーの「中のファイルはそのまま」と「1 台の故障から復元できる」に照らし、移し終えた後の取り外す HDD の故障で移したコピーを消してファイルを失う穴が塞がれ、人の答え「中止せず完了する」とも一致します。中止してもコピー元が読めて中身が一致するコピーだけを消すため、追加と取り外しのどちらでもファイルを失わない約束になっています。
+      vote: reject
+      reason: |
+          ストーリー STORY-0X810RQ8-ADD-DISK の最新の答え「パリティ用が欠けている間は実施できないようにし、修復か置き換えをしてから」に対し、今回直した約束・INV-0X82DCR6・機能仕様・コードはそろっていますが、E2E-0X81ZMK1-CHANGE-ABORT だけが古い「パリティ用がすべて欠けない限り、自動では中止せず」のままです。 差分全体の方向は答えに合っているので、この 1 文を直せば進めてよいと考えます。
       concerns:
-          - 例外の条件の書き方が 2 本でそろっていません。EVACUATION は「欠けるか故障」で、ほかのデータ用の欠けやパリティ用の全欠けは除くと書いています。PARITY-CHANGE の CHANGE-WARNING は「故障した場合」だけで、この除外がありません。前の文の「HDD が故障したら先に中止」と合わせれば読めますが、機能仕様では EVACUATION の条件（欠けを含み、除外あり）にそろえてください。
-          - 中止しないでパリティの計算をやり直すときに、もう一度失敗した場合や利用者が中止を選んだ場合の画面表示（残したコピーの一覧、復元できる状態か）は、機能仕様で具体化してください。
-          - 機能仕様とコードはまだ直っていません（後の工程で直す前提です）。sdh check の SIGNOFF-STALE（model・feature・verify・strategy の審査）は、この変更による失効なので、各工程で確認し直してください。
+          - '直すこと: spec/flows/FLOW-0X81NFVM-EVACUATION.yaml の E2E-0X81ZMK1-CHANGE-ABORT の「ほかのデータ用が欠けるかパリティ用がすべて欠けない限り」を「ほかのデータ用もパリティ用も欠けない限り」にする（FEAT-0X84KF6F-REMOVE-DATA.yaml:38 と同じ条件）。'
+          - 今の文だと、パリティ用 2 台のうち 1 台が欠けた二重故障で「自動では中止しない」になります。src/provisioning/application/change.rs:605-612 はパリティ用が 1 台でも欠ければ中止するので、許容 0 の通しの約束と実装が食い違います。
+          - 'あわせて直すとよい（単独では反対の理由にしない）: E2E-0X81ZMKM-CHANGE-WARNING の「ただし」は「故障した場合」だけで、「欠ける」と例外が崩れる条件（ほかのデータ用かパリティ用が欠ける）がありません。前の strategy の合議でも指摘されていました。'
+          - STORY の model 段階の古い答え（パリティ用の欠けは確認して進める）は後の答えで置き換わっています。今回の E2E-0005 と CHANGE-WARNING の直しは後の答えに合っています。
+          - sdh check の SIGNOFF-STALE（feature・model・verify・strategy）は直しに伴う失効で、各工程で確認し直せば足ります。SPEC-BLUR 3 件は feature の範囲です。未観測 32 件と仮定 1 件の中身は見ていません。テストも実行していません。
     - panelist: neutral-1
       stance: neutral
-      vote: approve
-      reason: ストーリーの「中のファイルはそのまま」と、問いの答え「移し終えた後に取り外す HDD が故障したら中止せず完了する」に合い、移し終えたコピーを消してファイルを失う経路が約束の上で塞がれました。中止する場合もコピー元が読めて一致するコピーしか削除しないので、ほかの HDD の故障が重なってもコピーは残ります。
+      vote: reject
+      reason: 人の答え「パリティが欠けている場合は実施できないようにする」（STORY-0X810RQ8-ADD-DISK）を反映する差分ですが、FLOW-0X81NFVM-EVACUATION の E2E-0X81ZMK1-CHANGE-ABORT に「パリティ用がすべて欠けない限り、自動では中止せず」という古い条件が残っています。許容 0 の約束がこの答えや機能仕様・model と食い違うので、直してから進めます（直しは 2 文で済みます）。
       concerns:
-          - 取り外す HDD の故障に加えてパリティ用の一部（全部ではない）も欠けた場合の扱いが、2 つの約束で読みが分かれる余地があります。CHANGE-ABORT は「自動では中止せず」ですが、CHANGE-WARNING は「HDD が故障したら先に中止」で、例外に挙げるのは取り外す HDD だけです。「確認した後に状態が悪化したら停止して確認し直す」とも合わせ、機能仕様で、確認し直してから計算をやり直すのか中止するのかを決めてください（FLOW-0005 の欠けの例外は、確認コードで確認した欠けだけです）。
-          - 例外の条件の書き方が少し違います。CHANGE-ABORT は「移し終えた後に欠けるか故障」、CHANGE-WARNING は「移し終えて中身の一致を確認した後に故障」です。機能仕様では、基準の時点を一致の確認の後にそろえ、「欠ける」も含めてください。
-          - 「パリティの計算をやり直せる」が自動か、人の操作かは、次の工程で決める必要があります。やり直すまでの /srv/pool の読み取り専用と画面の表示も同じです。
-          - check.txt の SIGNOFF-STALE は、直しに伴う承認と審査の失効です。該当の工程で確認し直せば足ります。未観測 34 件と仮定 1 件の中身は確認していません。
+          - '[要修正] spec/flows/FLOW-0X81NFVM-EVACUATION.yaml の E2E-0X81ZMK1-CHANGE-ABORT：「ほかのデータ用が欠けるかパリティ用がすべて欠けない限り」を「ほかのデータ用もパリティ用も（1 台も）欠けない限り」にする。REQ-0X84KF6F-05、provisioning の model（INV-0X82DCR6）、src/provisioning/application/change.rs の check_disks と target_lost は、パリティ用が 1 台欠ければ中止する側です。'
+          - '[要修正] spec/flows/FLOW-0X81NFW8-PARITY-CHANGE.yaml の E2E-0X81ZMKM-CHANGE-WARNING：今回「故障するか 1 台でも欠けたら中止」にしたのに、ただし書きは「取り外す HDD が故障した場合」だけです。移し終えた後に取り外す HDD が外れた場合は中止と読め、REQ-0X84KF6F-05 の「欠けるか故障」と食い違うので、「欠けるか故障した場合」にする。'
+          - 差分のほかの部分は良いです。開始条件と確認コード入力時点のパリティ欠けの扱い、FLOW-0005 の例外の削除、新しい HDD の UUID の保存先（context-map と glossary）は、人の答えと機能仕様にそろっています。件数の上限から除くファイルを、一致を確認して移したものと削除の記録があるコピーに限った点も、ファイルを守る向きです。
+          - var/trash-carry.json は provisioning と sharing の両方が書くファイルになりました。context-map に書き手ごとの役割はありますが、形を変えるときは両方を直す必要があります（反対の理由にはしません）。
+          - sdh check の SIGNOFF-STALE は直しに伴う失効なので、各工程で確認し直せば足ります。SPEC-BLUR 3 件は機能仕様の警告で、この工程は止めません。未観測 32 件と仮定 1 件の中身は確認していません。
     - panelist: skeptic-1
       stance: skeptic
-      vote: approve
-      reason: ストーリーの「中のファイルはそのまま」と、model 段階の答え「移し終えた後に取り外す HDD が故障したら中止せず完了する」に照らすと、今回の差分でコピーを消してファイルを失う経路は塞がれています。中止でもコピー元が読めて一致するコピーしか削除せず、provisioning の model (INV-0X82DCR6 / DCPY / DCQJ) とも食い違いません。
+      vote: reject
+      reason: STORY-0X810RQ8 の人の答え「パリティ用がかけてる場合は実施できないようにする」が、流れの通しの約束の一方に反映されていません。FLOW-0X81NFVM の E2E-0X81ZMK1-CHANGE-ABORT は「パリティ用がすべて欠けない限り」自動で中止しないままで、同じ戦略設計の E2E-0X81ZMKM、仕様の FEAT-0X84KF6F・FEAT-0X84KF51、INV-0X82DCR6 の「1 台でも欠けたら中止」と食い違います。
       concerns:
-          - 反対の理由ではない（後の工程で確認）：E2E-0X81ZMKM-CHANGE-WARNING の「ただし」は取り外す HDD の「故障」だけを挙げ、例外が崩れる条件（ほかのデータ用が欠ける、パリティ用がすべて欠ける）を書いていません。E2E-0X81ZMK1-CHANGE-ABORT は「欠けるか故障」で条件も書いています。次に直すときに文をそろえるとよいです。INV-0X82DCR6 はそろっています。
-          - 機能仕様で具体例にすること：取り外す HDD が欠けた後に新しい構成の sync が失敗し、自動で中止しない状態で、人が中止を選んだ場合です。元の構成の sync はできないので、コピーは残して一覧を出し、交換と復元へ進みます。このとき同じパスが 2 台に残る扱いと、画面の案内を示してください。
-          - 機能仕様で具体例にすること：取り外す HDD が移し終えた後に故障すると、「確認した後に状態が悪化したら停止して確認し直す」にも当たり得ます。確認し直すのか、そのまま完了へ進むのかを示してください。確認し直す場合も、「データ用が欠けているときは始めず」で先へ進めなくならないようにしてください。
-          - sdh check はエラーなしです。警告は feature・model・verify の承認の失効と、今回確認し直す strategy の審査の失効です。機能仕様とコードは未修正で、後の工程で直す前提で判断しました。
+          - '直すこと 1: spec/flows/FLOW-0X81NFVM-EVACUATION.yaml:19（E2E-0X81ZMK1）の「ほかのデータ用が欠けるかパリティ用がすべて欠けない限り」を「ほかのデータ用もパリティ用も 1 台も欠けない限り」に直す。このままだと、パリティ 2 台で取り外し対象が欠けた後に parity2 が欠けた場合、約束では取り外しを続け、仕様では中止になり、試験の期待値が決まらない'
+          - '直すこと 2: spec/flows/FLOW-0X81NFW8-PARITY-CHANGE.yaml:15（E2E-0X81ZMKM）は今回「1 台でも欠けたら、先に中止」を足したのに、例外が「取り外す HDD が故障した場合」だけ。取り外し対象が「欠けた」場合が中止に読め、ABORT・INV-0X82DCR6 と逆になる。例外を「欠けるか故障（ほかのデータ用もパリティ用も欠けていない場合に限る）」にそろえる'
+          - 過去の strategy の合議（spec/panels/strategy.yaml の 56・82・91 行目付近）でも同じ 2 文の不一致が指摘されていて、今回の修正で食い違いが広がった
+          - '参考（差し戻し理由ではない）: REL-0023 の var/trash-carry.json は provisioning と sharing の両方が書く保存形式だが、carries にも public_contracts の /var/lib/kuramori の項目にも無い。更新をまたぐ形式の変更のリスクとして書いておくとよい'
+          - '参考（差し戻し理由ではない）: sdh check の SPEC-BLUR 3 件（順序の言葉があるのに order を持つ方針を参照していない）は機能仕様側の警告で、順序は INV-0X82DCN4 などにある。SIGNOFF-STALE は今回の修正に伴う再確認待ち'
     - panelist: skeptic-2
       stance: skeptic
-      vote: approve
-      reason: ストーリーの「中のファイルはそのままで」に対し、移し終えた後の取り外し元の故障で移したコピーを消してファイルを失う経路が塞がれ、人の答え（中止せず完了する）とも一致する。次の工程に必要な条件は E2E-0X81ZMK1-CHANGE-ABORT と INV-0X82DCR6 に書かれている。
+      vote: reject
+      reason: STORY-0X810RQ8-ADD-DISK の最新の答え「パリティがかけてる場合は実施できないようにする。修復するか置き換える」に対して、通しの約束 E2E-0X81ZMK1-CHANGE-ABORT と E2E-0X81ZMKM-CHANGE-WARNING（どちらも許容差 0）が、不変条件・機能仕様・実装と食い違っています。「中のファイルはそのままで」を守る中止の条件が 2 通りに読めるので、直してから進めてください。
       concerns:
-          - E2E-0X81ZMKM-CHANGE-WARNING の「ただし…中止せず取り外しを完了する」には条件が無い。E2E-0X81ZMK1-CHANGE-ABORT と INV-0X82DCR6 は、ほかのデータ用が欠けるかパリティ用がすべて欠けた場合を除いている。二重故障のときは約束どうしが食い違って読めるので、後の工程で同じ除外条件を足すとよい（ABORT 側に条件があるため、差し戻しはしない）。
-          - 例外が始まる時点の書き方がそろっていない。CHANGE-ABORT は「ファイルを移し終えた後」、CHANGE-WARNING と INV-0X82DCR6 は「移して中身の一致を確認した後」。機能仕様とテストでは後者にそろえるべき（一致の確認前に故障したら中止する）。
-          - 対象の故障の表し方は、CHANGE-ABORT が「欠けるか故障」、CHANGE-WARNING が「故障」だけである。USB が抜けただけの場合も含むことを、機能仕様の場面で確かめるとよい。
-          - 読めていた HDD が読めなくなると故障の兆候にも当たるので、INV-0X82DCR6 の「停止して確認を受け直す」が先に働く。取り外す対象が故障した後に、確認し直してから完了まで進める場面と、sync が失敗してやり直す場面を、機能仕様と実装の工程で通しで確かめる必要がある。
-          - CHANGE-ABORT の rationale には、今回の人の答え（移し終えた後の故障は中止しない）と、二重故障の除外を AI が決めたことが書かれていない（CHANGE-WARNING 側には人の答えがある）。
+          - spec/flows/FLOW-0X81NFVM-EVACUATION.yaml の E2E-0X81ZMK1-CHANGE-ABORT は、移し終えた後の取り外しを「ほかのデータ用が欠けるかパリティ用がすべて欠けない限り、自動では中止せず」としています。INV-0X82DCR6、REQ（FEAT-0X84KF73-PARITY.yaml:62）、実装（src/provisioning/application/change.rs の check_disks、595-612 行）は、パリティ用が 1 台でも欠ければ中止します。「パリティ用が 1 台でも欠けない限り」にそろえてください。今回の差分はこの文を直していません。
+          - spec/flows/FLOW-0X81NFW8-PARITY-CHANGE.yaml の E2E-0X81ZMKM-CHANGE-WARNING は、今回「故障するか 1 台でも欠けたら中止」に広げましたが、例外は「取り外す HDD が故障した場合」だけです。移し終えた後に取り外す HDD が欠けた（抜けた）場合、この文では中止になります。E2E-0X81ZMK1、INV-0X82DCR6、INV-0X82DCQJ（そのまま取り外して完了）、FEAT-0X84KF51-LAYOUT.yaml:36 では中止しません。例外を「欠けるか故障した場合」にし、例外が崩れる条件（ほかのデータ用かパリティ用が欠ける）も書いてください。
+          - 上の 2 点を直すときは、受け入れテストに「移し終えた後に、取り外す HDD が欠け、さらにパリティ用 2 台のうち 1 台が欠けたら中止する」場合があるかを確かめてください（私はテストの有無を確認していません）。
+          - 賛否に影響しない点：var/trash-carry.json を provisioning と sharing の両方が書くのは境界として弱いですが、REL-0023 に役割が書かれているので、そのままで構いません。
+          - check.txt の承認失効の警告と、順序の方針が無いという SPEC-BLUR 3 件は、strategy を差し戻す理由にしていません。
+          - 参考：確認の検索で spec/panels/strategy.yaml の過去の指摘が一部目に入りました。上の食い違いは、差分と flows、現物のモデルと実装に照らして判断しています。
