@@ -303,7 +303,7 @@ fn initialized(r: &DiskReplacement, others: &[DiskSlot]) -> Html {
     if !others.is_empty() {
         return other_missing(others);
     }
-    let text = if r.slot.is_parity() { "d1〜d4 を読んで、パリティを作り直します。" } else { "残りの HDD とパリティから、中身を計算して書き戻します。" };
+    let text = if r.slot.is_parity() { "データ用の HDD を読んで、パリティを作り直します。" } else { "残りの HDD とパリティから、中身を計算して書き戻します。" };
     html!(
         r#"<p>交換用の HDD の準備ができました。{}</p><div class="row">{}{}</div>"#,
         text,

@@ -348,3 +348,17 @@ fn ac_0013_33_reconfirm_comes_first() {
     println!("実際: 次にすること={todo:?}");
     assert!(todo[0].contains("中止中です") && todo[0].contains("交換してください"), "{:?}", todo);
 }
+
+/// パリティ用が 2 台の構成で 1 台が欠けたとき、欠けた HDD の名前と、残りで備えられる台数を示す。
+#[test]
+fn status_names_the_missing_parity_disk() {
+    let w = World::built();
+    add_parity(&w);
+    w.unplug(&w.name_of("parity2"));
+    w.pool().inspect().unwrap();
+    let todo = Browser::new(&w).see("/");
+    let at = todo.find("戻るまで").map(|i| todo[..i].chars().rev().take(60).collect::<Vec<_>>().into_iter().rev().collect::<String>());
+    println!("実際: 説明={at:?}");
+    assert!(todo.contains("parity2 が戻るまで") && todo.contains("1 台まで"), "{todo}");
+    assert!(!todo.contains("parity1 が戻る"), "{todo}");
+}

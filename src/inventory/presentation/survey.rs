@@ -61,7 +61,7 @@ fn mark(d: &SurveyedDisk) -> Html {
         Some(Mark::InUse(slot)) => badge(Tone::Info, &format!("{slot} で使用中")),
         Some(Mark::LooksLike(slot)) => badge(Tone::Warn, &format!("{slot} の HDD と見分けられない")),
         Some(Mark::OldNas) => badge(Tone::Warn, "この NAS で使っていた HDD"),
-        Some(Mark::Removed { slot, .. }) => badge(Tone::Info, &format!("以前の交換で {slot} から外した HDD")),
+        Some(Mark::Removed { slot, .. }) => badge(Tone::Info, &format!("以前 {slot} から外した HDD")),
         None => Html::none(),
     }
 }

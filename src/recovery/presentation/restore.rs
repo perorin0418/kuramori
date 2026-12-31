@@ -140,7 +140,7 @@ pub fn panel(desk: &Desk, run: &RecoveryRun, base: &str) -> Outcome<Html> {
     Ok(match run.state {
         RecoveryState::Requested | RecoveryState::Reconfirmed => {
             let (button_text, effect) = match run.scope {
-                Scope::Parity(_) => ("パリティを作り直す", "parity1 にパリティを書き込みます。d1〜d4 のファイルは変わりません。"),
+                Scope::Parity(_) => ("パリティを作り直す", "パリティ用の HDD にパリティを書き込みます。データ用の HDD のファイルは変わりません。"),
                 Scope::Disk { .. } => ("復元を始める", "交換した HDD だけに、ファイルを書き込みます。ほかの HDD は変わりません。"),
                 Scope::Files => ("復元を始める", "選んだファイルを書き戻します。いまあるファイルは上書きしません。"),
             };
