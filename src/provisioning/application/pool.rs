@@ -100,12 +100,15 @@ impl Pool {
     /// 構成の変更が HDD を差し替えているパリティ用と、差し替えた後の UUID。初期化の間は None。
     fn swapped(&self) -> Outcome<Option<(DiskSlot, Option<String>)>> {
         let change: Option<LayoutChange> = store::load(&self.env.paths.var("change.json"))?;
-        let Some(c) = change.filter(|c| !c.state.is_over() && c.state != ChangeState::Aborting) else { return Ok(None) };
+        let Some(c) = change.filter(|c| !c.state.is_over()) else { return Ok(None) };
+        // 中止中は、元の HDD を戻し終えるまで、中止する直前の状態で判断する。
+        let state = if c.state == ChangeState::Aborting { c.restoring_from } else { Some(c.state) };
+        let Some(state) = state else { return Ok(None) };
         Ok(match c.kind {
-            ChangeKind::SwapParity if c.state == ChangeState::Initializing => Some((c.target, None)),
+            ChangeKind::SwapParity if state == ChangeState::Initializing => Some((c.target, None)),
             ChangeKind::SwapParity if !c.new_uuid.is_empty() => Some((c.target, Some(c.new_uuid))),
             // 番号を付け替える取り外しは、新しい構成の sync から、後ろの番号の HDD を対象のマウント先に置く。
-            ChangeKind::RemoveParity if !matches!(c.state, ChangeState::Confirmed | ChangeState::Preparing) => {
+            ChangeKind::RemoveParity if !matches!(state, ChangeState::Confirmed | ChangeState::Preparing) => {
                 let register = self.inventory.register()?.unwrap_or_default();
                 renumber(c.target, &register.slots())
                     .and_then(|(from, to)| register.disks.get(&from).map(|d| (to, Some(d.uuid.clone()))))

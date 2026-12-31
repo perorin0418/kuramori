@@ -788,3 +788,62 @@ fn ac_0x84kf51_16_screen_abort() {
     assert!(done.contains("を中止しました（元の構成に戻しました）"));
     assert_eq!(slots(&w).len(), 5);
 }
+
+/// INV-0215-READ-ONLY-ON-FAILURE：中止で元の HDD を戻す前の点検は、差し替えた後の HDD を欠けにしない。外れたときは欠けにする。
+#[test]
+fn inv_0215_inspect_during_abort() {
+    for lost in [false, true] {
+        let w = World::built();
+        plug(&w, "sdg", "NEW9", 4 * TB);
+        let id = confirmed(&w, ChangeKind::SwapParity, Some("parity1"), Some("sdg"));
+        let abort_id = id.clone();
+        w.on("--force-full sync", 1, move |w| {
+            change(w).abort(&abort_id).unwrap();
+            // 元の HDD を戻すためのアンマウントが失敗すると、中止中のまま、新しい HDD がマウントされている。
+            w.on("umount", 2, |_| Some(fail(32, "target is busy")));
+            w.stopped_midway()
+        });
+        let _ = change(&w).run(&id);
+        assert_eq!(now(&w).state, ChangeState::Aborting);
+        if lost {
+            w.unplug("sdg");
+        }
+        w.pool().inspect().unwrap();
+        let missing = w.pool().missing().unwrap();
+        println!("実際: 抜いた={lost}、中止中の点検の後の欠け={missing:?}");
+        assert_eq!(missing.contains(&slot("parity1")), lost);
+        if !lost {
+            change(&w).run(&id).unwrap();
+            report(&w, "中止の続き");
+            assert_eq!(now(&w).state, ChangeState::Aborted);
+            assert_eq!(w.pool_mode(), "rw");
+        }
+    }
+}
+
+/// INV-0215-READ-ONLY-ON-FAILURE：中止で元の HDD を戻している間は欠けにせず、戻せなければ欠けにする。
+#[test]
+fn inv_0215_restore_original_parity() {
+    for (during, fails) in [("mkfs.xfs", false), ("--force-full sync", false), ("--force-full sync", true)] {
+        let w = World::built();
+        plug(&w, "sdg", "NEW9", 4 * TB);
+        let id = confirmed(&w, ChangeKind::SwapParity, Some("parity1"), Some("sdg"));
+        let (abort_id, seen) = (id.clone(), std::sync::Arc::new(std::sync::Mutex::new(Vec::new())));
+        let record = seen.clone();
+        w.on(during, 1, move |w| {
+            change(w).abort(&abort_id).unwrap();
+            let record = record.clone();
+            w.on("disks/parity1", 1, move |w| {
+                record.lock().unwrap().push(w.pool().missing().unwrap());
+                fails.then(|| fail(32, "mount failed"))
+            });
+            if during == "mkfs.xfs" { None } else { w.stopped_midway() }
+        });
+        let _ = change(&w).run(&id);
+        let (seen, missing) = (seen.lock().unwrap().clone(), w.pool().missing().unwrap());
+        report(&w, "中止で元の HDD を戻す");
+        println!("実際: {during}、戻せない={fails}、戻している間の欠け={seen:?}、後の欠け={missing:?}");
+        assert_eq!(seen, [vec![]]);
+        assert_eq!(missing.contains(&slot("parity1")), fails);
+    }
+}

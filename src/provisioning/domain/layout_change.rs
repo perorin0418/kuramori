@@ -128,6 +128,9 @@ pub struct LayoutChange {
     /// 再確認の後に戻る段階。
     #[serde(default)]
     pub resume_to: Option<ChangeState>,
+    /// 中止で元の HDD を戻し終えるまで、中止する直前の状態を残す。
+    #[serde(default)]
+    pub restoring_from: Option<ChangeState>,
     #[serde(default)]
     pub reason: Option<String>,
     /// 確認のときに示した故障の兆候。増えたら確認し直す。
@@ -225,9 +228,9 @@ impl LayoutChange {
                 "仕上げが終わるのを待ってください。",
             ));
         }
+        self.restoring_from = self.resume_to.take().or(Some(self.state));
         self.state = ChangeState::Aborting;
         self.reason = Some(reason.to_string());
-        self.resume_to = None;
         Ok(())
     }
 

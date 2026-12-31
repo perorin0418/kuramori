@@ -328,6 +328,7 @@ impl Change {
             confirmation_id: String::new(),
             run_id: String::new(),
             resume_to: None,
+            restoring_from: None,
             reason: None,
             shown,
             rewriting: None,
@@ -1027,6 +1028,9 @@ impl Change {
                 disks::prepare_mountpoint(&self.env, std::path::Path::new(&entry.mount))?;
                 let _ = disks::mount_disk(&self.env, entry);
             }
+            // ここから後は、戻せなかった HDD を欠けにする。
+            c.restoring_from = None;
+            self.save(c)?;
         }
         snapraid_conf::write(&self.env, &layout)?;
         let missing = self.pool.missing()?;
