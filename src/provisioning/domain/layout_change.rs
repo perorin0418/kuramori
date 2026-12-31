@@ -221,6 +221,16 @@ impl LayoutChange {
         !self.synced && matches!(self.state, Confirmed | Preparing | Initializing | Moving | Syncing | Reconfirming)
     }
 
+    /// 今の段階。再確認中は、戻る先の段階。
+    pub fn stage(&self) -> Option<ChangeState> {
+        if self.state == ChangeState::Reconfirming { self.resume_to } else { Some(self.state) }
+    }
+
+    /// 新しい HDD を初期化した後で、新しい構成の sync が成功する前。
+    pub fn new_disk_unsynced(&self) -> bool {
+        !self.new_uuid.is_empty() && !self.synced
+    }
+
     pub fn abort(&mut self, reason: &str) -> Outcome<()> {
         if !self.can_abort() {
             return Err(refuse(

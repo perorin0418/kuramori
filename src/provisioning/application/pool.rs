@@ -106,7 +106,7 @@ impl Pool {
         let state = if c.state == ChangeState::Aborting { c.restoring_from } else { Some(c.state) };
         let Some(state) = state else { return Ok(None) };
         Ok(match c.kind {
-            ChangeKind::SwapParity if state == ChangeState::Initializing || (!c.new_uuid.is_empty() && !c.synced) => Some((c.target, None)),
+            ChangeKind::SwapParity if state == ChangeState::Initializing || c.new_disk_unsynced() => Some((c.target, None)),
             ChangeKind::SwapParity if !c.new_uuid.is_empty() => Some((c.target, Some(c.new_uuid))),
             // 番号を付け替える取り外しは、新しい構成の sync から、後ろの番号の HDD を対象のマウント先に置く。
             ChangeKind::RemoveParity if !matches!(state, ChangeState::Confirmed | ChangeState::Preparing) => {

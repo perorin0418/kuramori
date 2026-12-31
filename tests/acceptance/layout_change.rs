@@ -970,12 +970,14 @@ fn added_disk_gone(kind: ChangeKind, waiting: bool) {
         w.unplug("sdf");
     }
     // 確認し直しを待っていた変更は、確認すると再開して失敗する。中止の中でも兆候があれば確認する。
-    for _ in 0..2 {
+    // 待っていなかった変更は、交換や画面の確認なしに中止が終わる。
+    for _ in 0..if waiting { 2 } else { 0 } {
         if now(&w).state == ChangeState::Reconfirming || now(&w).asked {
             change(&w).confirm(&id, &w.code(), "", false).unwrap();
             let _ = change(&w).run(&id);
         }
     }
+    assert!(!now(&w).asked);
     let missing = w.pool().missing().unwrap();
     report(&w, "追加中の HDD が抜けた");
     println!("実際: 種類={}、確認し直しの待ち={waiting}、状態={}、欠け={missing:?}", kind.label(), now(&w).state.label());
@@ -1012,11 +1014,12 @@ fn ac_0x84kf5p_16_new_disk_gone_waiting() {
 /// AC-0X84KF5P-15-NEWGONE：新しい HDD が抜けたのに sync が成功で終わっても、組み込まずに中止する。
 #[test]
 fn ac_0x84kf5p_15_new_disk_gone_sync_done() {
-    for kind in [ChangeKind::AddData, ChangeKind::AddParity] {
+    for kind in [ChangeKind::AddData, ChangeKind::AddParity, ChangeKind::SwapParity] {
         let w = World::built();
         plug(&w, "sdf", "NEW1", if kind == ChangeKind::AddData { TB } else { 4 * TB });
-        let before = slots(&w);
-        let id = confirmed(&w, kind, None, Some("sdf"));
+        let (before, old) = (slots(&w), w.uuid_of("parity1"));
+        let target = (kind == ChangeKind::SwapParity).then_some("parity1");
+        let id = confirmed(&w, kind, target, Some("sdf"));
         w.on("mkfs.xfs", 1, |w| {
             w.on(" sync", 1, |w| {
                 w.unplug("sdf");
@@ -1029,6 +1032,8 @@ fn ac_0x84kf5p_15_new_disk_gone_sync_done() {
         println!("実際: 種類={}、状態={}", kind.label(), now(&w).state.label());
         assert_eq!(now(&w).state, ChangeState::Aborted);
         assert_eq!(slots(&w), before);
+        assert_eq!(w.uuid_of("parity1"), old);
+        assert_eq!(w.pool().missing().unwrap(), []);
         assert_eq!(w.pool_mode(), "rw");
     }
 }

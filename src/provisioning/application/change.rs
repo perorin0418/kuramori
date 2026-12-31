@@ -608,20 +608,18 @@ impl Change {
         Ok(())
     }
 
-    /// 対象のほかに欠けた HDD があれば、中止する。見つけた欠けは、戻っても画面で確認するまで残す。
+    /// 対象のほかに欠けた HDD があるか、初期化した新しいパリティ用を使えなければ、中止の理由を返す。
+    /// 見つけた欠けは、戻っても画面で確認するまで残す。
     fn check_disks(&self, c: &LayoutChange) -> Outcome<()> {
         let missing = self.pool.missing()?;
         // ファイルを移し終える前は、取り外すデータ用が読めなければ中止する。移し終えた後は、中止せず完了する。
-        let stage = if c.state == ChangeState::Reconfirming { c.resume_to } else { Some(c.state) };
+        let stage = c.stage();
         let unmoved = c.kind == ChangeKind::RemoveData
             && matches!(stage, Some(ChangeState::Confirmed | ChangeState::Preparing | ChangeState::Moving));
         let lost: Vec<DiskSlot> = missing.iter().copied().filter(|s| *s != c.target || unmoved || s.is_parity()).collect();
         self.pool.record_missing(&lost)?;
         if self.abort_requested() {
             return Err(Problem::new("人が中止しました。", ""));
-        }
-        if self.new_parity_gone(c)? {
-            return Err(new_disk_gone(c.target));
         }
         let next = |names: &str| format!("中止の後に、{names} をつなぎ直して「交換」の画面で戻ったことを確認するか、交換してください。");
         if unmoved && missing.contains(&c.target) {
@@ -636,18 +634,21 @@ impl Change {
                 return Err(Problem::new(format!("{kind}の {names} が欠けたので、中止します。"), next(&names)));
             }
         }
+        // 欠けた HDD の交換の案内を先に出すので、新しい HDD はその後に調べる。
+        if self.new_parity_gone(c)? {
+            return Err(new_disk_gone(c.target));
+        }
         Ok(())
     }
 
     /// パリティ用の変更で、初期化した新しい HDD を使えない。この間は欠けに数えないので、ここで調べる。
+    /// 再起動の後に備えて、調べる前に新しい HDD をマウントする（fstab も書き直す）。
     fn new_parity_gone(&self, c: &LayoutChange) -> Outcome<bool> {
-        let stage = if c.state == ChangeState::Reconfirming { c.resume_to } else { Some(c.state) };
-        let initialized = !c.new_uuid.is_empty() && !c.synced && stage == Some(ChangeState::Syncing);
+        let initialized = c.new_disk_unsynced() && c.stage() == Some(ChangeState::Syncing);
         if c.kind != ChangeKind::SwapParity || !initialized {
             return Ok(false);
         }
         let layout = self.next_layout(c)?;
-        // 再起動の後はマウントされていないことがあるので、先にマウントする。
         if self.mount_new(c, &layout).is_err() {
             return Ok(true);
         }
