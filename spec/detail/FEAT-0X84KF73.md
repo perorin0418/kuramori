@@ -1,7 +1,7 @@
 ---
 format: sdh/detail@1
 derives_from:
-  - { id: FEAT-0X84KF73-PARITY, blob: 280def4e164587564312a2b7b2778430671d6145 }
+  - { id: FEAT-0X84KF73-PARITY, blob: 8c8d59c7d5464c44fefa22fe2f71163b4455e480 }
 ---
 # パリティ用の詳細
 

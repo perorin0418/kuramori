@@ -820,9 +820,9 @@ fn inv_0215_inspect_during_abort() {
     }
 }
 
-/// INV-0215-READ-ONLY-ON-FAILURE：新しいパリティ用が sync の間に抜けたら、欠けにせず中止し、元の構成に戻す。
+/// AC-0X84KF73-18-NEWGONE（INV-0215）：新しいパリティ用が sync の間に抜けたら、欠けにせず中止し、元の構成に戻す。
 #[test]
-fn inv_0215_new_parity_gone() {
+fn ac_0x84kf73_18_new_parity_gone() {
     for inspected in [false, true] {
         let w = World::built();
         plug(&w, "sdg", "NEW9", 4 * TB);
@@ -847,10 +847,10 @@ fn inv_0215_new_parity_gone() {
     }
 }
 
-/// INV-0215-READ-ONLY-ON-FAILURE：確認し直しを待っている間に新しいパリティ用が抜けても、点検で中止して元に戻す。
+/// AC-0X84KF73-19-NEWGONEWAIT（INV-0215）：確認し直しを待っている間に新しいパリティ用が抜けても、点検で中止して元に戻す。
 /// 待っていた段階（sync）に従って例外を当てるので、戻している間も欠けにしない。
 #[test]
-fn inv_0215_abort_while_reconfirming() {
+fn ac_0x84kf73_19_abort_while_reconfirming() {
     for lost in [false, true] {
         let w = World::built();
         plug(&w, "sdg", "NEW9", 4 * TB);
@@ -943,5 +943,49 @@ fn inv_0215_restore_original_parity() {
         println!("実際: {during}、戻せない={fails}、戻している間の欠け={seen:?}、後の欠け={missing:?}");
         assert_eq!(seen, [(true, vec![])]);
         assert_eq!(missing.contains(&slot("parity1")), fails);
+    }
+}
+
+/// AC-0X84KF73-20-ADDGONE：追加中の新しい HDD が抜けたら、欠けにせず中止し、その HDD を待たずに元の構成に戻す。
+#[test]
+fn ac_0x84kf73_20_added_disk_gone() {
+    for kind in [ChangeKind::AddParity, ChangeKind::AddData] {
+        for waiting in [false, true] {
+            let w = World::built();
+            plug(&w, "sdf", "NEW1", if kind == ChangeKind::AddData { TB } else { 4 * TB });
+            let before = slots(&w);
+            let id = confirmed(&w, kind, None, Some("sdf"));
+            let d2 = w.name_of("d2");
+            w.on("mkfs.xfs", 1, move |w| {
+                if waiting {
+                    w.edit(&d2, |d| d.smart.reallocated = 80);
+                } else {
+                    w.on(" sync", 1, |w| {
+                        w.unplug("sdf");
+                        Some(fail(1, "Input/output error"))
+                    });
+                }
+                None
+            });
+            let _ = change(&w).run(&id);
+            if waiting {
+                assert_eq!(now(&w).state, ChangeState::Reconfirming);
+                w.unplug("sdf");
+            }
+            // 確認し直しを待っていた変更は、確認すると再開して失敗する。中止の中でも兆候があれば確認する。
+            for _ in 0..2 {
+                if now(&w).state == ChangeState::Reconfirming || now(&w).asked {
+                    change(&w).confirm(&id, &w.code(), "", false).unwrap();
+                    let _ = change(&w).run(&id);
+                }
+            }
+            let missing = w.pool().missing().unwrap();
+            report(&w, "追加中の HDD が抜けた");
+            println!("実際: 種類={}、確認し直しの待ち={waiting}、状態={}、欠け={missing:?}", kind.label(), now(&w).state.label());
+            assert_eq!(now(&w).state, ChangeState::Aborted);
+            assert_eq!(missing, []);
+            assert_eq!(slots(&w), before);
+            assert_eq!(w.pool_mode(), "rw");
+        }
     }
 }

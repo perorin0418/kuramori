@@ -59,7 +59,7 @@ requirements:
       elements: [LayoutChange, INV-0X82DCTM-NEW-DISK-ID]
       flows: [FLOW-0001-DISK-IDENTITY]
   - id: REQ-0X84KF73-08-GONE
-    ears: "パリティ用が 1 台でも欠けている間に人がパリティ用の追加・取り外し・別の HDD への変更を始めようとしたとき（欠けたパリティ用そのものを外す場合を含む）、システムは始めずに修復か交換を案内し、確認が済んだ変更が実行中に、新しい構成の sync が成功する前にパリティ用が 1 台でも欠けたときは中止しなければならない"
+    ears: "パリティ用が 1 台でも欠けている間に人がパリティ用の追加・取り外し・別の HDD への変更を始めようとしたとき（欠けたパリティ用そのものを外す場合を含む）、システムは始めずに修復か交換を案内し、確認が済んだ変更が実行中に、新しい構成の sync が成功する前にパリティ用が 1 台でも欠けるか、追加する（または変更先の）新しいパリティ用が使えなくなったときは中止しなければならない"
     rationale: "人から聞いた（STORY-0X810RQ8-ADD-DISK の問い）：パリティ用が欠けている間は実施できないようにし、修復するか置き換えてから行う。人から聞いた（STORY-0X810RQ8-ADD-DISK の問い）：無事なパリティ用を書き換えないと減らせないときは、交換を案内する"
     touches:
       context: provisioning
@@ -151,3 +151,18 @@ acceptance:
     given: "parity1 と parity2 があり、parity2 が欠けている"
     when: "parity2 の取り外しを始める"
     then: "始まらず、parity2 の修復か交換が案内される"
+  - id: AC-0X84KF73-18-NEWGONE
+    requirement: REQ-0X84KF73-08-GONE
+    given: "parity1 を別の HDD に変更する sync の実行中"
+    when: "新しい HDD が抜ける"
+    then: "parity1 は欠けにならず、中止されて、交換や画面の確認なしに元の構成に戻る"
+  - id: AC-0X84KF73-19-NEWGONEWAIT
+    requirement: REQ-0X84KF73-08-GONE
+    given: "parity1 の別の HDD への変更が、確認し直しを待っている"
+    when: "新しい HDD が抜ける"
+    then: "parity1 は欠けにならず、中止されて元の構成に戻る"
+  - id: AC-0X84KF73-20-ADDGONE
+    requirement: REQ-0X84KF73-08-GONE
+    given: "パリティ用の追加の途中で、確認が済んでいる"
+    when: "追加する新しい HDD が抜けて、それを使う段階が失敗する"
+    then: "欠けにならず、中止されて、交換や画面の確認なしに元の構成に戻る"
