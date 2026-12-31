@@ -467,15 +467,26 @@ impl World {
         self.with(|s| s.hooks.clear());
     }
 
+    /// 実行中の sync のコマンド。
+    fn running_sync(&self) -> Cmd {
+        self.state().log.iter().rev().find(|c| c.args.last().is_some_and(|a| a == "sync")).cloned().expect("実行中の sync がある")
+    }
+
     /// 実行中の sync を、パリティを書いた後で止めた状態にする。`on` の中で呼ぶ。
     /// 書きかけは、SnapRAID の試験用の指定で、本物の SnapRAID に作らせる。
     pub fn stopped_midway(&self) -> Reply {
-        let mut cmd = self.state().log.last().cloned().expect("実行中のコマンドがある");
+        let cmd = self.running_sync();
         assert!(cmd.stop_file.as_ref().is_some_and(|f| f.exists()), "中止の印で止める指定が無い");
+        self.run_until_saved();
+        Some(Err("中止の指示があったので、snapraid を止めました".into()))
+    }
+
+    /// 実行中の sync を、記録を保存した直後に打ち切る。`on` の中で呼ぶ。
+    pub fn run_until_saved(&self) {
+        let mut cmd = self.running_sync();
         cmd.args.insert(0, "--test-kill-after-sync".into());
         let code = self.answer(&cmd).map(|o| o.code);
-        println!("実際: 途中で止めた sync の終了コード={code:?}");
-        Some(Err("中止の指示があったので、snapraid を止めました".into()))
+        println!("実際: 途中で打ち切った sync の終了コード={code:?}");
     }
 
     pub fn cut_power_at(&self, part: &str) {

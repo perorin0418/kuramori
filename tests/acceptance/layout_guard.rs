@@ -343,8 +343,8 @@ fn ac_0013_33_reconfirm_comes_first() {
     let _ = change(&w).run(&id);
     w.pool().inspect().unwrap();
     println!("実際: 状態={}、理由={:?}", now(&w).state.label(), now(&w).reason);
-    assert_eq!(now(&w).state, ChangeState::Reconfirming);
+    assert_eq!(now(&w).state, ChangeState::Aborting);
     let todo = Browser::new(&w).todo();
-    assert!(todo[0].contains("確認コードで確認し直して"), "{:?}", todo);
-    assert!(!todo[0].contains("交換してください"));
+    println!("実際: 次にすること={todo:?}");
+    assert!(todo[0].contains("中止中です") && todo[0].contains("交換してください"), "{:?}", todo);
 }

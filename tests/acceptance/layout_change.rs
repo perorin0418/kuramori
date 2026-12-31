@@ -258,6 +258,11 @@ fn ac_0x84kf51_16_abort_after_power_cut() {
 fn abort_at_new_sync(w: &World, kind: ChangeKind, id: &str, stopped: bool) {
     let id = id.to_string();
     let hook = move |w: &World| {
+        // 同じマウント先の HDD を差し替えた後の点検は、欠けにしない。
+        w.pool().inspect().unwrap();
+        let missing = w.pool().missing().unwrap();
+        println!("実際: sync の実行中の欠け={:?}", missing);
+        assert!(missing.is_empty());
         change(w).abort(&id).unwrap();
         println!("実際: sync の実行中に中止を受け付けた");
         if stopped { w.stopped_midway() } else { None }
@@ -281,31 +286,48 @@ fn abort_at_new_sync(w: &World, kind: ChangeKind, id: &str, stopped: bool) {
 /// AC-0X84KF51-16-BYHAND：新しい構成の sync が動いている間の中止は、sync が成功で終わっても、途中で止まっても、元の構成に戻す。
 #[test]
 fn ac_0x84kf51_16_abort_during_new_sync() {
-    for kind in [ChangeKind::AddData, ChangeKind::RemoveData, ChangeKind::AddParity] {
+    for kind in [ChangeKind::AddData, ChangeKind::RemoveData, ChangeKind::AddParity, ChangeKind::SwapParity, ChangeKind::RemoveParity] {
         for stopped in [false, true] {
             let w = World::built();
+            // パリティ用の取り外しは、番号を付け替える方を確かめる。
+            if kind == ChangeKind::RemoveParity {
+                crate::layout_cases::two_parity(&w);
+            }
             let before = files(&w, 8);
             let originals = w.disk_hashes("d1");
+            let (slots_before, config_before) = (slots(&w), config(&w));
             let id = match kind {
                 ChangeKind::RemoveData => confirmed(&w, kind, Some("d1"), None),
+                ChangeKind::RemoveParity => confirmed(&w, kind, Some("parity1"), None),
+                ChangeKind::SwapParity => {
+                    plug(&w, "sdg", "NEW9", 4 * TB);
+                    confirmed(&w, kind, Some("parity1"), Some("sdg"))
+                }
                 _ => {
                     plug(&w, "sdf", "NEW1", if kind == ChangeKind::AddData { TB } else { 4 * TB });
                     confirmed(&w, kind, None, Some("sdf"))
                 }
             };
             abort_at_new_sync(&w, kind, &id, stopped);
-            let result = text_of(change(&w).run(&id));
+            let jobs = Jobs::default();
+            let (work, work_id) = (change(&w), id.clone());
+            jobs.start("構成の変更", w.state().now, move || work.run(&work_id)).unwrap();
+            jobs.wait();
+            let result = format!("{:?}", jobs.failed());
+            let syncs = w.outcomes(OperationKind::Sync);
             report(&w, "sync の実行中の中止");
             let kept = unchanged(&w, &before);
-            println!("実際: 種類={}、途中で停止={stopped}、結果={result}、中身={kept}/{}", kind.label(), before.len());
+            println!("実際: 種類={}、途中で停止={stopped}、結果={result}、中身={kept}/{}、処理の失敗={result}、sync の履歴={:?}", kind.label(), before.len(), syncs.iter().map(|o| o.label()).collect::<Vec<_>>());
+            assert!(jobs.failed().is_none());
+            assert!(!syncs.contains(&OperationOutcome::Failed));
             assert_eq!(now(&w).state, ChangeState::Aborted);
             assert!(!now(&w).synced);
-            assert_eq!(slots(&w), ["d1", "d2", "d3", "d4", "parity1"]);
-            assert!(!config(&w).contains("data d5 ") && !config(&w).contains("2-parity "));
+            assert_eq!(slots(&w), slots_before);
+            assert_eq!(config(&w), config_before);
             assert_eq!(w.disk_hashes("d1"), originals);
             assert_eq!(kept, before.len());
             assert_eq!(w.pool_mode(), "rw");
-            assert_eq!(w.outcomes(OperationKind::LayoutChange), [OperationOutcome::Cancelled]);
+            assert_eq!(w.outcomes(OperationKind::LayoutChange).last(), Some(&OperationOutcome::Cancelled));
             assert!(matches!(w.sync(), RunState::Succeeded { .. }));
         }
     }

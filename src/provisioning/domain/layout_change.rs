@@ -105,7 +105,7 @@ pub struct LayoutChange {
     /// 確認し直しの理由が件数の超過のときの、確認を待っている一覧。
     #[serde(default)]
     pub listed: Option<String>,
-    /// 確認し直しで示した、新しい兆候と欠け。確認が通ったら `shown` に加える。
+    /// 確認し直しで示した、新しい兆候。確認が通ったら `shown` に加える。
     #[serde(default)]
     pub worse: BTreeSet<String>,
     /// 中止の後始末が失敗して止まっている。
@@ -127,7 +127,7 @@ pub struct LayoutChange {
     pub resume_to: Option<ChangeState>,
     #[serde(default)]
     pub reason: Option<String>,
-    /// 確認のときに示した故障の兆候と欠けているパリティ用。増えたら確認し直す。
+    /// 確認のときに示した故障の兆候。増えたら確認し直す。
     #[serde(default)]
     pub shown: BTreeSet<String>,
     /// パリティ用の番号の付け替えで、別のレベルのパリティを書き込み始めた割り当て名。
@@ -256,6 +256,11 @@ pub struct StartConditions {
     pub parity_unfinished: bool,
 }
 
+/// 欠けた HDD がある間の、次にすること。欠けは、つなぎ直しても画面で戻ったことを確認するまで続く。
+fn reconnect_or_replace(names: &str) -> String {
+    format!("先に、{names} をつなぎ直して「交換」の画面で戻ったことを確認するか、交換してください。")
+}
+
 /// パリティ用が 1 台でも欠けていれば、構成の変更を始めない。
 pub fn check_parity_present(missing: &[DiskSlot]) -> Outcome<()> {
     if missing.is_empty() {
@@ -264,7 +269,7 @@ pub fn check_parity_present(missing: &[DiskSlot]) -> Outcome<()> {
     let names = missing.iter().map(DiskSlot::name).collect::<Vec<_>>().join("、");
     Err(refuse(
         &format!("パリティ用の {names} が欠けています。"),
-        &format!("先に、{names} をつなぎ直すか、「交換」の画面で交換してください。"),
+        &reconnect_or_replace(&names),
     ))
 }
 
@@ -289,7 +294,7 @@ pub fn check_start(c: &StartConditions) -> Outcome<()> {
     if !c.missing_data.is_empty() {
         return Err(refuse(
             &format!("データ用の {} が欠けています。", names(&c.missing_data)),
-            &format!("先に、{} の交換をしてください。", names(&c.missing_data)),
+            &reconnect_or_replace(&names(&c.missing_data)),
         ));
     }
     check_parity_present(&c.missing_parity)?;
@@ -380,14 +385,10 @@ pub fn abort_flags(kind: ChangeKind) -> &'static [&'static str] {
 }
 
 /// 確認の画面に示す警告。
-pub fn warnings(kind: ChangeKind, parity_after: usize, signs: &[String], missing_parity: &[DiskSlot]) -> Vec<String> {
+pub fn warnings(kind: ChangeKind, parity_after: usize, signs: &[String]) -> Vec<String> {
     let mut list = vec![];
     for sign in signs {
         list.push(format!("故障の兆候があります：{sign}"));
-    }
-    if !missing_parity.is_empty() {
-        let names: Vec<String> = missing_parity.iter().map(DiskSlot::name).collect();
-        list.push(format!("パリティ用の {} が欠けています。", names.join("、")));
     }
     if parity_after == 1 && matches!(kind, ChangeKind::AddData | ChangeKind::RemoveData) {
         list.push("パリティ用が 1 台です。計算中に HDD が故障すると、ファイルを戻せないことがあります。".into());

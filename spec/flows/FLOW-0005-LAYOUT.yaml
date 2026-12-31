@@ -8,7 +8,7 @@ steps:
     via: REL-0013-LAYOUT-PROTECT
 end_to_end:
   - id: E2E-0005-LAYOUT
-    statement: "sync と scrub の前にマウントを点検する HDD は、いまの構成（構成の変更の中の sync では、その段階の構成）のすべての HDD と、UUID とマウント先まで一致する。1 台でも欠けているか、違う HDD がマウントされていれば、sync も scrub もしない。例外は、始めた後に欠けたパリティ用を表示して確認コードで確認し直した構成の変更の中の sync だけとする"
+    statement: "sync と scrub の前にマウントを点検する HDD は、いまの構成（構成の変更の中の sync では、その段階の構成）のすべての HDD と、UUID とマウント先まで一致する。1 台でも欠けているか、違う HDD がマウントされていれば、sync も scrub もしない。"
     tolerance: 0
     rationale: "ストーリー STORY-0001 から：1 台が外れたまま sync すると、その HDD のファイルが消えたものとして扱われ、復元できなくなる"
   - id: E2E-0X82VMPN-CHANGE-HOLD

@@ -12,7 +12,7 @@ requirements:
       elements: [POL-0301-SCHEDULE]
       contracts: [systemd, ENV-0004-DEVICE-RUN]
   - id: REQ-0008-02-PRECHECK
-    ears: "sync か scrub を始めるとき、システムは停止の理由、構成のすべての HDD のマウントと UUID、故障の兆候を点検し、1 つでも満たさなければ SnapRAID を実行してはならない。ただし、構成の変更の中の sync は、構成の変更中の停止と、変更の中で確認を受けた最新の表示にある兆候と欠けがあっても実行しなければならない"
+    ears: "sync か scrub を始めるとき、システムは停止の理由、構成のすべての HDD のマウントと UUID、故障の兆候を点検し、1 つでも満たさなければ SnapRAID を実行してはならない。ただし、構成の変更の中の sync は、構成の変更中の停止と、変更の中で確認を受けた最新の表示にある兆候があっても実行しなければならない"
     rationale: "ストーリー STORY-0001 から：1 台が外れたまま sync すると、復元できなくなる"
     touches:
       context: protection

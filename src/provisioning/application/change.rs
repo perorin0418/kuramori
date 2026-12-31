@@ -56,6 +56,8 @@ pub trait Guard: Send + Sync {
     fn release(&self, change_id: &str) -> Outcome<()>;
     /// 実行権を持って呼ぶ。
     fn sync(&self, permit: &Lock, order: &SyncOrder) -> SyncResult;
+    /// SnapRAID の記録に、いまの設定に無い HDD が残っていて、設定のままでは読めないか。何も書かずに調べる。
+    fn records_unknown_disk(&self) -> bool;
 }
 
 /// 構成の変更の中の sync の指定。
@@ -363,7 +365,7 @@ impl Change {
         if let Some((from, to)) = (c.kind == ChangeKind::RemoveParity).then(|| renumber(c.target, &register.slots())).flatten() {
             lines.push(format!("{from} の HDD は {to} になります。"));
         }
-        lines.extend(warnings(c.kind, parity_after, signs, &[]));
+        lines.extend(warnings(c.kind, parity_after, signs));
         Ok(lines.join("\n"))
     }
 
@@ -484,7 +486,8 @@ impl Change {
         let mut c = self.open(id)?;
         match c.state {
             ChangeState::Requested => return Err(Problem::new("確認コードでの確認が済んでいません。", "確認コードを入れてください。")),
-            ChangeState::Reconfirming if !self.abort_requested() => return Err(Problem::new("確認し直しを待っています。", "画面の確認コードを入れてください。")),
+            // 待っている間に HDD が欠けたら、確認を待たずに中止する。
+            ChangeState::Reconfirming if !self.abort_requested() && self.check_disks(&c).is_ok() => return Err(waiting_again()),
             _ => {}
         }
         // 停止を保存してから実行権を取り、段階を実行する間だけ持つ（INV-0X82DCT0-CHANGE-SYNC）。
@@ -507,6 +510,12 @@ impl Change {
         // 中止を受け付けた時に実行権を取れなかった変更は、ここで中止する。
         if self.abort_requested() && c.can_abort() {
             return self.roll_back(c, "人が中止しました。", &permit);
+        }
+        if c.state == ChangeState::Reconfirming {
+            return match self.check_disks(&c) {
+                Ok(()) => Err(waiting_again()),
+                Err(q) => self.roll_back(c, &format!("{}{}", q.cause, q.next), &permit),
+            };
         }
         if c.state == ChangeState::Confirmed {
             self.confirmation.consume(&c.confirmation_id, GuardedOperation::LayoutChange, &key(&c))?;
@@ -539,7 +548,7 @@ impl Change {
                 // 人の中止で止めた sync の失敗は、異常として示さない。
                 let aborted = self.abort_requested();
                 self.roll_back(c, &why, &permit)?;
-                Err(if aborted { Problem::new(why, "") } else { p })
+                if aborted { Ok(()) } else { Err(p) }
             }
         }
     }
@@ -563,7 +572,7 @@ impl Change {
             return self.run(&c.id);
         }
         if c.state == ChangeState::Reconfirming {
-            return Ok(());
+            return if self.check_disks(&c).is_err() { self.run(&c.id) } else { Ok(()) };
         }
         // 中止の中で欠けた HDD を待っていた変更は、そろって復元が終わったら、元の構成の sync を実行する。
         if c.state == ChangeState::Aborting {
@@ -579,33 +588,25 @@ impl Change {
         Ok(())
     }
 
-    fn removing_lost_parity(&self, c: &LayoutChange) -> Outcome<bool> {
-        Ok(c.kind == ChangeKind::RemoveParity && self.pool.missing()?.contains(&c.target))
-    }
-
     /// 対象のほかに欠けた HDD があれば、中止する。
     fn check_disks(&self, c: &LayoutChange) -> Outcome<()> {
         if self.abort_requested() {
             return Err(Problem::new("人が中止しました。", ""));
         }
-        let register = self.register()?;
         let missing = self.pool.missing()?;
+        let next = |names: &str| format!("中止の後に、{names} をつなぎ直して「交換」の画面で戻ったことを確認するか、交換してください。");
         // 移している間は、取り外す HDD も読めなければ中止する。移し終えた後は、中止せず完了する。
         if c.state == ChangeState::Moving && missing.contains(&c.target) {
-            return Err(Problem::new(format!("取り外す {} が欠けたので、中止します。", c.target), format!("中止の後に、{} の交換をしてください。", c.target)));
+            let name = c.target.name();
+            return Err(Problem::new(format!("取り外す {name} が欠けたので、中止します。"), next(&name)));
         }
         let data: Vec<DiskSlot> = missing.iter().copied().filter(|s| s.is_data() && *s != c.target).collect();
-        if !data.is_empty() {
-            let names = data.iter().map(DiskSlot::name).collect::<Vec<_>>().join("、");
-            return Err(Problem::new(format!("データ用の {names} が欠けたので、中止します。"), format!("中止の後に、{names} の交換をしてください。")));
-        }
-        if c.kind == ChangeKind::RemoveParity {
-            let lost: Vec<DiskSlot> = missing.iter().copied().filter(|s| s.is_parity()).collect();
-            check_parity_removal(c.target, &register.slots(), &lost)?;
-        }
-        let parity = register.parity_slots();
-        if parity.iter().all(|s| missing.contains(s)) && c.kind != ChangeKind::SwapParity && c.kind != ChangeKind::AddParity {
-            return Err(Problem::new("パリティ用がすべて欠けたので、中止します。", "中止の後に、パリティ用の交換をしてください。"));
+        let parity: Vec<DiskSlot> = missing.iter().copied().filter(DiskSlot::is_parity).collect();
+        for (kind, lost) in [("データ用", data), ("パリティ用", parity)] {
+            if !lost.is_empty() {
+                let names = lost.iter().map(DiskSlot::name).collect::<Vec<_>>().join("、");
+                return Err(Problem::new(format!("{kind}の {names} が欠けたので、中止します。"), next(&names)));
+            }
         }
         Ok(())
     }
@@ -712,23 +713,20 @@ impl Change {
         Ok(())
     }
 
-    /// 故障の兆候かパリティ用の欠けが、確認の画面で示したものより増えていれば、確認し直す内容。
+    /// 故障の兆候が、確認の画面で示したものより増えていれば、確認し直す内容。
     fn worse(&self, c: &mut LayoutChange) -> Outcome<Option<Question>> {
         let register = self.register()?;
-        let missing: Vec<DiskSlot> = self.pool.missing()?.into_iter().filter(DiskSlot::is_parity).collect();
         let signs = self.guard.signs()?;
         // ファイルを移し終えた後に、取り外す HDD が悪くなっても、止めない。
         if c.kind == ChangeKind::RemoveData && c.state == ChangeState::Syncing {
             let target = format!("{}（", c.target);
             c.shown.extend(signs.iter().filter(|s| s.starts_with(&target)).cloned());
         }
-        let now: Vec<String> = signs.iter().cloned().chain(missing.iter().map(DiskSlot::name)).collect();
-        // 作り直す対象のパリティ用は、欠けていてもよい。
-        let new: BTreeSet<String> = now.into_iter().filter(|x| !c.shown.contains(x) && *x != c.target.name()).collect();
+        let new: BTreeSet<String> = signs.iter().filter(|x| !c.shown.contains(*x)).cloned().collect();
         if new.is_empty() {
             return Ok(None);
         }
-        let lines = warnings(c.kind, register.parity_slots().len(), &signs, &missing);
+        let lines = warnings(c.kind, register.parity_slots().len(), &signs);
         let display = format!("{}：状態が悪くなりました。続けるか、もう一度確認してください。\n{}", self.target_text(c), lines.join("\n"));
         let what = format!("状態が悪くなりました：{}", new.iter().cloned().collect::<Vec<_>>().join("、"));
         Ok(Some(Question { what, display, worse: new, list: None }))
@@ -744,11 +742,9 @@ impl Change {
                 self.require_closed(c, "パリティの構成を変える")?;
                 self.pool.begin_change(&c.id)?;
             }
-            // 始める前の内容で、いったん sync する。外すパリティ用が欠けていれば、書き込めないのでしない。
-            if !self.removing_lost_parity(c)? {
-                let layout = self.pool.layout()?;
-                self.sync(c, permit, &[], &layout)?;
-            }
+            // 始める前の内容で、いったん sync する。
+            let layout = self.pool.layout()?;
+            self.sync(c, permit, &[], &layout)?;
             self.step(c)?;
         }
         if c.state == ChangeState::Initializing {
@@ -843,7 +839,7 @@ impl Change {
             disks::unmount(&self.env, &entry.mount)?;
             disks::prepare_mountpoint(&self.env, std::path::Path::new(&entry.mount))?;
             if let Err(p) = disks::mount_disk(&self.env, entry) {
-                // 対象でないパリティ用が欠けていれば、中止せず、この後の sync の前の確認で停止する。
+                // 対象でないパリティ用はここで失敗にしない。新しい構成の sync の前なら、sync の失敗の後に中止する。
                 if slot.is_parity() && *slot != c.target {
                     continue;
                 }
@@ -994,34 +990,56 @@ impl Change {
         }
         snapraid_conf::write(&self.env, &layout)?;
         let missing = self.pool.missing()?;
-        // 欠けたパリティ用を外す変更の中止は、元の構成でも書き込めないので sync しない。
-        let lost = self.removing_lost_parity(c)?;
         // 欠けた HDD があるか復元中なら sync できない。交換の復元で、直近の sync の内容に戻した後に sync する。
-        if missing.iter().any(DiskSlot::is_data) || (!lost && !missing.is_empty()) || self.guard.held_for_recovery()? {
+        if !missing.is_empty() || self.guard.held_for_recovery()? {
+            if c.kind == ChangeKind::AddData && !c.new_uuid.is_empty() {
+                self.keep_added(c, &layout)?;
+            }
             return Ok(Restored::Waiting);
         }
-        if !lost {
-            if let Some(q) = self.worse(c)? {
-                return Ok(Restored::Ask(q));
-            }
-            let excluded = evacuation::removed_copies(&self.env, &c.id)?;
-            let asked = match self.restore_sync(c, permit, abort_flags(c.kind), &layout, &excluded) {
-                // 追加するデータ用が記録に残っていると、SnapRAID は元の構成を読めない。記録から外してから、もう一度実行する。
-                Err(p) if c.kind == ChangeKind::AddData && p.cause.contains("not present in the configuration file") => {
-                    match self.drop_added(c, permit, &layout, &excluded)? {
-                        None => self.restore_sync(c, permit, abort_flags(c.kind), &layout, &excluded)?,
-                        asked => asked,
-                    }
-                }
-                result => result?,
-            };
-            if let Some(q) = asked {
-                return Ok(Restored::Ask(q));
-            }
+        if let Some(q) = self.worse(c)? {
+            return Ok(Restored::Ask(q));
+        }
+        let excluded = evacuation::removed_copies(&self.env, &c.id)?;
+        // 追加するデータ用が記録に残っていると、SnapRAID は元の構成を読めない。失敗する sync を履歴に残さないように、
+        // 何も書かない diff で確かめて、残っていれば記録から外す。
+        let recorded = c.kind == ChangeKind::AddData
+            && !c.new_uuid.is_empty()
+            && self.guard.records_unknown_disk();
+        let asked = match recorded {
+            true => match self.drop_added(c, permit, &layout, &excluded)? {
+                None => self.restore_sync(c, permit, abort_flags(c.kind), &layout, &excluded)?,
+                asked => asked,
+            },
+            false => self.restore_sync(c, permit, abort_flags(c.kind), &layout, &excluded)?,
+        };
+        if let Some(q) = asked {
+            return Ok(Restored::Ask(q));
         }
         self.pool.end_change(&c.id)?;
         self.pool.apply()?;
         Ok(Restored::Done)
+    }
+
+    /// 中止が終わるまで、追加しようとしたデータ用を SnapRAID の設定に残す。記録にこのデータ用が残っていると、
+    /// 設定に無ければ欠けた HDD を復元できないので。マウントできなければ、空のフォルダを指す。
+    fn keep_added(&self, c: &LayoutChange, original: &StorageLayout) -> Outcome<()> {
+        let mut layout = original.clone();
+        let mount = format!("{}/{}", disks_root(&self.env), c.target);
+        let entry = LayoutEntry { uuid: c.new_uuid.clone(), mount };
+        layout.entries.insert(c.target, entry.clone());
+        {
+            let _lock = self.pool.lock()?;
+            let build = self.build.current()?;
+            fstab::write(&self.env, &layout, build.map(|b| fstab::PoolRow { minfree: b.minfree, read_only: true }))?;
+            disks::prepare_mountpoint(&self.env, std::path::Path::new(&entry.mount))?;
+            let _ = disks::mount_disk(&self.env, &entry);
+        }
+        let single = StorageLayout { entries: [(c.target, entry)].into(), ..Default::default() };
+        if !disks::states(&self.env, &single)?.iter().all(|(_, s)| s.is_ready()) {
+            layout.emptied = Some(c.target);
+        }
+        snapraid_conf::write(&self.env, &layout)
     }
 
     /// 追加しようとしたデータ用を空のフォルダに向けて 1 回 sync し、SnapRAID の記録から外す。
@@ -1115,22 +1133,6 @@ fn key(c: &LayoutChange) -> String {
     serde_json::to_string(&(c.kind, c.target, c.new_disk.as_ref().map(|d| &d.identity), &c.id, &c.listed)).expect("JSON にできる型")
 }
 
-/// 欠けたパリティ用があるときに外せるのは、欠けたもの自身で、番号の付け替えが無い場合だけ
-/// （付け替えは、無事なパリティ用の書き換えになる）。
-fn check_parity_removal(target: DiskSlot, registered: &[DiskSlot], missing: &[DiskSlot]) -> Outcome<()> {
-    let others: Vec<String> = missing.iter().filter(|s| **s != target).map(DiskSlot::name).collect();
-    if !others.is_empty() {
-        let names = others.join("、");
-        return Err(Problem::new(
-            format!("パリティ用の {names} が欠けているので、この取り外しはできません。"),
-            format!("先に、{names} の交換をしてください。"),
-        ));
-    }
-    if missing.contains(&target) && renumber(target, registered).is_some() {
-        return Err(Problem::new(
-            format!("欠けた {target} を外すと、無事なパリティ用を書き換えることになるので、取り外せません。"),
-            format!("先に、{target} の交換をしてください。"),
-        ));
-    }
-    Ok(())
+fn waiting_again() -> Problem {
+    Problem::new("確認し直しを待っています。", "画面の確認コードを入れてください。")
 }

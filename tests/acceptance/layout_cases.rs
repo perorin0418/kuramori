@@ -790,7 +790,7 @@ fn ac_0x84kf73_12_13_restore_after_abort() {
     assert!(recovered(&w, "d1", "sdg", 3 * TB, &before));
 }
 
-fn two_parity(w: &World) {
+pub fn two_parity(w: &World) {
     let id = add(w, ChangeKind::AddParity, 4 * TB);
     change(w).run(&id).unwrap();
 }
@@ -849,21 +849,145 @@ fn ac_0x84kf51_36_starts_after_parity_replaced() {
     assert!(r.is_ok());
 }
 
-/// INV-0307-NO-FORCE：途中で欠けたパリティ用が設定にあると、実物の SnapRAID は sync できない。
-#[test]
-fn inv_0307_missing_parity_fails_new_sync() {
+/// データ用の追加の新しい構成の sync 中に parity2 が欠けて、中止中になったところ。
+fn parity_lost_in_new_sync() -> (World, Vec<(String, String)>, String) {
     let w = World::built();
     two_parity(&w);
-    plug(&w, "sdg", "NEW2", TB);
-    let c = request(&w, ChangeKind::AddData, None, Some("sdg")).unwrap();
-    change(&w).confirm(&c.id, &w.code(), "NEW2", false).unwrap();
-    w.unplug(&w.name_of("parity2"));
-    let first = text_of(change(&w).run(&c.id));
-    assert_eq!(now(&w).state, ChangeState::Reconfirming, "{first}");
-    change(&w).confirm(&c.id, &w.code(), "NEW2", false).unwrap();
-    let why = text_of(change(&w).run(&c.id));
+    let before = files(&w, 8);
+    plug(&w, "sdg", "NEW1", TB);
+    let id = confirmed(&w, ChangeKind::AddData, None, Some("sdg"));
+    let name = w.name_of("parity2");
+    w.on("mkfs.xfs", 1, move |w| {
+        let name = name.clone();
+        // 始める前の sync と区別するため、初期化の後の sync を待つ。実物の SnapRAID が、欠けたパリティ用で失敗する。
+        w.on(" sync", 1, move |w| {
+            w.unplug(&name);
+            None
+        });
+        None
+    });
+    let why = run(&w, &id);
+    w.clear_hooks();
     let c = now(&w);
-    println!("実際: 理由={why}、状態={}、synced={}", c.state.label(), c.synced);
+    println!("実際: 状態={}、synced={}、理由={:?}", c.state.label(), c.synced, c.reason);
     assert!(why.contains("parity2/snapraid.parity"), "{why}");
     assert_eq!(c.state, ChangeState::Aborting);
+    (w, before, id)
+}
+
+/// AC-0X84KF51-38-PARITYLOST、INV-0307-NO-FORCE：途中で欠けたパリティ用が設定にあると sync できないので中止し、交換の後に中止を完了する。
+#[test]
+fn ac_0x84kf51_38_inv_0307_parity_lost_replaced() {
+    let (w, before, _) = parity_lost_in_new_sync();
+    begin_missing(&w, "parity2", "sdi", 4 * TB);
+    initialize(&w, "sdi");
+    restore(&w);
+    change(&w).inspect().unwrap();
+    report(&w, "交換の後");
+    let kept = unchanged(&w, &before);
+    println!("実際: 中身={kept}/{}", before.len());
+    assert_eq!(now(&w).state, ChangeState::Aborted);
+    assert_eq!(kept, before.len());
+    assert!(w.sync().is_success());
+}
+
+/// AC-0X84KF51-38-PARITYLOST、AC-0X84KF51-39-UNCONFIRMED：つなぎ直しただけでは欠けたままで、画面で戻ったことを確認すると中止が完了する。
+#[test]
+fn ac_0x84kf51_38_39_parity_lost_reconnected() {
+    let (w, before, _) = parity_lost_in_new_sync();
+    let name = w.name_of("parity2");
+    w.replug(&name);
+    w.pool().inspect().unwrap();
+    change(&w).inspect().unwrap();
+    plug(&w, "sdh", "NEW3", TB);
+    println!("実際: 確認の前の状態={}", now(&w).state.label());
+    assert_eq!(now(&w).state, ChangeState::Aborting);
+    w.health().check().unwrap();
+    w.replacement().confirm_returned(&w.health().last().unwrap().id).unwrap();
+    change(&w).inspect().unwrap();
+    report(&w, "確認の後");
+    let kept = unchanged(&w, &before);
+    println!("実際: 中身={kept}/{}", before.len());
+    assert_eq!(now(&w).state, ChangeState::Aborted);
+    assert_eq!(kept, before.len());
+    assert!(w.sync().is_success());
+}
+
+/// AC-0X84KF51-39-UNCONFIRMED：欠けたパリティ用をつなぎ直しても、画面で確認するまで変更を始めない。
+#[test]
+fn ac_0x84kf51_39_reconnected_needs_confirm() {
+    let w = World::built();
+    two_parity(&w);
+    let name = w.name_of("parity2");
+    w.unplug(&name);
+    w.pool().inspect().unwrap();
+    w.replug(&name);
+    w.pool().inspect().unwrap();
+    plug(&w, "sdh", "NEW3", TB);
+    let why = refused(request(&w, ChangeKind::AddData, None, Some("sdh")));
+    assert!(why.contains("戻ったことを確認"), "{why}");
+    w.health().check().unwrap();
+    w.replacement().confirm_returned(&w.health().last().unwrap().id).unwrap();
+    assert!(request(&w, ChangeKind::AddData, None, Some("sdh")).is_ok());
+}
+
+/// AC-0X84KF51-38-PARITYLOST：確認し直しを待っている間にパリティ用が欠けても、確認を待たずに中止する。
+#[test]
+fn ac_0x84kf51_38_parity_lost_while_reconfirming() {
+    let w = World::built();
+    two_parity(&w);
+    plug(&w, "sdg", "NEW1", TB);
+    let id = confirmed(&w, ChangeKind::AddData, None, Some("sdg"));
+    let d1 = w.name_of("d1");
+    w.on("mkfs.xfs", 1, move |w| {
+        w.edit(&d1, |d| d.smart.reallocated = 80);
+        None
+    });
+    run(&w, &id);
+    assert_eq!(now(&w).state, ChangeState::Reconfirming);
+    w.unplug(&w.name_of("parity2"));
+    w.pool().inspect().unwrap();
+    change(&w).inspect().unwrap();
+    report(&w, "点検の後");
+    assert_eq!(now(&w).state, ChangeState::Aborting);
+}
+
+/// 新しい構成の sync を、記録の保存まで進めたところで `slot` の HDD を抜いて失敗させる。
+fn lose_in_new_sync(w: &World, nth: u32, slot: &str) {
+    let name = w.name_of(slot);
+    w.on(" sync", nth, {
+        let mut count = 0;
+        move |w: &World| {
+            count += 1;
+            if count < nth {
+                return None;
+            }
+            w.run_until_saved();
+            w.unplug(&name);
+            Some(fail(1, "snapraid: error"))
+        }
+    });
+}
+
+/// AC-0X84KF51-37-REPLACE：データ用の追加の新しい構成の sync 中に欠けて中止になったら、交換すると中止が終わる。
+#[test]
+fn ac_0x84kf51_37_replace_data_while_aborting() {
+    let w = World::built();
+    let before = files(&w, 8);
+    assert!(w.sync().is_success());
+    let id = add(&w, ChangeKind::AddData, TB);
+    lose_in_new_sync(&w, 2, "d2");
+    let result = text_of(change(&w).run(&id));
+    println!("実際: 結果={result}、状態={}", now(&w).state.label());
+    assert_eq!(now(&w).state, ChangeState::Aborting);
+    w.clear_hooks();
+    begin_missing(&w, "d2", "sdg", 3 * TB);
+    initialize(&w, "sdg");
+    restore(&w);
+    change(&w).inspect().unwrap();
+    report(&w, "交換の後");
+    println!("実際: 状態={}、中身={}/{}", now(&w).state.label(), unchanged(&w, &before), before.len());
+    assert_eq!(now(&w).state, ChangeState::Aborted);
+    assert_eq!(unchanged(&w, &before), before.len());
+    assert!(w.sync().is_success());
 }

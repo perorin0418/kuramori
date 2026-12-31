@@ -1,7 +1,7 @@
 ---
 format: sdh/detail@1
 derives_from:
-  - { id: FEAT-0X84KF6F-REMOVE-DATA, blob: 2ad554ee192a5817bb6db48d6d3213ad52213dd6 }
+  - { id: FEAT-0X84KF6F-REMOVE-DATA, blob: 600ea5c648a75610ed76cdee1e0e751c52d6e7b9 }
 ---
 # データ用の取り外しの詳細
 

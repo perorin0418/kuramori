@@ -74,6 +74,10 @@ impl Guard for ChangeGuard {
         Hold::new(self.env.clone()).release_changing(change_id)
     }
 
+    fn records_unknown_disk(&self) -> bool {
+        snapraid::diff(&self.env).is_err_and(|p| p.cause.contains("not present in the configuration file"))
+    }
+
     fn sync(&self, permit: &Lock, order: &SyncOrder) -> SyncResult {
         let runner = Runner::new(self.env.clone());
         match runner.change_sync(permit, order) {
@@ -92,6 +96,7 @@ impl Guard for ChangeGuard {
             RunState::Skipped(_) => SyncResult::Failed(Problem::new("確認した一覧に無い変更があるので、sync しませんでした。", "一覧を確認してください。")),
             RunState::Held { reason, next } => SyncResult::Failed(Problem::new(reason, next)),
             RunState::Failed { why, .. } => SyncResult::Failed(why),
+            RunState::Stopped => SyncResult::Failed(Problem::new("人が中止しました。", "")),
         }
     }
 }

@@ -141,9 +141,9 @@ impl Runner {
         state
     }
 
-    /// この段階の構成の HDD がそろっていなければ、その終わり方。確認の画面で示した欠けたパリティ用と、空にした扱いの HDD は除く。
+    /// この段階の構成の HDD がそろっていなければ、その終わり方。空にした扱いの HDD は除く。
     fn gone(&self, order: &SyncOrder) -> Outcome<Option<RunState>> {
-        let missing = self.pool.not_ready(order.layout, order.shown)?;
+        let missing = self.pool.not_ready(order.layout)?;
         Ok((!missing.is_empty()).then_some(RunState::Skipped(SyncSkip::Missing(missing))))
     }
 
@@ -182,7 +182,11 @@ impl Runner {
             return Ok(state);
         }
         (order.writing)()?;
-        let report = snapraid::run_change(&self.env, order.flags, "sync", order.stop)?;
+        let report = match snapraid::run_change(&self.env, order.flags, "sync", order.stop) {
+            // 人の中止で止めた sync は、失敗にしない。
+            Err(_) if order.stop.is_some_and(std::path::Path::exists) => return Ok(RunState::Stopped),
+            report => report?,
+        };
         if !report.ok() {
             return Ok(report.failure("sync").into());
         }

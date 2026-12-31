@@ -1,7 +1,7 @@
 //! プールの点検と、読み取り専用への切り替え。
 
 use super::service::{OWNER, disks_root};
-use crate::provisioning::domain::layout_change::LayoutChange;
+use crate::provisioning::domain::layout_change::{ChangeKind, ChangeState, LayoutChange, renumber};
 use crate::foundation::domain::problem::{Outcome, Problem};
 use crate::foundation::infrastructure::env::{Env, text};
 use crate::foundation::infrastructure::store::{self, Lock};
@@ -11,7 +11,7 @@ use crate::journal::application::journal::{Ending, Journal};
 use crate::journal::domain::operation_record::{OperationKind, OperationOutcome};
 use crate::provisioning::domain::shared::DiskSlot;
 use crate::provisioning::domain::storage_build::{DEFAULT_MINFREE, StorageBuild};
-use crate::provisioning::domain::storage_layout::{DiskState, StorageLayout};
+use crate::provisioning::domain::storage_layout::{DiskState, LayoutEntry, StorageLayout};
 use crate::provisioning::domain::storage_pool::{PoolAccess, PoolReason, PoolState, StoragePool};
 use crate::provisioning::infrastructure::{disks, fstab};
 use serde::{Deserialize, Serialize};
@@ -75,7 +75,43 @@ impl Pool {
     }
 
     pub fn states(&self) -> Outcome<Vec<(DiskSlot, DiskState)>> {
-        disks::states(&self.env, &self.layout()?)
+        self.watched(&self.layout()?)
+    }
+
+    /// 欠けを調べるときの状態。構成の変更が同じマウント先の HDD を差し替えている間は、差し替えた後の HDD も正しい。
+    fn watched(&self, layout: &StorageLayout) -> Outcome<Vec<(DiskSlot, DiskState)>> {
+        let mut states = disks::states(&self.env, layout)?;
+        let Some((slot, uuid)) = self.swapped()? else { return Ok(states) };
+        let Some(found) = states.iter_mut().find(|(s, st)| *s == slot && !st.is_ready()) else { return Ok(states) };
+        match (uuid, layout.entries.get(&slot)) {
+            // 初期化の間は、外す HDD を切り離している。
+            (None, _) => found.1 = DiskState::Ready,
+            (Some(uuid), Some(entry)) => {
+                let single = StorageLayout { entries: [(slot, LayoutEntry { uuid, mount: entry.mount.clone() })].into(), ..Default::default() };
+                if disks::states(&self.env, &single)?.iter().all(|(_, st)| st.is_ready()) {
+                    found.1 = DiskState::Ready;
+                }
+            }
+            (Some(_), None) => {}
+        }
+        Ok(states)
+    }
+
+    /// 構成の変更が HDD を差し替えているパリティ用と、差し替えた後の UUID。初期化の間は None。
+    fn swapped(&self) -> Outcome<Option<(DiskSlot, Option<String>)>> {
+        let change: Option<LayoutChange> = store::load(&self.env.paths.var("change.json"))?;
+        let Some(c) = change.filter(|c| !c.state.is_over() && c.state != ChangeState::Aborting) else { return Ok(None) };
+        Ok(match c.kind {
+            ChangeKind::SwapParity if c.state == ChangeState::Initializing => Some((c.target, None)),
+            ChangeKind::SwapParity if !c.new_uuid.is_empty() => Some((c.target, Some(c.new_uuid))),
+            // 番号を付け替える取り外しは、新しい構成の sync から、後ろの番号の HDD を対象のマウント先に置く。
+            ChangeKind::RemoveParity if !matches!(c.state, ChangeState::Confirmed | ChangeState::Preparing) => {
+                let register = self.inventory.register()?.unwrap_or_default();
+                renumber(c.target, &register.slots())
+                    .and_then(|(from, to)| register.disks.get(&from).map(|d| (to, Some(d.uuid.clone()))))
+            }
+            _ => None,
+        })
     }
 
     /// 終わっていない構成の変更がある。
@@ -84,13 +120,11 @@ impl Pool {
         Ok(change.is_some_and(|c| !c.state.is_over()))
     }
 
-    /// `layout` の HDD のうち、使えないもの。空にした扱いの HDD と、`allowed` に名前のある欠けたパリティ用は除く。
-    pub fn not_ready(&self, layout: &StorageLayout, allowed: &std::collections::BTreeSet<String>) -> Outcome<Vec<(DiskSlot, String)>> {
+    /// `layout` の HDD のうち、使えないもの。空にした扱いの HDD は除く。
+    pub fn not_ready(&self, layout: &StorageLayout) -> Outcome<Vec<(DiskSlot, String)>> {
         Ok(disks::states(&self.env, layout)?
             .into_iter()
-            .filter(|(slot, state)| {
-                !state.is_ready() && layout.emptied != Some(*slot) && !(slot.is_parity() && allowed.contains(&slot.name()))
-            })
+            .filter(|(slot, state)| !state.is_ready() && layout.emptied != Some(*slot))
             .map(|(slot, state)| (slot, state.describe().to_string()))
             .collect())
     }
@@ -200,7 +234,7 @@ impl Pool {
                 return Err(p);
             }
         };
-        let states = disks::states(&self.env, &plan.layout)?;
+        let states = self.watched(&plan.layout)?;
         let found: Vec<(DiskSlot, DiskState)> =
             states.into_iter().filter(|(s, st)| !st.is_ready() && !pool.is_detached(*s)).collect();
         let new: Vec<&(DiskSlot, DiskState)> = found.iter().filter(|(s, _)| !pool.is_missing(*s)).collect();

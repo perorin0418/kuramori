@@ -1,7 +1,7 @@
 ---
 format: sdh/detail@1
 derives_from:
-  - { id: FEAT-0013-ACCESS, blob: edf1c28eb5e4cda958e32efcb93f8d36c48b9e6e }
+  - { id: FEAT-0013-ACCESS, blob: 8e17d17940a49f221ea5dd04633f23aebc0628ea }
 ---
 # 画面の詳細
 
