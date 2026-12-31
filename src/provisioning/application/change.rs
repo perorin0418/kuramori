@@ -621,10 +621,7 @@ impl Change {
             return Err(Problem::new("人が中止しました。", ""));
         }
         if self.new_parity_gone(c)? {
-            return Err(Problem::new(
-                format!("{} にする新しい HDD が使えないので、中止します。", c.target.name()),
-                "新しい HDD の接続を確かめてから、もう一度依頼してください。",
-            ));
+            return Err(new_disk_gone(c.target));
         }
         let next = |names: &str| format!("中止の後に、{names} をつなぎ直して「交換」の画面で戻ったことを確認するか、交換してください。");
         if unmoved && missing.contains(&c.target) {
@@ -654,9 +651,14 @@ impl Change {
         if self.mount_new(c, &layout).is_err() {
             return Ok(true);
         }
-        let entries = layout.entries.into_iter().filter(|(s, _)| *s == c.target).collect();
-        let new = StorageLayout { entries, ..Default::default() };
-        Ok(disks::states(&self.env, &new)?.iter().any(|(_, s)| !s.is_ready()))
+        Ok(!self.is_ready(&layout, c.target)?)
+    }
+
+    /// 指定の割り当て名の HDD が、正しい UUID でマウントされていて読めるか。
+    fn is_ready(&self, layout: &StorageLayout, target: DiskSlot) -> Outcome<bool> {
+        let entries = layout.entries.iter().filter(|(s, _)| **s == target).map(|(s, e)| (*s, e.clone())).collect();
+        let one = StorageLayout { entries, ..Default::default() };
+        Ok(disks::states(&self.env, &one)?.iter().all(|(_, s)| s.is_ready()))
     }
 
     /// 変更の後の構成。
@@ -828,6 +830,10 @@ impl Change {
             let registered = self.register()?.slots();
             let moved = (c.kind == ChangeKind::RemoveParity).then(|| renumber(c.target, &registered)).flatten();
             self.sync_rewriting(c, permit, force_flags(c.kind, moved.is_some()), &layout, moved.map(|(from, _)| from))?;
+            // sync が成功で終わっても、その間に新しい HDD が抜けていれば、成功とせずに中止する。
+            if c.kind.initializes() && !self.is_ready(&layout, c.target)? {
+                return Err(new_disk_gone(c.target));
+            }
             self.finish_sync(c)?;
         }
         if c.state == ChangeState::Syncing && !c.kind.changes_parity() {
@@ -1194,6 +1200,13 @@ impl Change {
 /// 確認の照合用の値。
 fn key(c: &LayoutChange) -> String {
     serde_json::to_string(&(c.kind, c.target, c.new_disk.as_ref().map(|d| &d.identity), &c.id, &c.listed)).expect("JSON にできる型")
+}
+
+fn new_disk_gone(target: DiskSlot) -> Problem {
+    Problem::new(
+        format!("{} にする新しい HDD が使えないので、中止します。", target.name()),
+        "新しい HDD の接続を確かめてから、もう一度依頼してください。",
+    )
 }
 
 fn waiting_again() -> Problem {

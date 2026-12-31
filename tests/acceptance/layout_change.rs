@@ -1008,3 +1008,27 @@ fn ac_0x84kf5p_15_new_disk_gone() {
 fn ac_0x84kf5p_16_new_disk_gone_waiting() {
     added_disk_gone(ChangeKind::AddData, true);
 }
+
+/// AC-0X84KF5P-15-NEWGONE：新しい HDD が抜けたのに sync が成功で終わっても、組み込まずに中止する。
+#[test]
+fn ac_0x84kf5p_15_new_disk_gone_sync_done() {
+    for kind in [ChangeKind::AddData, ChangeKind::AddParity] {
+        let w = World::built();
+        plug(&w, "sdf", "NEW1", if kind == ChangeKind::AddData { TB } else { 4 * TB });
+        let before = slots(&w);
+        let id = confirmed(&w, kind, None, Some("sdf"));
+        w.on("mkfs.xfs", 1, |w| {
+            w.on(" sync", 1, |w| {
+                w.unplug("sdf");
+                None
+            });
+            None
+        });
+        let _ = change(&w).run(&id);
+        report(&w, "sync の間に抜けた");
+        println!("実際: 種類={}、状態={}", kind.label(), now(&w).state.label());
+        assert_eq!(now(&w).state, ChangeState::Aborted);
+        assert_eq!(slots(&w), before);
+        assert_eq!(w.pool_mode(), "rw");
+    }
+}
