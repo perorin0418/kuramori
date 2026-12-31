@@ -186,9 +186,18 @@ impl Trash {
             }
             done.trouble = Some(p);
         } else if !changing && !pending.is_empty() {
-            let left: Vec<&CarriedFile> = pending
+            // 元の HDD の記録はここで捨てるので、引き継ぐ日時が確定したものは、移した日時として残す。
+            let left: Vec<CarriedFile> = pending
                 .iter()
-                .filter(|c| layout.entries.iter().any(|(s, e)| s.name() == c.to && !applied.contains(&format!("{}/{}", e.uuid, c.path))))
+                .filter_map(|c| {
+                    let (_, e) = layout.entries.iter().find(|(s, _)| s.name() == c.to)?;
+                    let key = format!("{}/{}", e.uuid, c.path);
+                    let mut left = c.clone();
+                    if let Some((_, dates)) = carried.get(&key) {
+                        left.source_moved = dates.moved.millis_since(&Timestamp::from_micros(0, &dates.moved).unwrap_or(dates.moved)) / 1000;
+                    }
+                    (!applied.contains(&key)).then_some(left)
+                })
                 .collect();
             store::save(&carry_path, &left)?;
         }

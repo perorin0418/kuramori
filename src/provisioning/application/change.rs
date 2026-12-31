@@ -72,6 +72,8 @@ pub struct SyncOrder<'a> {
     pub excluded: &'a BTreeSet<(String, String)>,
     /// sync が書き込みを始める直前に呼ぶ。
     pub writing: &'a dyn Fn() -> Outcome<()>,
+    /// 中止して元の構成に戻す sync。パリティの再作成が済んでいなければ、この sync で作り直す。
+    pub aborting: bool,
 }
 
 /// 画面の「依頼」の内容。
@@ -455,7 +457,7 @@ impl Change {
         let mut c = self.open(id)?;
         match c.state {
             ChangeState::Requested => return Err(Problem::new("確認コードでの確認が済んでいません。", "確認コードを入れてください。")),
-            ChangeState::Reconfirming => return Err(Problem::new("確認し直しを待っています。", "画面の確認コードを入れてください。")),
+            ChangeState::Reconfirming if !self.abort_requested() => return Err(Problem::new("確認し直しを待っています。", "画面の確認コードを入れてください。")),
             _ => {}
         }
         // 停止を保存してから実行権を取り、段階を実行する間だけ持つ（INV-0X82DCT0-CHANGE-SYNC）。
@@ -474,6 +476,10 @@ impl Change {
         if c.state == ChangeState::Aborting {
             let why = c.reason.clone().unwrap_or_default();
             return self.roll_back(c, &why, &permit);
+        }
+        // 中止を受け付けた時に実行権を取れなかった変更は、ここで中止する。
+        if self.abort_requested() && c.can_abort() {
+            return self.roll_back(c, "人が中止しました。", &permit);
         }
         if c.state == ChangeState::Confirmed {
             self.confirmation.consume(&c.confirmation_id, GuardedOperation::LayoutChange, &key(&c))?;
@@ -521,7 +527,13 @@ impl Change {
     /// 1 分ごとの点検。止まっている変更に中止の条件があれば中止し、開いているファイルを待っていた追加は、続ける。
     pub fn inspect(&self) -> Outcome<()> {
         let Some(c) = self.current()? else { return Ok(()) };
-        if !c.state.is_running() || c.state == ChangeState::Reconfirming || self.is_running_now() {
+        if !c.state.is_running() || self.is_running_now() {
+            return Ok(());
+        }
+        if self.abort_requested() && c.can_abort() {
+            return self.run(&c.id);
+        }
+        if c.state == ChangeState::Reconfirming {
             return Ok(());
         }
         // 中止の中で欠けた HDD を待っていた変更は、そろって復元が終わったら、元の構成の sync を実行する。
@@ -647,7 +659,7 @@ impl Change {
         excluded: &BTreeSet<(String, String)>,
         writing: &dyn Fn() -> Outcome<()>,
     ) -> SyncResult {
-        let order = SyncOrder { flags, shown: &c.shown, passed: c.pass_listed.as_deref(), layout, excluded, writing };
+        let order = SyncOrder { flags, shown: &c.shown, passed: c.pass_listed.as_deref(), layout, excluded, writing, aborting: c.state == ChangeState::Aborting };
         self.guard.sync(permit, &order)
     }
 
@@ -869,6 +881,10 @@ impl Change {
     fn roll_back(&self, mut c: LayoutChange, why: &str, permit: &Lock) -> Outcome<()> {
         let started = c.state != ChangeState::Confirmed;
         if c.state != ChangeState::Aborting {
+            // 確認し直しの待ちが残っていると、中止の中の確認を出せない。
+            if self.confirmation.is_waiting(&c.confirmation_id)? {
+                self.confirmation.cancel(&c.confirmation_id, "中止しました。")?;
+            }
             c.abort(why)?;
             self.save(&c)?;
         }
@@ -903,6 +919,7 @@ impl Change {
             }
         }
         let _ = store::remove(&self.abort_path());
+        evacuation::forget_removed(&self.env, &c.id)?;
         c.finish_abort();
         self.guard.release(&c.id)?;
         self.save(&c)?;

@@ -419,3 +419,136 @@ fn inv_0407_tolerance_rules() {
     assert_eq!(applied, (false, true, true));
     assert!(!waiver.applies(d2) && waiver.applies(d3));
 }
+
+/// INV-0X82DCT0-CHANGE-SYNC、INV-0X82DCT0：パリティの再作成が済んでいなくても、中止の sync で作り直して検証し、中止を終える。
+#[test]
+fn inv_0x82dct0_abort_rebuilds_unfinished_parity() {
+    let w = World::built();
+    files(&w, 4);
+    let id = add_data(&w);
+    w.on("mkfs.xfs", 1, |w| {
+        parity_state::mark_unfinished(&w.env()).unwrap();
+        Some(fail(1, "mkfs: error"))
+    });
+    let before = (w.snapraid("fix"), w.snapraid("check"));
+    run_change(&w, &id);
+    let ran = (w.snapraid("fix") - before.0, w.snapraid("check") - before.1);
+    let unfinished = parity_state::is_unfinished(&w.env());
+    println!("実際: fix と check の回数={ran:?}、未完了={unfinished}");
+    assert_eq!(state(&w), ChangeState::Aborted);
+    assert_eq!(ran, (1, 1));
+    assert!(!unfinished);
+}
+
+/// AC-0X84KF51-29-COUNT：件数の上限の確認し直しは、中止の sync でも、通すファイルの一覧を画面に示す。
+#[test]
+fn ac_0x84kf51_29_reconfirm_shows_list() {
+    let w = World::built();
+    delete_many(&w);
+    let id = remove_d1(&w);
+    run_change(&w, &id);
+    assert_eq!(state(&w), ChangeState::Reconfirming);
+    let page = Browser::new(&w).see("/layout");
+    println!("実際: 一覧の表示={}", page.contains("layout-removed") || page.contains("many"));
+    assert!(page.contains("削除（101 件）") && page.contains("many"));
+    change(&w).abort(&id).unwrap();
+    let page = Browser::new(&w).see("/layout");
+    println!("実際: 状態={}、確認待ち={}", state(&w).label(), now(&w).asked);
+    assert!(now(&w).asked);
+    assert!(page.contains("削除（101 件）") && page.contains("many"));
+}
+
+/// AC-0X84KF51-29：確認し直しの間の中止で実行権を取れなくても、後の点検で中止を進める。
+#[test]
+fn ac_0x84kf51_29_abort_while_busy_is_done_later() {
+    let w = World::built();
+    delete_many(&w);
+    let id = remove_d1(&w);
+    run_change(&w, &id);
+    assert_eq!(state(&w), ChangeState::Reconfirming);
+    let busy = snapraid::attempt(&w.env()).unwrap().unwrap();
+    change(&w).abort(&id).unwrap();
+    assert_eq!(state(&w), ChangeState::Reconfirming);
+    drop(busy);
+    change(&w).inspect().unwrap();
+    assert_eq!(state(&w), ChangeState::Aborting);
+}
+
+/// AC-0X84KF51-25-MIDCOPY：中止でコピーを消すとき、ほかの変更の消去記録は捨てない。
+#[test]
+fn ac_0x84kf51_25_keeps_other_removed_records() {
+    let w = World::built();
+    files(&w, 8);
+    let path = w.env().paths.var("change-removed.json");
+    std::fs::write(&path, r#"[["other","d2","docs/x"]]"#).unwrap();
+    let id = remove_d1(&w);
+    let mut seen = 0;
+    w.on("copied ", 2, move |_| {
+        seen += 1;
+        if seen == 2 {
+            std::panic::panic_any(crate::world::PowerCut);
+        }
+        None
+    });
+    w.until_power_cut(|| change(&w).run(&id));
+    w.clear_hooks();
+    w.start_service();
+    change(&w).abort(&id).unwrap();
+    resume_change(&w.env()).unwrap();
+    let left = std::fs::read_to_string(&path).unwrap_or_default();
+    println!("実際: 状態={}、記録={left}", state(&w).label());
+    assert!(left.contains("other"));
+}
+
+/// AC-0X84KF6F-08-TRASHAGE：引き継ぐ前に移し先が使えない回があっても、移した日時を失わない。
+#[test]
+fn ac_0x84kf6f_08_destination_unavailable_before_handover() {
+    let w = World::built();
+    crate::share::enable(&w);
+    w.advance(400 * 24 * 3600);
+    w.disk_write("d1", "ごみ箱/old.txt", "sute");
+    // ごみ箱に移してから 20 日後に、初めて見る。移した日時より、初めて見た日時が後になる。
+    w.advance(20 * 24 * 3600);
+    Trash::new(w.env()).purge(None).unwrap();
+    w.sync();
+    let id = remove_d1(&w);
+    change(&w).run(&id).unwrap();
+    let to = ["d2", "d3", "d4"].into_iter().find(|s| w.paths().disk(s).join("ごみ箱/old.txt").exists()).unwrap();
+    let gone = w.name_of(to);
+    w.unplug(&gone);
+    w.pool().inspect().unwrap();
+    Trash::new(w.env()).purge(None).unwrap();
+    w.replug(&gone);
+    w.reboot();
+    w.pool().confirm_return(&[slot(to)]).unwrap();
+    Trash::new(w.env()).purge(None).unwrap();
+    let purge_after = |days: i64| {
+        w.advance(days * 24 * 3600);
+        w.sync();
+        let at = w.state().now;
+        Trash::new(w.env()).purge(Some(&at)).unwrap().deleted
+    };
+    let (early, late) = (purge_after(15), purge_after(16));
+    println!("実際: 移し先={to}、初めて見た日の 15 日後に消した={early:?}、31 日後={late:?}");
+    assert!(early.is_empty());
+    assert_eq!(late, ["ごみ箱/old.txt"]);
+}
+
+/// INV-0407：あきらめて始める操作は、欠けている HDD にだけ出し、兆候だけの HDD には出さない。
+#[test]
+fn inv_0407_give_up_only_for_missing_disk() {
+    let w = synced(8);
+    let id = add_data(&w);
+    let gone = [w.name_of("d2"), w.name_of("d3")];
+    w.on("mkfs.xfs", 1, move |w| {
+        gone.iter().for_each(|g| w.unplug(g));
+        None
+    });
+    run_change(&w, &id);
+    w.pool().inspect().unwrap();
+    w.edit(&w.name_of("d1"), |d| d.smart.reallocated = 5);
+    let offered = |s| w.replacement().can_abort_give_up(slot(s)).unwrap();
+    let (sign, missing) = (offered("d1"), offered("d2"));
+    println!("実際: 兆候だけの d1={sign}、欠けた d2={missing}");
+    assert!(!sign && missing);
+}

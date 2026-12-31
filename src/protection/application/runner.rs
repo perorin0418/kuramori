@@ -157,16 +157,52 @@ impl Runner {
         if let Some(r) = blocking.first() {
             return Ok(RunState::Held { reason: r.describe(), next: r.next().to_string() });
         }
-        if parity_state::is_unfinished(&self.env) {
+        // 中止の sync は、止めると中止が終わらないので、通常の sync と同じ再作成と検証をする。
+        let unfinished = parity_state::is_unfinished(&self.env);
+        if unfinished && !order.aborting {
             return Ok(RunState::Held { reason: "パリティの再作成が済んでいません".into(), next: "次の sync が成功してから、続けてください。".into() });
         }
+        let parity: Vec<DiskSlot> = order.layout.entries.keys().copied().filter(|s| s.is_parity()).collect();
+        let mut compared = self.compare_change(order)?;
+        if unfinished && compared.is_ok() {
+            let rebuilt = parity_state::rebuild(&self.env, &parity)?;
+            // 作り直しには長い時間がかかる。その間に変わったかもしれないので、点検も件数の判定もやり直す。
+            if let Some(state) = self.gone(order)? {
+                return Ok(state);
+            }
+            if !rebuilt.is_complete() {
+                return Ok(rebuilt.failure("fix").into());
+            }
+            compared = self.compare_change(order)?;
+        }
+        let unchanged = match compared {
+            Ok(unchanged) => unchanged,
+            Err(state) => return Ok(state),
+        };
         if let Some(state) = self.gone(order)? {
             return Ok(state);
+        }
+        (order.writing)()?;
+        let report = snapraid::run_change(&self.env, order.flags, "sync")?;
+        if !report.ok() {
+            return Ok(report.failure("sync").into());
+        }
+        if unfinished && let Some(state) = self.finish_rebuild(&parity)? {
+            return Ok(state);
+        }
+        store::remove(&self.skipped_path())?;
+        Ok(RunState::Succeeded { unchanged })
+    }
+
+    /// 構成の変更の sync の前に、最後の sync と比べる。sync してよければ変更が無いかどうかを、だめなら終わり方を返す。
+    fn compare_change(&self, order: &SyncOrder) -> Outcome<Result<bool, RunState>> {
+        if let Some(state) = self.gone(order)? {
+            return Ok(Err(state));
         }
         let diff = snapraid::diff_for_sync(&self.env);
         // 比べている間に HDD が外れると、その HDD のファイルがすべて消えたように見える。件数より先に確かめる。
         if let Some(state) = self.gone(order)? {
-            return Ok(state);
+            return Ok(Err(state));
         }
         let snapraid::Diff { changes: mut found, unchanged } = diff?;
         found.retain(|c| c.kind != ChangeKind::Removed || !order.excluded.contains(&(c.disk.clone(), c.path.clone())));
@@ -176,7 +212,7 @@ impl Runner {
             Some(confirmed) => {
                 let extra = changes.missing_from(&confirmed.changes);
                 if !extra.is_empty() {
-                    return Ok(RunState::Skipped(SyncSkip::NotConfirmed(extra)));
+                    return Ok(Err(RunState::Skipped(SyncSkip::NotConfirmed(extra))));
                 }
             }
             None => {
@@ -184,24 +220,36 @@ impl Runner {
                 let limit = self.limits.current()?;
                 if !limit.allows(count(ChangeKind::Removed), count(ChangeKind::Updated)) {
                     store::save(&self.skipped_path(), &SkippedChanges { id: random_hex(8), at: self.env.now(), changes: changes.clone() })?;
-                    return Ok(RunState::Skipped(SyncSkip::TooMany {
+                    return Ok(Err(RunState::Skipped(SyncSkip::TooMany {
                         removed: changes.paths(ChangeKind::Removed),
                         updated: changes.paths(ChangeKind::Updated),
                         limit,
-                    }));
+                    })));
                 }
             }
         }
-        if let Some(state) = self.gone(order)? {
-            return Ok(state);
+        Ok(Ok(unchanged))
+    }
+
+    /// 作り直したパリティを検証し、通れば再作成を終えたことにする。通らなければ、その終わり方を返す。
+    fn finish_rebuild(&self, parity: &[DiskSlot]) -> Outcome<Option<RunState>> {
+        let checked = parity_state::check(&self.env, parity)?;
+        if !checked.ok() {
+            let files: Vec<String> = checked.damaged().into_iter().map(|(disk, path)| format!("{disk}: {path}")).collect();
+            if !files.is_empty() {
+                return Ok(Some(RunState::Failed {
+                    why: Problem::new(
+                        format!("パリティを作り直しましたが、中身の壊れたファイルが {} 件あるので、守れていません。", files.len()),
+                        "一覧のファイルを、正しい内容で置き直すか削除してから、もう一度 sync を実行してください。パリティも作り直しているので、snapraid では直せません。",
+                    ),
+                    files,
+                }));
+            }
+            let p = checked.failure("check");
+            return Ok(Some(Problem::new(format!("パリティを作り直しましたが、検証が通りませんでした。{}", p.cause), p.next).into()));
         }
-        (order.writing)()?;
-        let report = snapraid::run_change(&self.env, order.flags, "sync")?;
-        if !report.ok() {
-            return Ok(report.failure("sync").into());
-        }
-        store::remove(&self.skipped_path())?;
-        Ok(RunState::Succeeded { unchanged })
+        parity_state::mark_finished(&self.env)?;
+        Ok(None)
     }
 
     /// 構成の変更が実行権を持っている間は、待たずに見送る。
@@ -319,7 +367,7 @@ impl Runner {
         Ok(Some(RunState::Skipped(SyncSkip::Missing(missing))))
     }
 
-    fn parity_slots(&self) -> Vec<crate::inventory::domain::disk_identity::DiskSlot> {
+    fn parity_slots(&self) -> Vec<DiskSlot> {
         self.pool.slots().into_iter().filter(|s| s.is_parity()).collect()
     }
 
@@ -349,23 +397,8 @@ impl Runner {
         if !report.ok() {
             return Ok(report.failure("sync").into());
         }
-        if unfinished {
-            let checked = parity_state::check(&self.env, &self.parity_slots())?;
-            if !checked.ok() {
-                let files: Vec<String> = checked.damaged().into_iter().map(|(disk, path)| format!("{disk}: {path}")).collect();
-                if !files.is_empty() {
-                    return Ok(RunState::Failed {
-                        why: Problem::new(
-                            format!("パリティを作り直しましたが、中身の壊れたファイルが {} 件あるので、守れていません。", files.len()),
-                            "一覧のファイルを、正しい内容で置き直すか削除してから、もう一度 sync を実行してください。パリティも作り直しているので、snapraid では直せません。",
-                        ),
-                        files,
-                    });
-                }
-                let p = checked.failure("check");
-                return Ok(Problem::new(format!("パリティを作り直しましたが、検証が通りませんでした。{}", p.cause), p.next).into());
-            }
-            parity_state::mark_finished(&self.env)?;
+        if unfinished && let Some(state) = self.finish_rebuild(&self.parity_slots())? {
+            return Ok(state);
         }
         store::remove(&self.skipped_path())?;
         Ok(RunState::Succeeded { unchanged })

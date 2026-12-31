@@ -206,9 +206,9 @@ impl Replacement {
         self.env.paths.var("abort-giveup.json")
     }
 
-    /// 中止中の変更で台数の条件のために交換を始められないとき、あきらめて始められる割り当て名か（INV-0407）。
+    /// 中止中の変更で台数の条件のために交換を始められないとき、あきらめて始められる欠けた割り当て名か（INV-0407）。
     pub fn can_abort_give_up(&self, slot: DiskSlot) -> Outcome<bool> {
-        Ok(self.abort_blocked()? && self.eligible()?.contains(&slot) && tolerance::exceeded(&self.env, slot)?.is_some())
+        Ok(self.abort_blocked()? && self.pool.missing()?.contains(&slot) && tolerance::exceeded(&self.env, slot)?.is_some())
     }
 
     /// 確認を待っている、あきらめて始める依頼の割り当て名。

@@ -3,7 +3,7 @@
 use crate::confirmation::application::confirmation::Confirmation;
 use crate::confirmation::presentation::panel::{CANCEL, Panel};
 use crate::foundation::domain::problem::{Outcome, Problem};
-use crate::foundation::presentation::html::{Html, Press, Tone, badge, button, hidden, link, notice, plain_cause, raw_output, section, working};
+use crate::foundation::presentation::html::{Html, Press, Tone, badge, button, hidden, link, notice, plain_cause, preview, raw_output, section, working};
 use crate::foundation::presentation::screen::{Action, Advice, Desk, Topic};
 use crate::foundation::presentation::web::Form;
 use crate::html;
@@ -12,6 +12,8 @@ use crate::inventory::domain::disk_identity::DiskCapacity;
 use crate::inventory::domain::disk_survey::Mark;
 use crate::inventory::presentation::survey;
 use crate::protection::application::change_guard::layout_change;
+use crate::protection::application::runner::Runner;
+use crate::protection::domain::change_set::ChangeKind as FileChange;
 use crate::provisioning::application::build::Build;
 use crate::provisioning::application::change::Request;
 use crate::provisioning::application::pool::Pool;
@@ -384,6 +386,17 @@ fn confirmation(desk: &Desk, c: &LayoutChange, title: &str) -> Outcome<Option<Ht
             notice(Tone::Warn, "始める前に確認してください", html!("<ul>{}</ul>", Html::join(warnings.iter().map(|w| html!("<li>{}</li>", *w)))))
         }
     );
+    // 件数の上限を超えた変更の確認し直しでは、通すファイルの一覧を示す。
+    let skipped = Runner::new(desk.env.clone()).skipped_changes().filter(|s| Some(s.token()) == c.listed);
+    let listed = match skipped {
+        Some(s) => html!(
+            "{}{}",
+            preview("layout-removed", "削除", &s.changes.paths(FileChange::Removed)),
+            preview("layout-updated", "書き換え", &s.changes.paths(FileChange::Updated))
+        ),
+        None => Html::none(),
+    };
+    let target = html!("{}{}", target, listed);
     let mut extra = vec![hidden("id", &c.id)];
     if let Some(disk) = &c.new_disk
         && !again

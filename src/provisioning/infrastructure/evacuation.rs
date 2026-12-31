@@ -74,6 +74,13 @@ pub fn removed_copies(env: &Env, change: &str) -> Outcome<BTreeSet<(String, Stri
     Ok(all.into_iter().filter(|(c, _, _)| c == change).map(|(_, slot, path)| (slot, path)).collect())
 }
 
+/// 中止が終わった変更の消去記録を捨てる。ほかの変更の記録は残す。
+pub fn forget_removed(env: &Env, change: &str) -> Outcome<()> {
+    let mut all: Vec<(String, String, String)> = store::load(&removed_path(env))?.unwrap_or_default();
+    all.retain(|(c, _, _)| c != change);
+    if all.is_empty() { store::remove(&removed_path(env)) } else { store::save(&removed_path(env), &all) }
+}
+
 fn io(path: &Path, e: std::io::Error) -> Problem {
     Problem::new(format!("{} を扱えません: {e}", path.display()), "HDD の接続を確認してください。")
 }
@@ -345,8 +352,10 @@ pub fn remove_copies(env: &Env, mounted: &dyn Fn(&Path) -> bool) -> Outcome<()> 
             }
             // 消した記録を先に残す。電源が切れても、削除の件数から除ける。
             let slot = e.to.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-            removed.retain(|(c, _, _)| *c == moves.change);
-            removed.push((moves.change.clone(), slot, e.path.clone()));
+            let record = (moves.change.clone(), slot, e.path.clone());
+            if !removed.contains(&record) {
+                removed.push(record);
+            }
             store::save(&removed_path(env), &removed)?;
             fs::remove_file(&copy).map_err(|x| io(&copy, x))?;
         }
