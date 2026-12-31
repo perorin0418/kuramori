@@ -72,13 +72,45 @@ fn resume(desk: &Desk, form: &Form) -> Outcome<()> {
 /// 途中の構成の変更があれば、状態のページの「次にすること」に出す。
 pub fn advice(desk: &Desk) -> Outcome<Vec<Advice>> {
     let Some(c) = layout_change(desk.env.clone()).current()?.filter(|c| !c.state.is_over()) else { return Ok(vec![]) };
-    let next = match c.state {
-        ChangeState::Requested => "内容を確認して、確認コードを入力してください。まだ何も変えていません。",
-        ChangeState::Reconfirming => "状況が変わったので、止めています。内容を確認して、確認コードを入力してください。",
-        _ => "終わるまで、定時の sync と scrub はしません。",
+    let (title, next) = match c.state {
+        ChangeState::Requested => ("構成の変更の確認待ちです", "内容を確認して、確認コードを入力してください。まだ何も変えていません。".to_string()),
+        ChangeState::Reconfirming => ("構成の変更が再確認待ちです", "状況が変わったので、止めています。内容を確認して、確認コードで確認し直してください。".to_string()),
+        ChangeState::Aborting => {
+            let reason = c.reason.clone().unwrap_or_else(|| "利用者が中止しました".into());
+            ("構成の変更の中止中です", format!("中止の理由：{reason} {} {}", restorable(desk, &c)?, aborting_next(desk, &c)?))
+        }
+        _ => ("構成の変更中です", "終わるのを待ってください。終わるまで、定時の sync と scrub はしません。".to_string()),
     };
-    let title = format!("構成の変更の途中です（{}：{}、{}）", c.kind.label(), c.target, c.state.label());
+    let title = format!("{title}（{}：{}、{}）", c.kind.label(), c.target, c.state.label());
     Ok(vec![Advice::new(Topic::Layout, title, next).held().link(PAGE, "構成の変更を開く")])
+}
+
+fn aborting_next(desk: &Desk, c: &LayoutChange) -> Outcome<String> {
+    Ok(if c.asked {
+        "「構成」の画面で内容を確認して、確認コードを入力してください。".into()
+    } else if !Pool::new(desk.env.clone()).missing()?.is_empty() {
+        "「交換」の画面で、欠けている HDD を交換してください。交換と復元が終わると、中止の続き（元の構成の sync）を自動で行います。".into()
+    } else {
+        "元の構成に戻しています。止まっているときは、原因を取り除いて、「構成」の画面で続きから進めてください。".into()
+    })
+}
+
+/// 欠けている HDD を、パリティから復元できるか。
+fn restorable(desk: &Desk, c: &LayoutChange) -> Outcome<String> {
+    let missing = Pool::new(desk.env.clone()).missing()?;
+    let data: Vec<String> = missing.iter().filter(|s| s.is_data()).map(DiskSlot::name).collect();
+    if data.is_empty() {
+        return Ok("データ用の HDD はそろっているので、ファイルは失われていません。".into());
+    }
+    let parity = Inventory::new(desk.env.clone()).register()?.unwrap_or_default().parity_slots().len();
+    let mut unusable: std::collections::BTreeSet<DiskSlot> = missing.iter().copied().collect();
+    unusable.extend(c.rewriting);
+    let data = data.join("、");
+    Ok(if unusable.len() <= parity {
+        format!("{data} のファイルは、直近の sync の内容に復元できる状態です。")
+    } else {
+        format!("欠けている台数がパリティ用の台数を超えているので、{data} のファイルは復元できないことがあります。")
+    })
 }
 
 pub fn page(desk: &Desk) -> Outcome<Html> {
@@ -179,7 +211,7 @@ fn additions(desk: &Desk) -> Outcome<Html> {
 /// 終わっていない変更。
 fn open(desk: &Desk, c: &LayoutChange) -> Outcome<Html> {
     let title = format!("{}（{}）", c.kind.label(), c.target);
-    if matches!(c.state, ChangeState::Requested | ChangeState::Reconfirming)
+    if (matches!(c.state, ChangeState::Requested | ChangeState::Reconfirming) || c.asked)
         && let Some(panel) = confirmation(desk, c, &title)?
     {
         return Ok(section("確認", panel));
@@ -224,7 +256,7 @@ fn track(c: &LayoutChange) -> Html {
 
 fn confirmation(desk: &Desk, c: &LayoutChange, title: &str) -> Outcome<Option<Html>> {
     let Some(waiting) = Confirmation::new(desk.env.clone()).waiting()?.filter(|w| w.id == c.confirmation_id) else { return Ok(None) };
-    let again = c.state == ChangeState::Reconfirming;
+    let again = c.state == ChangeState::Reconfirming || c.asked;
     let mut facts = vec![];
     let mut warnings = vec![];
     for line in waiting.operation.display.lines().skip(1) {
@@ -253,6 +285,7 @@ fn confirmation(desk: &Desk, c: &LayoutChange, title: &str) -> Outcome<Option<Ht
         }
     }
     let effect = match c.kind {
+        _ if c.asked => "元の構成で、件数の上限を超えた変更を 1 回だけ sync して、中止を終えます。",
         _ if again => "止めたところから、続けます。",
         ChangeKind::AddData => "選んだ HDD を初期化して、データ用に加えます。/srv/pool の容量が増えます。",
         ChangeKind::RemoveData => "この HDD のファイルを、ほかのデータ用に移してから、構成から外します。移している間、/srv/pool は読み取り専用です。",
@@ -270,7 +303,9 @@ fn confirmation(desk: &Desk, c: &LayoutChange, title: &str) -> Outcome<Option<Ht
     let panel = Panel { action: "/layout/confirm", button: label, effect, extra: Html::join(extra), about: Some((title.to_string(), target)), cancel: CANCEL };
     let shown = if erases { panel.show(desk, &c.confirmation_id)? } else { panel.show_calm(desk, &c.confirmation_id)? };
     // 依頼の取り消しは、変更の状態にも残す。
-    let cancel = if again {
+    let cancel = if c.asked {
+        Html::none()
+    } else if again {
         button("/layout/abort", Press::Plain, "中止して、元に戻す", &[("id", &c.id)])
     } else {
         button("/layout/cancel", Press::Plain, "この依頼をやめる", &[("id", &c.id)])

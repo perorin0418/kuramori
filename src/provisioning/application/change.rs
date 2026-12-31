@@ -693,7 +693,13 @@ impl Change {
             }
             disks::unmount(&self.env, &entry.mount)?;
             disks::prepare_mountpoint(&self.env, std::path::Path::new(&entry.mount))?;
-            disks::mount_disk(&self.env, entry)?;
+            if let Err(p) = disks::mount_disk(&self.env, entry) {
+                // 対象でないパリティ用が欠けていれば、中止せず、この後の sync の前の確認で停止する。
+                if slot.is_parity() && *slot != c.target {
+                    continue;
+                }
+                return Err(p);
+            }
         }
         Ok(())
     }

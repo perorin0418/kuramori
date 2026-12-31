@@ -9,6 +9,7 @@ mod initialize;
 mod layout_cases;
 mod layout_change;
 mod layout_domain;
+mod layout_guard;
 mod package;
 mod pool;
 mod recovery_faults;

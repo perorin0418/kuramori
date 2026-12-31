@@ -111,8 +111,19 @@ impl Restore {
             }
             _ => vec![],
         };
+        let bad = self.not_ready(&tolerated)?;
+        if bad.is_empty() {
+            return Ok(());
+        }
+        Err(Problem::new(
+            format!("HDD がそろっていないので、復元を始められません：{}。", bad.join("、")),
+            "HDD の接続と電源を確認してください。戻らなければ、画面の「交換」で別の HDD に替えてください。",
+        ))
+    }
+
+    fn not_ready(&self, tolerated: &[DiskSlot]) -> Outcome<Vec<String>> {
         let states = self.pool.states()?;
-        let bad: Vec<String> = self
+        Ok(self
             .pool
             .slots()
             .iter()
@@ -122,13 +133,23 @@ impl Restore {
                 Some((_, st)) => Some(format!("{slot}（{}）", st.describe())),
                 None => Some(format!("{slot}（対応表に無い）")),
             })
-            .collect();
+            .collect())
+    }
+
+    /// 書き込みと検証の間に HDD が外れていたら、結果を使わずに中断にする（INV-0404）。
+    /// root はマウントしていないフォルダも読めるので、SnapRAID は「全部が無い」として検証を終えることがある。
+    fn require_still_mounted(&self, target: Option<DiskSlot>) -> Outcome<()> {
+        let tolerated = match target {
+            Some(t) => self.pool.missing()?.into_iter().filter(|s| *s != t).collect(),
+            None => vec![],
+        };
+        let bad = self.not_ready(&tolerated)?;
         if bad.is_empty() {
             return Ok(());
         }
         Err(Problem::new(
-            format!("HDD がそろっていないので、復元を始められません：{}。", bad.join("、")),
-            "HDD の接続と電源を確認してください。戻らなければ、画面の「交換」で別の HDD に替えてください。",
+            format!("復元の途中で HDD が使えなくなったので、結果を確かめられません：{}。", bad.join("、")),
+            "HDD の接続と電源を確認してから、再開してください。",
         ))
     }
 
@@ -452,7 +473,9 @@ impl Restore {
             }
             return Err(p);
         }
-        let result = self.work(&mut run);
+        let result = self.work(&mut run).and_then(|()| {
+            self.require_still_mounted(run.scope.slot()).inspect_err(|_| run.lost.clear())
+        });
         let _lock = self.lock()?;
         run.ended_at = Some(self.env.now());
         run.checked = result.is_ok();

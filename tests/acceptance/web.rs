@@ -107,7 +107,7 @@ impl Browser {
     }
 
     /// 「次にすること」の見出しを、上から順に返す。
-    fn todo(&self) -> Vec<String> {
+    pub(crate) fn todo(&self) -> Vec<String> {
         let page = self.get("/");
         let Some((_, list)) = page.split_once(r#"<ol class="todo">"#) else { return vec![] };
         let list = list.split_once("</ol>").unwrap().0;

@@ -192,7 +192,7 @@ fn ac_0x84kf51_23_safety_stop() {
     aborted(&w);
 }
 
-/// AC-0X84KF51-24
+/// AC-0X84KF51-24、AC-0011-39
 #[test]
 fn ac_0x84kf51_24_hardware_failure() {
     let w = World::built();

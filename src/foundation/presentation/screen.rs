@@ -29,8 +29,9 @@ pub struct Action {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Topic {
     Recovery,
-    MissingDisk,
+    /// 途中の構成の変更は、欠けた HDD の交換より先に案内する（再確認と中止の続きがあるため）。
     Layout,
+    MissingDisk,
     Unrecoverable,
     DiskSign,
     Protection,

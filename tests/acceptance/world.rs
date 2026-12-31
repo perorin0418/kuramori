@@ -155,7 +155,7 @@ impl Readable {
 impl Drop for Readable {
     fn drop(&mut self) {
         for p in &self.0 {
-            let _ = fs::set_permissions(p, fs::Permissions::from_mode(0));
+            let _ = fs::set_permissions(p, fs::Permissions::from_mode(0o000));
         }
     }
 }
