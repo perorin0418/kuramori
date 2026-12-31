@@ -4,7 +4,7 @@ story: STORY-0X810RQ8-ADD-DISK
 delegation: "2026-12-30T12:30:43Z"
 round: 1
 result: approved
-at: "2026-12-30T13:46:44Z"
+at: "2026-12-31T16:56:50Z"
 tool_version: 0.12.9
 files:
     - path: spec/contexts/confirmation/model.yaml
@@ -14,11 +14,11 @@ files:
     - path: spec/contexts/journal/model.yaml
       blob: 48269b850503c5c4b68a27caa250cc30a876928c
     - path: spec/contexts/protection/model.yaml
-      blob: 8b7c4006d13a8e5231d9b437edb2b79f5cbd7d7d
+      blob: 8755c2bf43631e7b8d11dc44108e4c459aba02d4
     - path: spec/contexts/provisioning/model.yaml
-      blob: 766455576fc291b8a34587e47b3e532231b26973
+      blob: 70d2569539d0a57affe9d10b0179bc8b12540238
     - path: spec/contexts/recovery/model.yaml
-      blob: 30569243ded025547b2aac2250cab2873f4a238c
+      blob: de8de4c0eb6ca091b3063e19bcee01fd31a712c3
     - path: spec/contexts/sharing/model.yaml
       blob: 95962a6d6d6ee1794d7956ed3d4e45eea35b25d5
     - path: spec/features/FEAT-0001-SURVEY.yaml
@@ -30,13 +30,13 @@ files:
     - path: spec/features/FEAT-0004-INITIALIZE.yaml
       blob: 5a7f2c573e5a2dfeb279172dbe53e481836c28bf
     - path: spec/features/FEAT-0005-BUILD.yaml
-      blob: 29ed3775192dc85b891a514eb4bee3fa1342d3cf
+      blob: 04cf6c4c1e79108474b4b33255cee5c357bffd13
     - path: spec/features/FEAT-0006-POOL.yaml
       blob: 0440a00d70f7c91a6d42a27a3b4097ecfcffd0fd
     - path: spec/features/FEAT-0007-TRIAL.yaml
       blob: 503c0bf3a14525b85abe6781561038c9f73d8c44
     - path: spec/features/FEAT-0008-SYNC.yaml
-      blob: 43d6d6fc4088b60d3b5b9c74796107b106c65468
+      blob: 2cbf31691daa08ad15fb5ce3797164c11ca999c4
     - path: spec/features/FEAT-0009-HEALTH.yaml
       blob: e62e811837a2e7b172e0b70ff07693a002451a5f
     - path: spec/features/FEAT-0010-RESTORE.yaml
@@ -46,19 +46,19 @@ files:
     - path: spec/features/FEAT-0012-HISTORY.yaml
       blob: 9e71225cc48515bce0a4c4b6a884638c37aefa09
     - path: spec/features/FEAT-0013-ACCESS.yaml
-      blob: edf1c28eb5e4cda958e32efcb93f8d36c48b9e6e
+      blob: 8e17d17940a49f221ea5dd04633f23aebc0628ea
     - path: spec/features/FEAT-0014-SHARE.yaml
       blob: 452b9ff2a06f67b304db8aeb861a2d2869473c79
     - path: spec/features/FEAT-0015-TRASH.yaml
       blob: 1a673eb003ed5e39d1a8eb7c5a8f8daa2c192142
     - path: spec/features/FEAT-0X84KF51-LAYOUT.yaml
-      blob: 65d11cbd5bd705b3478c81a671794a61c5449941
+      blob: f99c11d273624e6c48af53573bd5c2eb15bcac8b
     - path: spec/features/FEAT-0X84KF5P-ADD-DATA.yaml
       blob: 2c78792ed30d25cf21419837a7d67713cd956bc4
     - path: spec/features/FEAT-0X84KF6F-REMOVE-DATA.yaml
-      blob: 2ad554ee192a5817bb6db48d6d3213ad52213dd6
+      blob: 82e540bcf3d2491f01c09f567987db9aeb5e966a
     - path: spec/features/FEAT-0X84KF73-PARITY.yaml
-      blob: 4994de1048bc9fef5695f582c983cd2846b17d0a
+      blob: 280def4e164587564312a2b7b2778430671d6145
     - path: spec/flows/FLOW-0001-DISK-IDENTITY.yaml
       blob: ee96a7c226c6e09e14ab691d08bb065bce48fbad
     - path: spec/flows/FLOW-0002-CONFIRMED-TARGET.yaml
@@ -68,7 +68,7 @@ files:
     - path: spec/flows/FLOW-0004-CONFIRMED-SYNC.yaml
       blob: 8a351c85969c6ae8664551e89bfb9e2283d37fec
     - path: spec/flows/FLOW-0005-LAYOUT.yaml
-      blob: 20e0ca01060f51b1ed77efd7588ca69f53ffa245
+      blob: ab0422279975c4d0adc8be533835aebb7f2bda9a
     - path: spec/flows/FLOW-0006-RECOVERY-HOLD.yaml
       blob: 89018d2faf3272d87ced1d27c592403f76a7cdd3
     - path: spec/flows/FLOW-0007-DISK-HEALTH.yaml
@@ -90,42 +90,55 @@ files:
     - path: spec/flows/FLOW-0X81NFV0-CONFIRMED-CHANGE.yaml
       blob: faa1c11946165f833fed1c3def9ef61d7435d9bb
     - path: spec/flows/FLOW-0X81NFVM-EVACUATION.yaml
-      blob: 05b3c7db1033568b45eafd663d108c19bfd046ca
+      blob: e090a3cee48f2c422ea014eb9a83252311554d10
     - path: spec/flows/FLOW-0X81NFW8-PARITY-CHANGE.yaml
-      blob: 84754495a0a6045be9b340a8f7acaca5180cef34
+      blob: 2c58ba923ddecbc2dbfc9847698c21b4986823ff
 votes:
     - panelist: advocate-1
       stance: advocate
       vote: approve
-      reason: 前回の反対 3 件は REQ-0005-08、REQ-0001-04-CLASH、REQ-0004-05 で解けていて、ストーリーの「今の 5 台と中のファイルはそのまま」「使用中の HDD を外さずに初期化」「途中でやめて元に戻せる」という答えと食い違わない。HDD・SSD の追加、取り外し、パリティ用の変更、中止と再開は要求と受け入れ基準がそろっていて、「作り直しや退避をせずに容量を増やす」に向けて次の工程へ進める。
+      reason: ストーリーの「今の 5 台とファイルはそのままで追加して増やし、追加分も 1 台の故障から復元できる」は、追加・パリティ用の変更・取り外しと、中止で元に戻す流れとして受入基準まで決まっている。今回の差分は人の最新の答え（パリティ用が欠けている間は実施せず、修復か置き換えを求める）に、始める前・確認コードの入力時・実行中の中止の 3 つの場面でそろって合っており、次の工程へ進めてよい。
       concerns:
-          - 構成の変更の確認でシリアルの入力も要るかは、REQ-0X84KF51-04（初期化の確認として使う）と REQ-0004-02 を合わせて読まないと分からない。AC-0X84KF5P-05 と AC-0X84KF5P-14 は確認コードの入力だけを書いているので、実装と検証ではシリアルを読める HDD でシリアル入力も確かめるとよい。差し戻すほどではない。
-          - AI レビューで直さなかった用語と説明の 3 件（変更の進行状態の呼び方、REL-0007 と対応表・構成の定義、INV-0204 の rationale）は、verify の確認で直し忘れないようにする。
+          - 人の問い 20 の古い答え（パリティ用の一部欠けは警告を確認すれば進められる）は、問い 27 の答えで置き換わっている。仕様は新しい答えに沿っていて、spec/features と spec/contexts に古い扱いは残っていない（反対の理由ではない）。
+          - 故障の兆候を確認し直す場面や、確認コードを出し直す場面の受入基準が増えた。作り込みは増えるが、何時間もかかる変更が期限切れで止まったままにならないためのもので、ストーリーを超える追加とは見ない。
+          - sdh check の SPEC-BLUR 5 件（処理の順序を持つ方針を参照していない）は、順序が INV-0X82DCN4-LAYOUT-ORDER などに書かれているので、そのまま進めてよい。SIGNOFF-STALE のうち feature はこの合議の後の承認で解け、verify は次の工程で確認し直す必要がある。
+          - 実物の SnapRAID で確かめきれていない UUID の扱い（INV-0307-NO-FORCE の理由欄）は、実機の検証で必ず確かめること。
     - panelist: advocate-2
       stance: advocate
       vote: approve
-      reason: 前回の反対理由 3 件は直っており、REQ-0005-08・REQ-0X84KF5P-02・REQ-0004-05 により、ストーリーの「今の 5 台と中のファイルはそのままで追加する」（シリアルを読めない HDD も使用中の HDD を外さずに追加し、途中でやめれば元に戻る）が、構成の変更の初期化の条件と矛盾しなくなった。追加・取り外し・パリティ用の変更と、人の答え（開いているファイル、読み取り専用、中止、強制切断）も要求と受け入れ基準にそろっていて、次の工程へ進められる。
+      reason: 今回の修正は、人の答え「パリティ用が欠けている間は実施できないようにし、修復するか置き換える」を、開始時・確認コード入力時・実行中の中止・再開の条件と受入基準に反映しています。ストーリーの「今の構成とファイルはそのままで追加し、追加分も 1 台の故障から復元できる」にも背いていません（仕様を先に見て、次にストーリーと照合しました）。
       concerns:
-          - REQ-0005-08 の「構築のためでも、交換か確認した構成の変更が依頼したのでもない初期化」は、構築が済んだ後の「構築のための初期化」が拒否の対象外とも読める。AC-0005-19 と INV-0204 が拒否を定めているので止めないが、「構築か、交換か確認した構成の変更が依頼したのではない初期化」のように直すとよい。
-          - 戦略設計の用語（「変更の進み具合」）、REL-0007 と「対応表」「構成」の説明、INV-0204 の rationale の古い記述は、直さずに残している。verify の確認で直し漏れがないようにする。
+          - ストーリーの questions には、以前の答え「警告を確認して進めるのは故障の兆候とパリティ用の欠けだけ」が残っています。後の答えが上書きしており、仕様は後の答えに沿っているので、直す必要はありません。
+          - 壊れたパリティ用を外すだけの取り外しもできなくなり、予備の HDD が無い人は修復か交換ができるまで構成を変えられません。人の答えどおりなので、反対の理由にはしません。
+          - verify の承認の失効（SIGNOFF-STALE）は、仕様を直したためのものです。後の工程で、追加した受入基準（AC-0X84KF51-35〜47、AC-0X84KF6F-17）の検証を確認し直す必要があります。
+          - SPEC-BLUR 5 件は、順序が INV-0X82DCN4-LAYOUT-ORDER などの不変条件で決まっているので、そのまま進めてよいと見ます。
     - panelist: neutral-1
       stance: neutral
       vote: approve
-      reason: 前回の反対理由 3 件は REQ-0005-08、REQ-0001-04、REQ-0004-05（AC-0004-24 を追加）で直っており、「今の 5 台と中のファイルはそのままで追加して増やす」「使用中の HDD を外さずに初期化する」「途中でやめて元に戻せる」という答えと食い違わなくなった。追加・取り外し・パリティ用の変更の条件と受け入れ基準はそろっていて、次の工程が迷わず進める。
+      reason: 追加の問い「パリティ用が欠けている間は実施できないようにし、修復するか置き換える」が、開始の拒否、確認コード入力時の再点検、実行中の中止、中止後の再開条件として要求と受入基準にそろっていて、欠けに関わる文の食い違いは読んだ範囲で見つからない。ストーリーの「今の 5 台と中のファイルはそのままで追加し、追加分も復元できる」に向けた追加・取り外し・パリティ用の変更・中止・再開が決まっているので、次の工程へ進める。
       concerns:
-          - 用語と説明の 3 件（「変更の進行状態」と「変更の進み具合」、REL-0007 と対応表の定義、INV-0204 の rationale）は未修正。振る舞いは変わらないが、verify の確認で必ず直す。
-          - 要判断事項の前回の対処文は「確認コードを求める 7 つの操作」のままで、現在の REQ-0003-02 の 8 つ（構成の変更を含む）と合わない。記録し直すときは理由を今の内容にする。
-          - REQ-0005-08 の「構築が済んでいて、構築のためでも」は読みにくい。AC で振る舞いは分かるので、反対の理由にはしない。
+          - AC-0013-33-NEXTLAYOUT は、パリティ用が欠けて中止中のときの次にすることを「欠けている HDD の交換」だけにしている。REQ-0X84KF51-05-ABORT と AC-0X84KF51-38 は、つなぎ直して画面で確認する道も認めているので、実装では両方を案内するのがよい（差し戻すほどではない）。
+          - 受入基準の ID「AC-0X84KF51-03-ALLPARITY」は、内容が「1 台以上欠けている」に変わったのに名前が古いまま。振る舞いには影響しない。
+          - sdh check の SPEC-BLUR 5 件（順序を持つ方針を参照していない）は、順序が INV-0X82DCN4-LAYOUT-ORDER などの不変条件に書かれているので、そのまま進めてよいと見た。
+          - sdh check の SIGNOFF-STALE は、feature と verify の承認が仕様の直しで失効したもの。feature はこの合議の後に承認し直し、verify も直した仕様に対して確かめ直す。
+          - 未観測 32 件と仮定 1 件の中身は見ていない（check.txt には件数だけがある）。
+          - INV-0307 の理由にある「UUID の扱いは実機で確かめる」は、実装と検証で確かめて結果を残す。
     - panelist: skeptic-1
       stance: skeptic
-      vote: reject
-      reason: REQ-0005-08-NOREBUILD の直しで、構築が済んだ後の「構築」が拒否の対象から外れる文になり、人の答え「作り直しは画面からできないようにし、端末の手順を案内する」（STORY-0001）、INV-0204、AC-0005-19 と食い違う。STORY-0X810RQ8-ADD-DISK の「今の 5 台と中のファイルはそのまま」を守る安全の要求なので、直してから進めるべきで、ほかの 2 件の直し（FEAT-0001 のシリアル不明の条件、REQ-0004-05 の対応表への登録）は足りている。
+      vote: approve
+      reason: 最後の人の答え「パリティ用が欠けている間は実施できないようにし、修復するか置き換える」は、開始時、確認コードの入力時、実行中の中止、欠けたパリティ用そのものの取り外しまで、要求・モデル・フロー・受入基準にそろって反映されています。確認し直しの行き止まり（期限切れ、誤入力、ほかの確認待ち）も埋まっていて、「今の 5 台と中のファイルはそのままで追加する」ストーリーに向けて次へ進めます。
       concerns:
-          - 'spec/features/FEAT-0005-BUILD.yaml の REQ-0005-08: 「構築のためでも、交換か確認した構成の変更が依頼したのでもない初期化を要求されたとき」は、構築のための初期化を拒否しないと読め、「構築の開始」の要求はどの条件にも当たらない。一方 AC-0005-19 は両方の拒否を求めている。例えば「構築が済んでいて、構築の開始を要求されたか、交換でも確認した構成の変更でも依頼されていない初期化を要求されたとき、システムは拒否し、端末で設定を削除する手順を示さなければならない」に直せば賛成できる。'
+          - REQ-0X84KF51-05-ABORT の「欠けた HDD があるときは、交換するか、つなぎ直して画面で確認した後に中止の続き」は、対象が元の構成の HDD に限られると書いていません。追加中の新しい HDD（データ用か新しいパリティ用）が sync 中に抜けた場合にも当てはまると読むと、対応表に無い HDD は交換できず、中止が終わりません。「欠けた HDD（元の構成のもの）」と限定し、「追加中の HDD が抜けても、交換なしで元の構成の sync をして中止が完了する」受入基準を足すと実装が迷いません。INV-0X82DCR6 の「追加中の新しい HDD が外れた場合」は中止の手順に従い、元の構成に戻すので、そう読めるため差し戻しません。実装と検証ではこの場面を必ず試してください。
+          - 中止した場合はパリティを計算し直すことがあるという表示は、REQ-0X84KF51-02-WARNING ではパリティ用の変更に限った書き方です。INV-0X82DCMH-LAYOUT-START と E2E-0X81ZMKM-CHANGE-WARNING は、すべての構成の変更で表示すると読めます。どちらかに揃えてください。人の答えはパリティ用の変更についてのもので、多く表示しても安全側なので阻害ではありません。
+          - パリティ用が壊れて予備の HDD が無いと、追加も取り外しもできず、中止の途中なら読み取り専用のまま交換を待つことになります。人の答えどおりなので、問題にはしません。
+          - sdh check に残るのは、承認の失効 2 件と SPEC-BLUR（順序の方針を参照していないという警告）5 件です。順序は INV-0X82DCN4-LAYOUT-ORDER と INV-0X82DCR6-LAYOUT-RESUME に書かれているので、そのまま進めてよいと判断します。
     - panelist: skeptic-2
       stance: skeptic
-      vote: reject
-      reason: 前回の 3 件のうち、FEAT-0001 の条件と REQ-0004-05 の例外は直っていますが、REQ-0005-08-NOREBUILD の書き直しで条件の意味が逆転し、構築済みの後の「構築のための初期化」が拒否の対象から外れました。ストーリーの「今の 5 台と中のファイルはそのままで」を守る要求で、同じ機能の AC-0005-19-NOREBUILD（構築の開始と d1 の初期化をどちらも拒否）とも食い違います。
+      vote: approve
+      reason: 人の答え「パリティ用が欠けている間は実施できないようにし、修復するか置き換えてから」は、開始時、確認コードの入力時、実行中、中止の完了条件、受入基準まで一貫して反映されています。「今の 5 台と中のファイルはそのままで追加し、追加分も復元できる」にも応えていて、差し戻すほどの欠けや食い違いは見つかりませんでした。
       concerns:
-          - '直すこと（spec/features/FEAT-0005-BUILD.yaml の REQ-0005-08-NOREBUILD）: 今の文「構築のためでも、交換か確認した構成の変更が依頼したのでもない初期化を要求されたとき」は、構築のための初期化なら拒否しないと読めます。例えば「構築が済んでいて、構築の開始か、交換と確認した構成の変更のどちらが依頼したのでもない初期化を要求されたとき、システムは拒否し、端末で設定を削除する手順を示さなければならない」にすれば、INV-0204-NO-REBUILD、INV-0212-REPLACE-ONLY、AC-0005-19 と一致し、賛成できます。'
-          - 差し戻しの理由ではありません。REQ-0X84KF51-05-ABORT の「中止するときは…接続を強制的に切断して /srv/pool を読み取り専用に」は段階を限っていないため、データ用の追加の初期化中（プールは使えるまま）の失敗や中止でも切断すると読めます。問い「追加する HDD を初期化している間は使えるままにし」に照らし、切断は元に戻すためにプールの組み替えや読み取り専用が要る場合に限るのかを明記すると、実装で迷いません。
+          - 非阻害。REQ-0X84KF51-05 と INV-0X82DCR6 の「欠けた HDD は交換かつなぎ直して確認するまで中止を完了しない」に、今回足そうとした新しい HDD（追加中の parity2 など）を含まないことが書かれていません。字面どおりに読むと、新しい HDD が壊れたときに、元の構成に無い HDD を待って中止が終わらなくなります。src/provisioning/application/pool.rs の missing() は対応表の構成を基にしているので含まないと読めますが、「元の構成の HDD に限る」の一文と受入基準（追加中の新しいパリティ用が外れたら、交換せずに中止が完了する）を足すと確実です。
+          - 非阻害。パリティ用が 1 台の取り外しで、全ファイルの一致を確認した後に、対象の d3 と parity1 がともに欠けると、中止になります。交換は台数の条件で始められず、d3 の復元をあきらめる操作（REQ-0011-12）を経ることになります。コピーは残りますが「復元できないファイル」と示され、利用者が混乱するおそれがあります。以前の「パリティ用がすべて欠けたら中止」と同じ扱いで、今回の変更で生じたものではありません。
+          - 非阻害。INV-0307 に、--force-uuid を付けない場合の UUID の扱いは実機で確かめるとあります。実装と検証の工程で、未確認のまま残さないでください。
+          - 非阻害。sdh check の SPEC-BLUR（順序を持つ方針の未参照）5 件は、順序が INV-0X82DCN4-LAYOUT-ORDER で決まっているので、そのままで次へ進めると判断しました。SIGNOFF-STALE は今回の確認で解ける想定です。
+          - 確認していない範囲。未観測 32 件の中身は見ていません。関連の木と、今回変わっていない機能仕様は、一部だけを読みました。

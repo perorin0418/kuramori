@@ -2,7 +2,7 @@ format: sdh/signoff@1
 kind: approval
 bundle: feature
 by: ai-panel
-at: "2026-12-30T13:46:44Z"
+at: "2026-12-31T16:56:50Z"
 tool_version: 0.12.9
 files:
     - path: spec/contexts/confirmation/model.yaml
@@ -12,11 +12,11 @@ files:
     - path: spec/contexts/journal/model.yaml
       blob: 48269b850503c5c4b68a27caa250cc30a876928c
     - path: spec/contexts/protection/model.yaml
-      blob: 8b7c4006d13a8e5231d9b437edb2b79f5cbd7d7d
+      blob: 8755c2bf43631e7b8d11dc44108e4c459aba02d4
     - path: spec/contexts/provisioning/model.yaml
-      blob: 766455576fc291b8a34587e47b3e532231b26973
+      blob: 70d2569539d0a57affe9d10b0179bc8b12540238
     - path: spec/contexts/recovery/model.yaml
-      blob: 30569243ded025547b2aac2250cab2873f4a238c
+      blob: de8de4c0eb6ca091b3063e19bcee01fd31a712c3
     - path: spec/contexts/sharing/model.yaml
       blob: 95962a6d6d6ee1794d7956ed3d4e45eea35b25d5
     - path: spec/features/FEAT-0001-SURVEY.yaml
@@ -28,13 +28,13 @@ files:
     - path: spec/features/FEAT-0004-INITIALIZE.yaml
       blob: 5a7f2c573e5a2dfeb279172dbe53e481836c28bf
     - path: spec/features/FEAT-0005-BUILD.yaml
-      blob: 29ed3775192dc85b891a514eb4bee3fa1342d3cf
+      blob: 04cf6c4c1e79108474b4b33255cee5c357bffd13
     - path: spec/features/FEAT-0006-POOL.yaml
       blob: 0440a00d70f7c91a6d42a27a3b4097ecfcffd0fd
     - path: spec/features/FEAT-0007-TRIAL.yaml
       blob: 503c0bf3a14525b85abe6781561038c9f73d8c44
     - path: spec/features/FEAT-0008-SYNC.yaml
-      blob: 43d6d6fc4088b60d3b5b9c74796107b106c65468
+      blob: 2cbf31691daa08ad15fb5ce3797164c11ca999c4
     - path: spec/features/FEAT-0009-HEALTH.yaml
       blob: e62e811837a2e7b172e0b70ff07693a002451a5f
     - path: spec/features/FEAT-0010-RESTORE.yaml
@@ -44,19 +44,19 @@ files:
     - path: spec/features/FEAT-0012-HISTORY.yaml
       blob: 9e71225cc48515bce0a4c4b6a884638c37aefa09
     - path: spec/features/FEAT-0013-ACCESS.yaml
-      blob: edf1c28eb5e4cda958e32efcb93f8d36c48b9e6e
+      blob: 8e17d17940a49f221ea5dd04633f23aebc0628ea
     - path: spec/features/FEAT-0014-SHARE.yaml
       blob: 452b9ff2a06f67b304db8aeb861a2d2869473c79
     - path: spec/features/FEAT-0015-TRASH.yaml
       blob: 1a673eb003ed5e39d1a8eb7c5a8f8daa2c192142
     - path: spec/features/FEAT-0X84KF51-LAYOUT.yaml
-      blob: 65d11cbd5bd705b3478c81a671794a61c5449941
+      blob: f99c11d273624e6c48af53573bd5c2eb15bcac8b
     - path: spec/features/FEAT-0X84KF5P-ADD-DATA.yaml
       blob: 2c78792ed30d25cf21419837a7d67713cd956bc4
     - path: spec/features/FEAT-0X84KF6F-REMOVE-DATA.yaml
-      blob: 2ad554ee192a5817bb6db48d6d3213ad52213dd6
+      blob: 82e540bcf3d2491f01c09f567987db9aeb5e966a
     - path: spec/features/FEAT-0X84KF73-PARITY.yaml
-      blob: 4994de1048bc9fef5695f582c983cd2846b17d0a
+      blob: 280def4e164587564312a2b7b2778430671d6145
     - path: spec/flows/FLOW-0001-DISK-IDENTITY.yaml
       blob: ee96a7c226c6e09e14ab691d08bb065bce48fbad
     - path: spec/flows/FLOW-0002-CONFIRMED-TARGET.yaml
@@ -66,7 +66,7 @@ files:
     - path: spec/flows/FLOW-0004-CONFIRMED-SYNC.yaml
       blob: 8a351c85969c6ae8664551e89bfb9e2283d37fec
     - path: spec/flows/FLOW-0005-LAYOUT.yaml
-      blob: 20e0ca01060f51b1ed77efd7588ca69f53ffa245
+      blob: ab0422279975c4d0adc8be533835aebb7f2bda9a
     - path: spec/flows/FLOW-0006-RECOVERY-HOLD.yaml
       blob: 89018d2faf3272d87ced1d27c592403f76a7cdd3
     - path: spec/flows/FLOW-0007-DISK-HEALTH.yaml
@@ -88,8 +88,8 @@ files:
     - path: spec/flows/FLOW-0X81NFV0-CONFIRMED-CHANGE.yaml
       blob: faa1c11946165f833fed1c3def9ef61d7435d9bb
     - path: spec/flows/FLOW-0X81NFVM-EVACUATION.yaml
-      blob: 05b3c7db1033568b45eafd663d108c19bfd046ca
+      blob: e090a3cee48f2c422ea014eb9a83252311554d10
     - path: spec/flows/FLOW-0X81NFW8-PARITY-CHANGE.yaml
-      blob: 84754495a0a6045be9b340a8f7acaca5180cef34
-round: 2
+      blob: 2c58ba923ddecbc2dbfc9847698c21b4986823ff
+round: 3
 epoch: 0
