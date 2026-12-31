@@ -30,6 +30,11 @@ impl DiskIdentity {
             or_unknown(&self.port)
         )
     }
+
+    /// `describe` の文を、項目の名前と値に分ける。文の形を知るのはこのファイルだけにする。
+    pub fn description_fields(text: &str) -> impl Iterator<Item = (&str, &str)> {
+        text.split('・').map(|part| part.split_once(' ').unwrap_or(("", part)))
+    }
 }
 
 fn or_unknown(text: &str) -> &str {
@@ -135,5 +140,19 @@ impl<'de> Deserialize<'de> for DiskSlot {
     fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
         let text = String::deserialize(d)?;
         Self::parse(&text).ok_or_else(|| serde::de::Error::custom(format!("割り当て名が不正です: {text}")))
+    }
+}
+
+#[cfg(test)]
+mod description_tests {
+    use super::*;
+
+    #[test]
+    fn description_fields_follow_describe() {
+        let id = DiskIdentity { model: "WD Blue".into(), serial: "WX11".into(), capacity: DiskCapacity(1), port: "2-1".into(), by_id: "x".into() };
+        let text = id.describe();
+        let fields: Vec<_> = DiskIdentity::description_fields(&text).collect();
+        assert_eq!(fields.iter().map(|f| f.0).collect::<Vec<_>>(), ["型番", "シリアル", "容量", "接続位置"]);
+        assert_eq!((fields[0].1, fields[1].1), ("WD Blue", "WX11"));
     }
 }

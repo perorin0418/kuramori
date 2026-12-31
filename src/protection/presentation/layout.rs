@@ -8,7 +8,7 @@ use crate::foundation::presentation::screen::{Action, Advice, Desk, Topic};
 use crate::foundation::presentation::web::Form;
 use crate::html;
 use crate::inventory::application::inventory::Inventory;
-use crate::inventory::domain::disk_identity::{DiskCapacity, MAX_PARITY};
+use crate::inventory::domain::disk_identity::{DiskCapacity, DiskIdentity, MAX_PARITY};
 use crate::inventory::domain::disk_survey::Mark;
 use crate::inventory::presentation::survey;
 use crate::protection::application::change_guard::layout_change;
@@ -242,7 +242,7 @@ fn disks(desk: &Desk, remove: bool, change: Option<&LayoutChange>) -> Outcome<Ht
         _ => None,
     }
     .unwrap_or_default();
-    // 備えられる台数は、HDD がそろっていて、構成がまだ変わっていないときだけ言える。
+    // 復元できる台数は、HDD がそろっていて、構成がまだ変わっていないときだけ言える。
     let settled = states.iter().all(|(_, s)| s.is_ready()) && change.is_none_or(|c| c.state == ChangeState::Requested);
     let note = if settled { protection_note(parity) } else { String::new() };
     let add = if remove { html!(r##"<a class="button small" href="#add">HDD を追加する</a>"##) } else { Html::none() };
@@ -252,15 +252,15 @@ fn disks(desk: &Desk, remove: bool, change: Option<&LayoutChange>) -> Outcome<Ht
     ))
 }
 
-/// いまのパリティ用の台数で、同時に何台の故障まで備えられる構成か。
+/// いまのパリティ用の台数で、同時に何台の故障まで復元できる構成か。
 fn protection_note(parity: usize) -> String {
     // いまの復元の可否（sync や交換の復元の状況）は、状態の画面が示す。ここでは構成の台数だけを言う。
-    let now = format!("この構成で備えられるのは{} {parity} 台の故障までです。", if parity > 1 { "、同時に" } else { "" });
+    let now = format!("この構成で復元できる台数は{} {parity} 台までです。", if parity > 1 { "、同時に" } else { "" });
     if parity >= usize::from(MAX_PARITY) {
         return now;
     }
     let more = parity + 1;
-    format!("{now}パリティ用を {more} 台にすると、同時に {more} 台の故障まで備えられます。")
+    format!("{now}パリティ用を {more} 台にすると、この台数は {more} 台になります。")
 }
 
 /// 接続している HDD を選んで、追加や入れ替えを依頼する。
@@ -449,8 +449,7 @@ fn confirmation(desk: &Desk, c: &LayoutChange, title: &str) -> Outcome<Option<Ht
 
 /// HDD の情報を、項目ごとの行にする。取り違えを防ぐため、シリアルは目立たせる。
 fn identity(text: &str) -> Html {
-    let rows = text.split('・').map(|part| {
-        let (name, value) = part.split_once(' ').unwrap_or(("", part));
+    let rows = DiskIdentity::description_fields(text).map(|(name, value)| {
         let class = if name == "シリアル" { "serial" } else { "" };
         html!(r#"<li class="{}"><span>{}</span> <b>{}</b></li>"#, class, name, value)
     });
