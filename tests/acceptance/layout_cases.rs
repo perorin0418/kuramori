@@ -156,6 +156,7 @@ fn ac_0x84kf51_46_code_after_other_confirmation() {
     println!("実際: 結果={refused}、状態={}、出し直した表示={again}", state.label());
     assert_ne!(refused, "受け付けた");
     assert_eq!(state, ChangeState::Reconfirming);
+    assert!(again.contains("d3") && again.contains("状態が悪くなりました"), "{again}");
     change(&w).confirm(&id, &w.code(), "NEW1", false).unwrap();
     run(&w, &id);
     assert_eq!(now(&w).state, ChangeState::Completed);
@@ -188,15 +189,18 @@ fn ac_0x84kf51_47_worse_again_after_reissue() {
         None
     });
     run(&w, &id);
+    let stopped_at = now(&w).resume_to;
     w.advance(601);
     sick(&w, "d3", 50);
     run(&w, &id);
     change(&w).confirm(&id, &w.code(), "NEW1", false).unwrap();
     run(&w, &id);
     let c = now(&w);
-    println!("実際: 状態={}、理由={:?}", c.state.label(), c.reason);
+    let shown = waiting_display(&w);
+    println!("実際: 状態={}、止まった段階={:?}、表示={shown}", c.state.label(), c.resume_to);
     assert_eq!(c.state, ChangeState::Reconfirming);
-    assert!(c.reason.unwrap().contains("50"));
+    assert_eq!(c.resume_to, stopped_at);
+    assert!(shown.contains("50"), "{shown}");
 }
 
 /// AC-0X84KF51-44
