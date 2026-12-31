@@ -3,11 +3,13 @@
 use crate::confirmation::application::confirmation::Confirmation;
 use crate::confirmation::presentation::panel::{CANCEL, Panel};
 use crate::foundation::domain::problem::{Outcome, Problem};
-use crate::foundation::presentation::html::{Html, Press, Tone, badge, button, hidden, notice, section, working};
+use crate::foundation::presentation::html::{Html, Press, Tone, badge, button, hidden, link, notice, plain_cause, raw_output, section, working};
 use crate::foundation::presentation::screen::{Action, Advice, Desk, Topic};
 use crate::foundation::presentation::web::Form;
 use crate::html;
 use crate::inventory::application::inventory::Inventory;
+use crate::inventory::domain::disk_identity::DiskCapacity;
+use crate::inventory::domain::disk_survey::Mark;
 use crate::inventory::presentation::survey;
 use crate::protection::application::change_guard::layout_change;
 use crate::provisioning::application::build::Build;
@@ -77,6 +79,7 @@ pub fn advice(desk: &Desk) -> Outcome<Vec<Advice>> {
         ChangeState::Reconfirming => ("構成の変更が再確認待ちです", "状況が変わったので、止めています。内容を確認して、確認コードで確認し直してください。".to_string()),
         ChangeState::Aborting => {
             let reason = c.reason.clone().unwrap_or_else(|| "利用者が中止しました".into());
+            let reason = plain_cause(&reason).map_or(reason, str::to_string);
             ("構成の変更の中止中です", format!("中止の理由：{reason} {} {}", restorable(desk, &c)?, aborting_next(desk, &c)?))
         }
         _ => ("構成の変更中です", "終わるのを待ってください。終わるまで、定時の sync と scrub はしません。".to_string()),
@@ -119,8 +122,13 @@ pub fn page(desk: &Desk) -> Outcome<Html> {
     }
     let current = layout_change(desk.env.clone()).current()?;
     match current {
-        Some(c) if !c.state.is_over() => Ok(html!("{}{}", open(desk, &c)?, disks(desk, false)?)),
-        last => Ok(html!("{}{}{}", last.as_ref().map(result).unwrap_or_default(), disks(desk, true)?, additions(desk)?)),
+        Some(c) if !c.state.is_over() => Ok(html!("{}{}", open(desk, &c)?, disks(desk, false, Some(&c))?)),
+        last => Ok(html!(
+            r##"{}<p><a class="button plain" href="#add">HDD を追加する</a></p>{}<div id="add">{}</div>"##,
+            last.as_ref().map(result).unwrap_or_default(),
+            disks(desk, true, None)?,
+            additions(desk)?
+        )),
     }
 }
 
@@ -141,14 +149,36 @@ fn result(c: &LayoutChange) -> Html {
                 Some(disk) => html!(r#"<p class="lines"><strong>追加しようとした HDD は、抜いてよい状態です。</strong> {}</p>"#, disk),
                 None => Html::none(),
             };
-            notice(Tone::Info, &format!("{what}を中止して、元の構成に戻しました"), html!("<p>{}</p>{}", reason, unplug))
+            let why = match plain_cause(&reason) {
+                Some(plain) => html!(
+                    r#"<p>{}</p><p><b>次にすること：</b>HDD の電源と USB ケーブルを確認して、もう一度依頼してください。同じ失敗が続くときは、下の出力を確認してください。</p>{}"#,
+                    plain,
+                    raw_output("raw-reason", &reason)
+                ),
+                None => html!("<p>{}</p>", reason),
+            };
+            notice(Tone::Warn, &aborted_title(c), html!("{}{}", why, unplug))
         }
         _ => notice(Tone::Info, &format!("{what}は、始めませんでした"), html!("<p>{}</p>", reason)),
     }
 }
 
-/// いまの構成。`remove` なら、取り外せる HDD にボタンを出す。
-fn disks(desk: &Desk, remove: bool) -> Outcome<Html> {
+fn aborted_title(c: &LayoutChange) -> String {
+    // 人が中止したときは、失敗とは言わない。
+    let how = if c.reason.as_deref() == Some("人が中止しました。") { "を中止しました" } else { "はできませんでした" };
+    format!("{}（{}）{how}（元の構成に戻しました）", c.kind.label(), c.target)
+}
+
+/// 直近の構成の変更が中止で終わっていれば、状態のページでも知らせる。
+pub fn aborted(desk: &Desk) -> Outcome<Html> {
+    let Some(c) = layout_change(desk.env.clone()).current()?.filter(|c| c.state == ChangeState::Aborted) else { return Ok(Html::none()) };
+    let reason = c.reason.clone().unwrap_or_default();
+    let reason = plain_cause(&reason).map_or(reason, str::to_string);
+    Ok(notice(Tone::Warn, &aborted_title(&c), html!("<p>{}</p><p>{}</p>", reason, link(PAGE, Press::Plain, "構成の画面で確認する"))))
+}
+
+/// いまの構成。`remove` なら、取り外せる HDD にボタンを出す。`change` があれば、対象と予定を示す。
+fn disks(desk: &Desk, remove: bool, change: Option<&LayoutChange>) -> Outcome<Html> {
     let register = Inventory::new(desk.env.clone()).register()?.unwrap_or_default();
     let states = Pool::new(desk.env.clone()).states()?;
     let slots = register.slots();
@@ -165,23 +195,44 @@ fn disks(desk: &Desk, remove: bool) -> Outcome<Html> {
         let removable = remove && if slot.is_parity() { parity > 1 } else { data > 1 };
         let action = if removable {
             let kind = serde_json::to_value(kind).ok().and_then(|v| v.as_str().map(str::to_string)).unwrap_or_default();
-            button("/layout/request", Press::Quiet, &format!("{slot} を取り外す"), &[("kind", &kind), ("slot", &slot.name())])
+            button("/layout/request", Press::Small, &format!("{slot} を取り外す"), &[("kind", &kind), ("slot", &slot.name())])
         } else {
             Html::none()
         };
+        let plan = change.filter(|c| c.target == *slot).map(|c| match c.kind {
+            ChangeKind::RemoveData | ChangeKind::RemoveParity => badge(Tone::Warn, "取り外しの対象"),
+            ChangeKind::SwapParity => badge(Tone::Warn, "入れ替えの対象"),
+            ChangeKind::AddData | ChangeKind::AddParity => badge(Tone::Info, "追加の対象"),
+        });
+        let class = if plan.is_some() { "marked" } else { "" };
         html!(
-            r#"<li><div><strong>{}</strong><span>{}</span><span>{}</span><span class="mono">{}</span></div><div class="side">{}{}</div></li>"#,
-            slot.name(), id.model, id.capacity.to_string(), id.serial, state, action
+            r#"<li class="{}"><div><strong>{}</strong><span>{}</span><span>{}</span><span class="mono">{}</span></div><div class="side">{}{}{}</div></li>"#,
+            class, slot.name(), id.model, id.capacity.to_string(), id.serial, plan.unwrap_or_default(), state, action
         )
     }));
+    // 追加や入れ替えで入る HDD は、予定の行にする。
+    let planned = match change {
+        Some(c) if !matches!(c.kind, ChangeKind::RemoveData | ChangeKind::RemoveParity) && (c.kind == ChangeKind::SwapParity || !slots.contains(&c.target)) => {
+            c.new_disk.as_ref().map(|d| {
+                let id = &d.identity;
+                html!(
+                    r#"<li class="planned"><div><strong>{}（予定）</strong><span>{}</span><span>{}</span><span class="mono">{}</span></div><div class="side">{}</div></li>"#,
+                    c.target.name(), id.model, id.capacity.to_string(), id.serial,
+                    badge(Tone::Info, if c.kind == ChangeKind::SwapParity { "入れ替え後の予定" } else { "追加の予定" })
+                )
+            })
+        }
+        _ => None,
+    }
+    .unwrap_or_default();
     let note = if parity == 1 {
-        "パリティ用は 1 台です。2 台以上にすると、HDD が同時に 2 台故障しても復元できます。"
+        "2 台以上にすると、HDD が同時に 2 台故障しても復元できます。"
     } else {
         "パリティ用の台数までは、HDD が同時に故障しても復元できます。"
     };
     Ok(section(
         "いまの構成",
-        html!(r#"<p class="meta">データ用 {} 台、パリティ用 {} 台。{}</p><ul class="rows">{}</ul>"#, data, parity, note, rows),
+        html!(r#"<p class="meta">データ用 {} 台、パリティ用 {} 台。{}</p><ul class="rows">{}{}</ul>"#, data, parity, note, rows, planned),
     ))
 }
 
@@ -193,14 +244,27 @@ fn additions(desk: &Desk) -> Outcome<Html> {
         return Ok(section("HDD を追加する・パリティ用を変更する", html!("{}{}", lead, survey::survey_button("/layout/survey", Press::Main, false))));
     };
     let parity = inventory.register()?.map(|r| r.parity_slots()).unwrap_or_default();
-    let list = survey::list(&found, |d| {
+    let in_use = found.disks.iter().filter(|d| matches!(d.mark, Some(Mark::InUse(_)))).count();
+    let addable = found.disks.iter().filter(|d| !matches!(d.mark, Some(Mark::InUse(_))) && found.refusal_in_place(d).is_none()).count();
+    let headline = format!("追加できる HDD {addable} 台（使用中 {in_use} 台）");
+    let list = survey::list_with(&found, &headline, |d| {
         if let Some(why) = found.refusal_in_place(d) {
             return html!(r#"<p class="meta">選べません：{}</p>"#, why);
         }
         let key = d.identity.key();
-        let ask = |kind: &str, slot: &str, label: &str| button("/layout/request", Press::Plain, label, &[("kind", kind), ("slot", slot), ("disk", &key)]);
-        let swaps = Html::join(parity.iter().map(|s| ask("swap_parity", &s.name(), &format!("{s} のパリティ用を変更する"))));
-        html!(r#"<div class="row">{}{}{}</div>"#, ask("add_data", "", "データ用に追加"), ask("add_parity", "", "パリティ用に追加"), swaps)
+        let ask = |kind: &str, slot: &str, label: &str, result: &str| {
+            let press = button("/layout/request", Press::Plain, label, &[("kind", kind), ("slot", slot), ("disk", &key)]);
+            html!("<li>{}<small>{}</small></li>", press, result)
+        };
+        let swaps = Html::join(parity.iter().map(|s| {
+            ask("swap_parity", &s.name(), &format!("{s} をこの HDD に入れ替える"), &format!("この HDD を消して {s} にします。今の {s} の HDD は外します。"))
+        }));
+        html!(
+            r#"<ul class="choices">{}{}{}</ul>"#,
+            ask("add_data", "", "データ用に追加", "この HDD を消して、/srv/pool の容量を増やします。"),
+            ask("add_parity", "", "パリティ用に追加", "この HDD を消して、同時に故障しても復元できる台数を 1 台増やします。"),
+            swaps
+        )
     });
     Ok(section(
         "HDD を追加する・パリティ用を変更する",
@@ -220,7 +284,12 @@ fn open(desk: &Desk, c: &LayoutChange) -> Outcome<Html> {
     let status = if running {
         working(&format!("{title}：{}", c.state.label()))
     } else {
-        notice(Tone::Warn, &format!("{title}が途中で止まっています（{}）", c.state.label()), html!("<p>{}</p>", c.reason.clone().unwrap_or_else(|| "続きから進めるか、中止してください。".into())))
+        let reason = c.reason.clone().unwrap_or_else(|| "続きから進めるか、中止してください。".into());
+        let body = match plain_cause(&reason) {
+            Some(plain) => html!("<p>{}続きから進めるか、中止してください。</p>{}", plain, raw_output("raw-reason", &reason)),
+            None => html!("<p>{}</p>", reason),
+        };
+        notice(Tone::Warn, &format!("{title}が途中で止まっています（{}）", c.state.label()), body)
     };
     let resume = if running { Html::none() } else { button("/layout/resume", Press::Main, "続きから進める", &[("id", &c.id)]) };
     let stop = if c.can_abort() {
@@ -257,16 +326,43 @@ fn track(c: &LayoutChange) -> Html {
 fn confirmation(desk: &Desk, c: &LayoutChange, title: &str) -> Outcome<Option<Html>> {
     let Some(waiting) = Confirmation::new(desk.env.clone()).waiting()?.filter(|w| w.id == c.confirmation_id) else { return Ok(None) };
     let again = c.state == ChangeState::Reconfirming || c.asked;
-    let mut facts = vec![];
+    let mut facts = vec![("対象".to_string(), c.target.name())];
     let mut warnings = vec![];
+    // 端末に出る依頼の文と同じ内容を、項目に分ける。
     for line in waiting.operation.display.lines().skip(1) {
-        let fact = line.starts_with("初期化する HDD") || line.starts_with("外す HDD") || line.ends_with("になります。");
-        if fact { facts.push(line) } else { warnings.push(line) }
+        if let Some((disk, content)) = line.strip_prefix("初期化する HDD（").and_then(|l| l.split_once("）。中身：")) {
+            facts.push(("初期化する HDD".into(), disk.into()));
+            facts.push(("中身".into(), content.into()));
+        } else if let Some(disk) = line.strip_prefix("外す HDD（").and_then(|l| l.strip_suffix('）')) {
+            facts.push(("外す HDD".into(), disk.into()));
+        } else if line.ends_with("になります。") {
+            facts.push(("番号の付け替え".into(), line.into()));
+        } else {
+            warnings.push(line)
+        }
+    }
+    if let Some((needed, free)) = c.moving.filter(|_| !again) {
+        facts.push(("移す量".into(), DiskCapacity::from_bytes(needed).to_string()));
+        facts.push(("ほかのデータ用の空き".into(), DiskCapacity::from_bytes(free).to_string()));
     }
     let target = html!(
-        r#"{}{}{}"#,
-        if again { notice(Tone::Warn, "状況が変わったので、止めています", html!("<p>{}</p>", c.reason.clone().unwrap_or_default())) } else { Html::none() },
-        Html::join(facts.iter().map(|f| html!("<p>{}</p>", *f))),
+        r#"{}<dl class="facts target">{}</dl>{}{}"#,
+        if again {
+            let reason = c.reason.clone().unwrap_or_default();
+            let body = match plain_cause(&reason) {
+                Some(plain) => html!("<p>{}</p>{}", plain, raw_output("raw-reason", &reason)),
+                None => html!("<p>{}</p>", reason),
+            };
+            notice(Tone::Warn, "状況が変わったので、止めています", body)
+        } else {
+            Html::none()
+        },
+        Html::join(facts.iter().map(|(name, value)| html!("<div><dt>{}</dt><dd>{}</dd></div>", name, value))),
+        if c.kind == ChangeKind::RemoveData {
+            notice(Tone::Warn, "移している間、/srv/pool は読み取り専用です", html!("<p>ファイルを開くことはできます。追加・変更・削除はできません。</p>"))
+        } else {
+            Html::none()
+        },
         if warnings.is_empty() {
             Html::none()
         } else {
@@ -288,7 +384,7 @@ fn confirmation(desk: &Desk, c: &LayoutChange, title: &str) -> Outcome<Option<Ht
         _ if c.asked => "元の構成で、件数の上限を超えた変更を 1 回だけ sync して、中止を終えます。",
         _ if again => "止めたところから、続けます。",
         ChangeKind::AddData => "選んだ HDD を初期化して、データ用に加えます。/srv/pool の容量が増えます。",
-        ChangeKind::RemoveData => "この HDD のファイルを、ほかのデータ用に移してから、構成から外します。移している間、/srv/pool は読み取り専用です。",
+        ChangeKind::RemoveData => "この HDD のファイルを、ほかのデータ用に移してから、構成から外します。",
         ChangeKind::AddParity => "選んだ HDD を初期化して、パリティ用に加えます。全体を計算するので、時間がかかります。",
         ChangeKind::RemoveParity => "この HDD を構成から外します。同時に故障しても復元できる台数が、1 台減ります。",
         ChangeKind::SwapParity => "この HDD を外し、選んだ HDD を初期化してパリティ用にします。全体を計算するので、時間がかかります。",
@@ -300,7 +396,7 @@ fn confirmation(desk: &Desk, c: &LayoutChange, title: &str) -> Outcome<Option<Ht
         ChangeKind::RemoveParity => "取り外す",
         _ => "この HDD を消して始める",
     };
-    let panel = Panel { action: "/layout/confirm", button: label, effect, extra: Html::join(extra), about: Some((title.to_string(), target)), cancel: CANCEL };
+    let panel = Panel { action: "/layout/confirm", button: label, effect, extra: Html::join(extra), about: Some((title.to_string(), target)), cancel: if c.asked { CANCEL } else { "" } };
     let shown = if erases { panel.show(desk, &c.confirmation_id)? } else { panel.show_calm(desk, &c.confirmation_id)? };
     // 依頼の取り消しは、変更の状態にも残す。
     let cancel = if c.asked {
@@ -308,7 +404,7 @@ fn confirmation(desk: &Desk, c: &LayoutChange, title: &str) -> Outcome<Option<Ht
     } else if again {
         button("/layout/abort", Press::Plain, "中止して、元に戻す", &[("id", &c.id)])
     } else {
-        button("/layout/cancel", Press::Plain, "この依頼をやめる", &[("id", &c.id)])
+        button("/layout/cancel", Press::Plain, CANCEL, &[("id", &c.id)])
     };
     Ok(shown.map(|panel| html!("{}{}", panel, cancel)))
 }

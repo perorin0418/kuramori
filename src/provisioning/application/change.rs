@@ -258,6 +258,7 @@ impl Change {
             check_parity(&capacities)?;
             None
         };
+        let mut moving = None;
         if r.kind == ChangeKind::RemoveData {
             for slot in register.data_slots() {
                 if let Some(path) = evacuation::temporary_named(&self.env.paths.disk(&slot.name()))? {
@@ -269,6 +270,7 @@ impl Change {
             }
             let (files, free) = self.space(target, &register.data_slots())?;
             check_space(&files, &free)?;
+            moving = Some((files.iter().map(|(_, size)| *size).sum(), free.iter().sum()));
         }
         let parity_after = match r.kind {
             ChangeKind::AddParity => parity.len() + 1,
@@ -296,6 +298,7 @@ impl Change {
             rewriting: None,
             waiting: false,
             asked: false,
+            moving,
         };
         let display = self.describe(&c, parity_after, &signs, &conditions.missing_parity)?;
         c.run_id = self.journal.begin(OWNER, OperationKind::LayoutChange, self.target_text(&c), &c.id)?.id;

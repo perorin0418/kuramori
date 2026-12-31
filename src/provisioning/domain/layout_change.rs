@@ -127,6 +127,9 @@ pub struct LayoutChange {
     /// 中止の中の sync が件数の上限を超えたので、確認を待っている。
     #[serde(default)]
     pub asked: bool,
+    /// データ用の取り外しで、依頼のときに調べた移す量と、ほかのデータ用の空き（バイト）。
+    #[serde(default)]
+    pub moving: Option<(u64, u64)>,
 }
 
 fn refuse(cause: &str, next: &str) -> Problem {

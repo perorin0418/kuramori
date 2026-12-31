@@ -650,6 +650,6 @@ fn ac_0x84kf51_16_screen_abort() {
     b.ok("/layout/abort", &[("id", &id)]);
     let done = b.see("/layout");
     println!("実際: 中止の後={done}");
-    assert!(done.contains("中止して、元の構成に戻しました"));
+    assert!(done.contains("を中止しました（元の構成に戻しました）"));
     assert_eq!(slots(&w).len(), 5);
 }

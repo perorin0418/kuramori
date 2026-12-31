@@ -2,7 +2,7 @@
 
 use crate::confirmation::application::confirmation::{Confirmation, WaitingView};
 use crate::foundation::domain::problem::Outcome;
-use crate::foundation::presentation::html::{Html, Press, Tone, commands, date, form, hidden, icon, submit};
+use crate::foundation::presentation::html::{Html, Press, Tone, commands, form, hidden, icon, submit};
 use crate::foundation::presentation::screen::{Action, Desk};
 use crate::foundation::presentation::web::Form;
 use crate::html;
@@ -27,7 +27,7 @@ pub struct Panel<'a> {
     pub extra: Html,
     /// 依頼の文の代わりに示す、見出しと対象。
     pub about: Option<(String, Html)>,
-    /// 取り消すボタンの文。
+    /// 取り消すボタンの文。空なら、呼び出し側が別に置く。
     pub cancel: &'a str,
 }
 
@@ -37,19 +37,20 @@ impl Panel<'_> {
     /// 確認を待っている依頼 `id` の入力欄。もう待っていなければ None。
     pub fn show(&self, desk: &Desk, id: &str) -> Outcome<Option<Html>> {
         let waiting = Confirmation::new(desk.env.clone()).waiting()?.filter(|w| w.id == id);
-        Ok(waiting.map(|w| self.render(&w, false)))
+        Ok(waiting.map(|w| self.render(desk, &w, false)))
     }
 
     /// データを失わない操作の入力欄。赤は、消える操作や戻せない操作だけに使う。
     pub fn show_calm(&self, desk: &Desk, id: &str) -> Outcome<Option<Html>> {
         let waiting = Confirmation::new(desk.env.clone()).waiting()?.filter(|w| w.id == id);
-        Ok(waiting.map(|w| self.render(&w, true)))
+        Ok(waiting.map(|w| self.render(desk, &w, true)))
     }
 
-    fn render(&self, w: &WaitingView, calm: bool) -> Html {
+    fn render(&self, desk: &Desk, w: &WaitingView, calm: bool) -> Html {
         let fields = html!(
-            r#"{}<label class="field code"><span>確認コード（8 桁の数字）</span><input name="code" inputmode="numeric" autocomplete="off" maxlength="20" required></label>{}"#,
+            r#"{}<label class="field code"><span>確認コード（8 桁の数字）</span><input name="code" inputmode="numeric" autocomplete="off" maxlength="20" required><small>あと {} 回間違えると取り消し</small></label>{}"#,
             self.extra,
+            w.remaining_tries.to_string(),
             submit(if calm { Press::Main } else { Press::Danger }, self.button),
         );
         let (title, target) = match &self.about {
@@ -59,23 +60,40 @@ impl Panel<'_> {
                 html!(r#"<dl class="facts"><div><dt>対象</dt><dd>{}</dd></div></dl>"#, w.operation.display),
             ),
         };
+        // 期限は、今日のうちなら時刻だけにして、残りの時間を添える。
+        let now = desk.env.now();
+        let full = w.expires_at.display();
+        let until = match full.split_once(' ') {
+            Some((_, time)) if w.expires_at.date() == now.date() => time.to_string(),
+            _ => full.clone(),
+        };
+        let minutes = (w.expires_at.seconds_since(&now).max(0) + 59) / 60;
+        let cancel = if self.cancel.is_empty() {
+            Html::none()
+        } else {
+            html!(
+                r#"<form method="post" action="/confirmation/cancel" class="inline">{}{}</form>"#,
+                hidden("id", &w.id),
+                submit(Press::Plain, self.cancel)
+            )
+        };
         html!(
-            r#"<div class="confirm{}"><h3>{}<span>{}</span></h3>{}
-<dl class="facts"><div><dt>実行すると</dt><dd>{}</dd></div><div><dt>期限</dt><dd>{} まで。あと {} 回間違えると取り消し</dd></div></dl>
+            r#"<div class="confirm{}" data-waiting="{}"><h3>{}<span>{}</span></h3>{}
+<dl class="facts"><div><dt>実行すると</dt><dd>{}</dd></div><div><dt>期限</dt><dd><time>{}</time> まで（あと {} 分）</dd></div></dl>
 <ol class="how"><li>Pi の端末で、次のコマンドを実行します。{}</li><li>端末に出た操作と対象が、上の内容と同じことを確かめます。</li><li>端末に出た確認コードを入力します。</li></ol>
 {}
-<form method="post" action="/confirmation/cancel" class="inline">{}{}</form></div>"#,
+{}</div>"#,
             Html::join(calm.then(|| html!(" calm"))),
+            w.id,
             icon(if calm { Tone::Info } else { Tone::Bad }),
             title,
             target,
             self.effect,
-            date(&w.expires_at),
-            w.remaining_tries.to_string(),
+            until,
+            minutes.to_string(),
             commands(&["sudo kuramori code".to_string()]),
             form(self.action, fields),
-            hidden("id", &w.id),
-            submit(Press::Plain, self.cancel),
+            cancel,
         )
     }
 }

@@ -186,7 +186,8 @@ fn banners(desk: &Desk, path: &str, body: &Html) -> Html {
         Ok(_) => Html::none(),
         Err(p) => html::problem(&p),
     };
-    html!("{}{}{}{}", running, failed, overdue, waiting)
+    let aborted = if path == "/" { layout::aborted(desk).unwrap_or_else(|p| html::problem(&p)) } else { Html::none() };
+    html!("{}{}{}{}{}", running, failed, aborted, overdue, waiting)
 }
 
 /// 各コンテキストの「次にすること」を、決まった順に並べる（REQ-0013-01）。

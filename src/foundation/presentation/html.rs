@@ -146,7 +146,30 @@ pub fn lines(text: &str) -> Html {
 
 pub fn problem(p: &Problem) -> Html {
     let next = if p.next.is_empty() { Html::none() } else { html!(r#"<p class="next lines"><b>次にすること：</b>{}</p>"#, p.next) };
-    html!(r#"<div class="notice bad" role="alert">{}<div><strong class="lines">{}</strong>{}</div></div>"#, icon(Tone::Bad), p.cause, next)
+    let (title, raw) = match plain_cause(&p.cause) {
+        Some(plain) => (plain.to_string(), raw_output("raw-error", &p.cause)),
+        None => (p.cause.clone(), Html::none()),
+    };
+    html!(r#"<div class="notice bad" role="alert">{}<div><strong class="lines">{}</strong>{}{}</div></div>"#, icon(Tone::Bad), title, next, raw)
+}
+
+/// コマンドの失敗の出力を含む理由なら、平易な言い方にする。
+pub fn plain_cause(text: &str) -> Option<&'static str> {
+    let (head, _) = text.split_once("（終了コード")?;
+    Some(if head.contains("snapraid sync") {
+        "パリティの計算（snapraid sync）に失敗しました。"
+    } else if head.contains("snapraid") || text.contains(": snapraid ") {
+        "SnapRAID の処理に失敗しました。"
+    } else if text.contains(": mkfs") {
+        "HDD の初期化に失敗しました。"
+    } else {
+        "Pi の中の処理に失敗しました。"
+    })
+}
+
+/// コマンドの出力は、畳んで残す。
+pub fn raw_output(id: &str, text: &str) -> Html {
+    details(id, "コマンドの出力を見る", html!(r#"<pre class="commands" tabindex="0">{}</pre>"#, text))
 }
 
 /// 端末で実行するコマンド。
@@ -165,6 +188,8 @@ pub enum Press {
     Danger,
     /// 目立たせない操作。
     Quiet,
+    /// 控えめな小さいボタン。
+    Small,
 }
 
 impl Press {
@@ -174,6 +199,7 @@ impl Press {
             Self::Plain => "plain",
             Self::Danger => "danger",
             Self::Quiet => "quiet",
+            Self::Small => "small",
         }
     }
 }

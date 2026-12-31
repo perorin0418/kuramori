@@ -98,6 +98,7 @@ footer { color: var(--soft); font-size: .88rem; padding-bottom: 2rem; }
 .button.danger { background: var(--wall); border: 2px solid var(--bad); color: var(--bad); }
 .button.quiet { background: none; border-color: transparent; padding-inline: 0; color: var(--link); text-decoration: underline; text-underline-offset: .2em; }
 .button.danger:hover { background: var(--bad-wall); }
+.button.small { min-height: 2.25rem; padding: .2rem .8rem; font-size: .88rem; font-weight: 500; }
 form { display: grid; gap: 1rem; justify-items: start; }
 form > * { max-width: 100%; }
 form.inline { display: inline-grid; }
@@ -142,6 +143,16 @@ details .inside { display: grid; gap: .8rem; padding-top: .8rem; }
 .facts > div { display: grid; grid-template-columns: 7rem 1fr; gap: .75rem; align-items: baseline; }
 .facts dt { color: var(--soft); } .facts dd { margin: 0; min-width: 0; }
 .facts .mono { white-space: nowrap; }
+.facts.target > div { grid-template-columns: 9rem 1fr; }
+.facts.target dd { font-size: 1.15rem; font-weight: 700; line-height: 1.55; }
+.rows > li.marked { background: var(--warn-wall); border-left: 4px solid var(--warn); padding-inline: .75rem; }
+.rows > li.planned { background: var(--info-wall); border-left: 4px dashed var(--info); padding-inline: .75rem; }
+.choices { list-style: none; padding: 0; display: grid; gap: .8rem; }
+.choices > li { display: grid; justify-items: start; gap: .2rem; }
+.choices small { line-height: 1.55; }
+/* 選べる HDD が 1 台なら、カードを横いっぱいにして、操作を横に並べる。 */
+.disks:has(> .disk:only-child .choices) { grid-template-columns: 1fr; }
+.disk:only-child .choices { grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr)); }
 .strong { font-weight: 700; font-size: 1.12rem; }
 .runs { display: grid; grid-template-columns: 1fr 1fr; gap: 1.25rem 2.5rem; }
 .runs > div { display: grid; gap: .7rem; align-content: start; }
@@ -224,6 +235,7 @@ details .inside { display: grid; gap: .8rem; padding-top: .8rem; }
   .step-body { padding-left: 0; }
   .record { grid-template-columns: 1fr; gap: .2rem; padding: .9rem 1rem; }
   .facts > div { grid-template-columns: 5.5rem 1fr; }
+  .facts.target > div { grid-template-columns: 1fr; gap: 0; }
   .confirm { padding: 1rem; } .confirm .facts > div { grid-template-columns: 1fr; gap: 0; }
   .either { grid-template-columns: 1fr; }
   .peek { margin-left: 2.05rem; padding-block: .5rem; }
