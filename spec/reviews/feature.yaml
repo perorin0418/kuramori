@@ -1,7 +1,7 @@
 format: sdh/review@1
 bundle: feature
-round: 2
-at: "2026-12-31T16:55:28Z"
+round: 1
+at: "2026-12-31T17:27:19Z"
 tool_version: 0.12.9
 files:
     - path: spec/contexts/confirmation/model.yaml
@@ -13,7 +13,7 @@ files:
     - path: spec/contexts/protection/model.yaml
       blob: 8755c2bf43631e7b8d11dc44108e4c459aba02d4
     - path: spec/contexts/provisioning/model.yaml
-      blob: 70d2569539d0a57affe9d10b0179bc8b12540238
+      blob: b73e553b91f87d62837575f881d5a6b85286f4e9
     - path: spec/contexts/recovery/model.yaml
       blob: de8de4c0eb6ca091b3063e19bcee01fd31a712c3
     - path: spec/contexts/sharing/model.yaml
@@ -51,11 +51,11 @@ files:
     - path: spec/features/FEAT-0X84KF51-LAYOUT.yaml
       blob: f99c11d273624e6c48af53573bd5c2eb15bcac8b
     - path: spec/features/FEAT-0X84KF5P-ADD-DATA.yaml
-      blob: 2c78792ed30d25cf21419837a7d67713cd956bc4
+      blob: caa6ba684adfeb1d884c1926769d07cbf0a14df4
     - path: spec/features/FEAT-0X84KF6F-REMOVE-DATA.yaml
       blob: 82e540bcf3d2491f01c09f567987db9aeb5e966a
     - path: spec/features/FEAT-0X84KF73-PARITY.yaml
-      blob: 280def4e164587564312a2b7b2778430671d6145
+      blob: fd759e778e425a3cf43dd806f91f4076dc168cb5
     - path: spec/flows/FLOW-0001-DISK-IDENTITY.yaml
       blob: ee96a7c226c6e09e14ab691d08bb065bce48fbad
     - path: spec/flows/FLOW-0002-CONFIRMED-TARGET.yaml
