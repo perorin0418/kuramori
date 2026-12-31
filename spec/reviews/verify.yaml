@@ -1,7 +1,7 @@
 format: sdh/review@1
 bundle: verify
-round: 4
-at: "2026-12-31T16:16:07Z"
+round: 5
+at: "2026-12-31T16:43:12Z"
 tool_version: 0.12.9
 files:
     - path: spec/contexts/confirmation/model.yaml
@@ -13,7 +13,7 @@ files:
     - path: spec/contexts/protection/model.yaml
       blob: 8755c2bf43631e7b8d11dc44108e4c459aba02d4
     - path: spec/contexts/provisioning/model.yaml
-      blob: da089bbf79bdebe8ab76093982a7916558c8360a
+      blob: 2e19112bc5a1e1c9a33fd051a1fa4687bf7e7054
     - path: spec/contexts/recovery/model.yaml
       blob: de8de4c0eb6ca091b3063e19bcee01fd31a712c3
     - path: spec/contexts/sharing/model.yaml
@@ -49,7 +49,7 @@ files:
     - path: spec/features/FEAT-0015-TRASH.yaml
       blob: 1a673eb003ed5e39d1a8eb7c5a8f8daa2c192142
     - path: spec/features/FEAT-0X84KF51-LAYOUT.yaml
-      blob: b2d43468b738def8075f080d0edab8ee80c7494e
+      blob: f99c11d273624e6c48af53573bd5c2eb15bcac8b
     - path: spec/features/FEAT-0X84KF5P-ADD-DATA.yaml
       blob: 2c78792ed30d25cf21419837a7d67713cd956bc4
     - path: spec/features/FEAT-0X84KF6F-REMOVE-DATA.yaml
@@ -91,7 +91,7 @@ files:
     - path: spec/flows/FLOW-0X81NFW8-PARITY-CHANGE.yaml
       blob: 2c58ba923ddecbc2dbfc9847698c21b4986823ff
     - path: code#field
-      blob: 58db81a722e7ab2ff7d4cc98827af14c8179be22
+      blob: c4ff376fb8754bd6d24b01c9e7dcee28ffa60852
 reviews:
     - reviewer: code-reviewer
       findings: []
