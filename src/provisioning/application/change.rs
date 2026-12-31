@@ -900,7 +900,8 @@ impl Change {
             disks::prepare_mountpoint(&self.env, std::path::Path::new(&entry.mount))?;
             if let Err(p) = disks::mount_disk(&self.env, entry) {
                 // 対象でないパリティ用はここで失敗にしない。新しい構成の sync の前なら、sync の失敗の後に中止する。
-                if slot.is_parity() && *slot != c.target {
+                // sync の成功の後は中止しないので、マウントできない HDD は欠けとして、そのまま完了する（INV-0X82DCQJ）。
+                if c.synced || (slot.is_parity() && *slot != c.target) {
                     continue;
                 }
                 return Err(p);

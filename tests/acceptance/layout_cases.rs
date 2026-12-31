@@ -1220,3 +1220,27 @@ fn ac_0x84kf6f_17_target_lost_while_reconfirming() {
     println!("実際: 状態={}、理由={:?}", now(&w).state.label(), now(&w).reason);
     assert_eq!(now(&w).state, ChangeState::Aborting);
 }
+
+/// INV-0X82DCQJ-INTEGRATE：新しい構成の sync の後に、追加した HDD がマウントできなければ、欠けとして登録して完了する。
+#[test]
+fn inv_0x82dcqj_integrate_new_disk_gone() {
+    let w = World::built();
+    files(&w, 1);
+    let id = add(&w, ChangeKind::AddData, TB);
+    w.on("mkfs.xfs", 1, |w| {
+        open_file(w, "docs/f000.txt");
+        None
+    });
+    let _ = run(&w, &id);
+    w.unplug("sdf");
+    std::fs::remove_dir_all(w.paths().at("/proc/100")).unwrap();
+    for _ in 0..2 {
+        w.advance(60);
+        kuramori::entry::startup::Ticker::default().tick(&w.env());
+    }
+    report(&w, "組み込みの前に抜けた");
+    assert_eq!(now(&w).state, ChangeState::Completed);
+    assert!(slots(&w).contains(&"d5".to_string()));
+    assert_eq!(w.pool().missing().unwrap().len(), 1);
+    assert_eq!(w.pool_mode(), "ro");
+}
