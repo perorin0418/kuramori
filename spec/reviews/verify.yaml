@@ -1,7 +1,7 @@
 format: sdh/review@1
 bundle: verify
-round: 6
-at: "2026-12-31T18:05:30Z"
+round: 1
+at: "2026-12-31T19:11:08Z"
 tool_version: 0.12.9
 files:
     - path: spec/contexts/confirmation/model.yaml
@@ -91,9 +91,21 @@ files:
     - path: spec/flows/FLOW-0X81NFW8-PARITY-CHANGE.yaml
       blob: 2c58ba923ddecbc2dbfc9847698c21b4986823ff
     - path: code#field
-      blob: cac896f2c228c33db51f8f2fb52b48459f9aff4b
+      blob: 9ab196f1f5b11029dbbcb01ff421e43e29ca9467
 reviews:
     - reviewer: code-reviewer
-      findings: []
+      findings:
+          - summary: AC-0001-19-REMOVED の then と README の引用は「以前の交換で外した HDD」のままで、画面の文言「以前 {slot} から外した HDD」と違う
+            at: spec/features/FEAT-0001-SURVEY.yaml:155
+            resolution: declined
+            reason: 合議の判断に回す。外した理由が交換か取り外しかを問わず、以前に外した HDD だと示すという受入基準の内容は満たしている。機能仕様を直すと feature の確認がやり直しになるので直さない
+          - summary: 復元できないファイルが残っている交換の途中で、欠けの説明が先頭に出ると「最後の sync の時点に復元できる見込み」と表示し、「復元できないファイルが残っています」の案内と合わない
+            at: src/provisioning/presentation/status.rs
+            resolution: declined
+            reason: 合議の判断に回す。指摘は正しい。同じ文はこのストーリーの前のコードでも同じ場面で出るので、今回の構成の変更とは分けて扱う
     - reviewer: domain-reviewer
-      findings: []
+      findings:
+          - summary: 受入基準の文「以前の交換で外した HDD」と、変えた画面の文言が違う
+            at: spec/features/FEAT-0001-SURVEY.yaml:155
+            resolution: declined
+            reason: 合議の判断に回す。受入基準の内容は満たしている。コード側のコメントは直した
