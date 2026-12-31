@@ -1,7 +1,7 @@
 format: sdh/review@1
 bundle: verify
 round: 1
-at: "2026-12-31T19:11:08Z"
+at: "2026-12-31T19:37:54Z"
 tool_version: 0.12.9
 files:
     - path: spec/contexts/confirmation/model.yaml
@@ -91,7 +91,7 @@ files:
     - path: spec/flows/FLOW-0X81NFW8-PARITY-CHANGE.yaml
       blob: 2c58ba923ddecbc2dbfc9847698c21b4986823ff
     - path: code#field
-      blob: 9ab196f1f5b11029dbbcb01ff421e43e29ca9467
+      blob: 5c5f46493c7805c3a1c9a14b9586c3ec2bb1a4fb
 reviews:
     - reviewer: code-reviewer
       findings:
