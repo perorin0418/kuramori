@@ -49,7 +49,7 @@ requirements:
       flows: [FLOW-0X81NFVM-EVACUATION]
       contracts: [systemd]
   - id: REQ-0X84KF51-07-HOLDS
-    ears: "構成の変更中、システムは定時の sync・scrub・ごみ箱の自動削除と動作の試験をせず、変更の中の sync が件数の上限で見送りになったときは、確認を受けるまで今の段階で待たなければならない"
+    ears: "構成の変更中、システムは定時の sync・scrub・ごみ箱の自動削除と動作の試験をせず、変更の中の sync が件数の上限で見送りになったときは、確認を受けるまで今の段階で待たなければならない。その受け直しの確認コードが使えなくなった後に、人が続きから進めることを要求したら、新しい確認コードを出さなければならない"
     rationale: "AI が決めた：移している途中で sync すると移したファイルが削除として扱われる。件数の上限を外すと、利用者が消したファイルが確認なしに復元できなくなる"
     touches:
       context: provisioning
@@ -123,13 +123,18 @@ acceptance:
     given: "兆候が悪化して段階が停止し、確認コードの期限の 10 分が過ぎた"
     when: "続きから進めることを要求する"
     then: "同じ内容で新しい確認コードが出て、そのコードで確認すると変更が完了する"
+  - id: AC-0X84KF51-47-WORSEAGAIN
+    requirement: REQ-0X84KF51-03-RECONFIRM
+    given: "段階が停止して確認コードの期限が切れた後、兆候がさらに悪化した"
+    when: "出し直した確認コードで確認する"
+    then: "次の段階に進まずにもう一度停止し、さらに悪化した兆候が表示される"
   - id: AC-0X84KF51-44-WRONGCODE
     requirement: REQ-0X84KF51-03-RECONFIRM
     given: "兆候が悪化して段階が停止し、誤った確認コードの入力を繰り返して依頼が取り消された"
     when: "続きから進めることを要求する"
     then: "新しい確認コードが出て、そのコードで確認すると変更が完了する"
   - id: AC-0X84KF51-45-COUNTEXPIRED
-    requirement: REQ-0X84KF51-03-RECONFIRM
+    requirement: REQ-0X84KF51-07-HOLDS
     given: "sync の件数の上限の確認し直しを待っていて、確認コードの期限の 10 分が過ぎた"
     when: "続きから進めることを要求する"
     then: "通すファイルの一覧を示した新しい確認コードが出て、そのコードで確認すると変更が先に進む"

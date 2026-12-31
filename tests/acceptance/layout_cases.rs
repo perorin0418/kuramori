@@ -178,6 +178,27 @@ fn ac_0x84kf51_43_data_gone_before_code() {
     assert!(outcomes.contains(&"取り消し"), "{outcomes:?}");
 }
 
+/// AC-0X84KF51-47
+#[test]
+fn ac_0x84kf51_47_worse_again_after_reissue() {
+    let w = World::built();
+    let id = add(&w, ChangeKind::AddData, TB);
+    w.on("mkfs.xfs", 1, |w| {
+        sick(w, "d3", 5);
+        None
+    });
+    run(&w, &id);
+    w.advance(601);
+    sick(&w, "d3", 50);
+    run(&w, &id);
+    change(&w).confirm(&id, &w.code(), "NEW1", false).unwrap();
+    run(&w, &id);
+    let c = now(&w);
+    println!("実際: 状態={}、理由={:?}", c.state.label(), c.reason);
+    assert_eq!(c.state, ChangeState::Reconfirming);
+    assert!(c.reason.unwrap().contains("50"));
+}
+
 /// AC-0X84KF51-44
 #[test]
 fn ac_0x84kf51_44_code_after_wrong_inputs() {
