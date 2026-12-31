@@ -587,6 +587,24 @@ fn ac_0x84kf6f_15_other_gone() {
     assert!(c.reason.is_some_and(|r| r.contains("d2")) || result.contains("d2"));
 }
 
+/// AC-0X84KF6F-15：取り外す HDD のほかにパリティ用が 1 台でも欠けたら中止する。
+#[test]
+fn ac_0x84kf6f_15_parity_gone_with_target() {
+    let w = World::built();
+    two_parity(&w);
+    files(&w, 8);
+    let (a, b) = (w.name_of("d1"), w.name_of("parity2"));
+    let id = moved_then(&w, move |w| {
+        w.unplug(&a);
+        w.unplug(&b);
+    });
+    let result = run(&w, &id);
+    let c = now(&w);
+    println!("実際: 状態={}、理由={:?}、{result}", c.state.label(), c.reason);
+    assert!(matches!(c.state, ChangeState::Aborted | ChangeState::Aborting));
+    assert!(c.reason.is_some_and(|r| r.contains("parity2")) || result.contains("parity2"));
+}
+
 /// AC-0X84KF6F-16
 #[test]
 fn ac_0x84kf6f_16_target_gone_while_copying() {
