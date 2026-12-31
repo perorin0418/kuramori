@@ -128,7 +128,7 @@ pub struct LayoutChange {
     /// 再確認の後に戻る段階。
     #[serde(default)]
     pub resume_to: Option<ChangeState>,
-    /// 中止で元の HDD を戻し終えるまで、中止する直前の段階（再確認を待っていたときは、戻る先の段階）を残す。
+    /// 中止で元の HDD を戻し終えるまで、中止する直前の段階（確認し直しを待っていたときは、戻る先の段階）を残す。
     #[serde(default)]
     pub restoring_from: Option<ChangeState>,
     #[serde(default)]

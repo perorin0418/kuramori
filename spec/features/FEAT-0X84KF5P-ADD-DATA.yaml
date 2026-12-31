@@ -103,3 +103,13 @@ acceptance:
     given: "一番小さいパリティ用以下の容量で、未使用の USB の SSD を接続した"
     when: "データ用の追加に選び、確認コードを入力する"
     then: "HDD と同じ手順で変更が始まる"
+  - id: AC-0X84KF5P-15-NEWGONE
+    requirement: REQ-0X84KF5P-03-POOL
+    given: "データ用の追加の途中で、確認が済んでいる"
+    when: "追加する新しい HDD が抜けて、それを使う段階が失敗する"
+    then: "欠けにならず、中止されて、交換や画面の確認なしに元の構成に戻る"
+  - id: AC-0X84KF5P-16-NEWGONEWAIT
+    requirement: REQ-0X84KF5P-03-POOL
+    given: "データ用の追加が、確認し直しを待っている"
+    when: "追加する新しい HDD が抜けてから、確認し直して再開する"
+    then: "それを使う段階が失敗し、欠けにならず、中止されて元の構成に戻る"
