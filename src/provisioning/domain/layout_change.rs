@@ -108,6 +108,9 @@ pub struct LayoutChange {
     /// 確認し直しで示した、新しい兆候。確認が通ったら `shown` に加える。
     #[serde(default)]
     pub worse: BTreeSet<String>,
+    /// 確認し直しで示した内容。コードの期限が切れたら、同じ内容でコードを出し直す。
+    #[serde(default)]
+    pub asked_display: String,
     /// 中止の後始末が失敗して止まっている。
     #[serde(default)]
     pub failed: bool,

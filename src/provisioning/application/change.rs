@@ -320,6 +320,7 @@ impl Change {
             pass_listed: None,
             listed: None,
             worse: BTreeSet::new(),
+            asked_display: String::new(),
             blocked: false,
             failed: false,
             synced: false,
@@ -376,11 +377,16 @@ impl Change {
         let mut c = self.open(id)?;
         let mut also = true;
         if c.state == ChangeState::Requested {
-            // 確認の画面を開いた後にパリティ用が欠けていたら、始めない。
-            let missing: Vec<DiskSlot> = self.pool.missing()?.into_iter().filter(DiskSlot::is_parity).collect();
-            if let Err(p) = check_parity_present(&missing) {
+            // 確認の画面を開いた後にパリティ用かデータ用が欠けていたら、始めない。
+            let (parity, data): (Vec<DiskSlot>, Vec<DiskSlot>) = self.pool.missing()?.into_iter().partition(DiskSlot::is_parity);
+            if let Err(p) = check_parity_present(&parity) {
                 let why = p.cause.clone();
                 return self.discard(c, &why, p);
+            }
+            if !data.is_empty() {
+                let names = data.iter().map(DiskSlot::name).collect::<Vec<_>>().join("、");
+                let why = format!("データ用の {names} が欠けています。");
+                return self.discard(c, &why, Problem::new(why.clone(), "「交換」の画面で、戻ったことを確認するか、交換してください。"));
             }
             // 確認の画面を開いた後に差し替えられていたら、始めない。
             if let Some(disk) = &c.new_disk {
@@ -487,7 +493,20 @@ impl Change {
         match c.state {
             ChangeState::Requested => return Err(Problem::new("確認コードでの確認が済んでいません。", "確認コードを入れてください。")),
             // 待っている間に HDD が欠けたら、確認を待たずに中止する。
-            ChangeState::Reconfirming if !self.abort_requested() && self.check_disks(&c).is_ok() => return Err(waiting_again()),
+            ChangeState::Reconfirming if !self.abort_requested() && self.check_disks(&c).is_ok() => {
+                if self.confirmation.is_waiting(&c.confirmation_id)? {
+                    return Err(waiting_again());
+                }
+                // 確認コードの期限が切れていたら、同じ内容でコードを出し直す。
+                let q = Question {
+                    what: c.reason.clone().unwrap_or_default(),
+                    display: c.asked_display.clone(),
+                    worse: c.worse.clone(),
+                    list: c.listed.clone(),
+                };
+                self.ask(&mut c, &q)?;
+                return self.save(&c);
+            }
             _ => {}
         }
         // 停止を保存してから実行権を取り、段階を実行する間だけ持つ（INV-0X82DCT0-CHANGE-SYNC）。
@@ -710,6 +729,7 @@ impl Change {
     fn ask(&self, c: &mut LayoutChange, q: &Question) -> Outcome<()> {
         c.listed = q.list.clone();
         c.worse = q.worse.clone();
+        c.asked_display = q.display.clone();
         let operation = ConfirmedOperation { operation: GuardedOperation::LayoutChange, key: key(c), display: q.display.clone() };
         c.confirmation_id = self.confirmation.request(operation)?;
         Ok(())

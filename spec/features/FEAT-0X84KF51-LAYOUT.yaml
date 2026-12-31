@@ -118,6 +118,16 @@ acceptance:
     given: "兆候が悪化して段階が停止している"
     when: "確認コードを入力せずに再開を要求する"
     then: "拒否され、段階は停止したままである"
+  - id: AC-0X84KF51-42-EXPIRED
+    requirement: REQ-0X84KF51-03-RECONFIRM
+    given: "兆候が悪化して段階が停止し、確認コードの期限の 10 分が過ぎた"
+    when: "続きから進めることを要求する"
+    then: "同じ内容で新しい確認コードが出て、そのコードで確認すると変更が完了する"
+  - id: AC-0X84KF51-43-DATALATE
+    requirement: REQ-0X84KF51-01-START
+    given: "データ用の追加の確認の画面を開いた後に、データ用の HDD が欠けた"
+    when: "確認コードを入力する"
+    then: "変更は始まらず、欠けた HDD の交換が案内され、どの HDD にも書き込まれない"
   - id: AC-0X84KF51-12-ONCE
     requirement: REQ-0X84KF51-04-CONFIRM
     given: "データ用の追加を確認コードで始めた"

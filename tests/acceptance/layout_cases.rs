@@ -113,6 +113,43 @@ fn ac_0x84kf51_10_11_worse_signs() {
     assert_eq!(now(&w).state, ChangeState::Completed);
 }
 
+/// AC-0X84KF51-42
+#[test]
+fn ac_0x84kf51_42_code_expired() {
+    let w = World::built();
+    let id = add(&w, ChangeKind::AddData, TB);
+    w.on("mkfs.xfs", 1, |w| {
+        sick(w, "d3", 5);
+        None
+    });
+    run(&w, &id);
+    let shown = waiting_display(&w);
+    w.advance(601);
+    let expired = w.confirmation().waiting().unwrap().is_none();
+    run(&w, &id);
+    let again = waiting_display(&w);
+    println!("実際: 期限切れ={expired}、出し直した表示={again}、状態={}", now(&w).state.label());
+    assert!(expired);
+    assert_eq!(again, shown);
+    change(&w).confirm(&id, &w.code(), "NEW1", false).unwrap();
+    run(&w, &id);
+    assert_eq!(now(&w).state, ChangeState::Completed);
+}
+
+/// AC-0X84KF51-43
+#[test]
+fn ac_0x84kf51_43_data_gone_before_code() {
+    let w = World::built();
+    plug(&w, "sdf", "NEW1", TB);
+    let id = request(&w, ChangeKind::AddData, None, Some("sdf")).unwrap().id;
+    w.unplug("sdc");
+    let result = text_of(change(&w).confirm(&id, &w.code(), "NEW1", false));
+    println!("実際: 結果={result}、書き込み={}", w.disk("sdf").writes);
+    assert!(result.contains("欠けて"), "{result}");
+    assert_eq!(w.disk("sdf").writes, 0);
+    assert!(w.confirmation().waiting().unwrap().is_none());
+}
+
 /// AC-0X84KF51-14
 #[test]
 fn ac_0x84kf51_14_no_second_code() {
