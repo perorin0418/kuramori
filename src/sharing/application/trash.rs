@@ -241,7 +241,7 @@ impl Trash {
         self.journal.finish(OWNER, &run, outcome, ending)
     }
 
-    /// データ用の 4 台のどれも、空きが残す空きを下回っていれば、その値。
+    /// データ用の HDD のどれも、空きが残す空きを下回っていれば、その値。
     /// このとき mergerfs はごみ箱に新しいフォルダを作れず、移せないファイルは完全に消える。
     pub fn low_space(&self) -> Outcome<Option<u64>> {
         let minfree = self.pool.access()?.minfree;
