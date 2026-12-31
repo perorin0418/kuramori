@@ -4,6 +4,7 @@ use crate::layout_change::*;
 use crate::replace::{begin_missing, initialize, restore};
 use crate::steps::{body, slot, text_of};
 use crate::world::{GB, TB, World, fail};
+use kuramori::confirmation::domain::confirmed_operation::{ConfirmedOperation, GuardedOperation};
 use kuramori::journal::domain::operation_record::OperationKind;
 use kuramori::protection::application::change_guard::resume_change;
 use kuramori::protection::domain::sync_hold::HoldReason;
@@ -136,6 +137,30 @@ fn ac_0x84kf51_42_code_expired() {
     assert_eq!(now(&w).state, ChangeState::Completed);
 }
 
+/// AC-0X84KF51-42
+#[test]
+fn ac_0x84kf51_42_code_after_other_confirmation() {
+    let w = World::built();
+    let id = add(&w, ChangeKind::AddData, TB);
+    w.on("mkfs.xfs", 1, |w| {
+        sick(w, "d3", 5);
+        let other = ConfirmedOperation { operation: GuardedOperation::LayoutChange, key: "other".into(), display: "ほかの確認".into() };
+        w.confirmation().request(other).unwrap();
+        None
+    });
+    let refused = run(&w, &id);
+    let state = now(&w).state;
+    w.advance(601);
+    run(&w, &id);
+    let again = waiting_display(&w);
+    println!("実際: 結果={refused}、状態={}、出し直した表示={again}", state.label());
+    assert_ne!(refused, "受け付けた");
+    assert_eq!(state, ChangeState::Reconfirming);
+    change(&w).confirm(&id, &w.code(), "NEW1", false).unwrap();
+    run(&w, &id);
+    assert_eq!(now(&w).state, ChangeState::Completed);
+}
+
 /// AC-0X84KF51-43
 #[test]
 fn ac_0x84kf51_43_data_gone_before_code() {
@@ -145,7 +170,7 @@ fn ac_0x84kf51_43_data_gone_before_code() {
     w.unplug("sdc");
     let result = text_of(change(&w).confirm(&id, &w.code(), "NEW1", false));
     println!("実際: 結果={result}、書き込み={}", w.disk("sdf").writes);
-    assert!(result.contains("欠けて"), "{result}");
+    assert!(result.contains("欠けて") && result.contains("交換"), "{result}");
     assert_eq!(w.disk("sdf").writes, 0);
     assert!(w.confirmation().waiting().unwrap().is_none());
 }

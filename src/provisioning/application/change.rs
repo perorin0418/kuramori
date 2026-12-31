@@ -543,7 +543,10 @@ impl Change {
         match self.proceed(&mut c, &permit) {
             Ok(()) => Ok(()),
             // 確認し直しを待つ間は、元に戻さない。
-            Err(_) if c.state == ChangeState::Reconfirming => Ok(()),
+            // コードを出せなかったときは、理由を返す。
+            Err(p) if c.state == ChangeState::Reconfirming => {
+                if self.confirmation.is_waiting(&c.confirmation_id)? { Ok(()) } else { Err(p) }
+            }
             // 開いているファイルが閉じられるのを待つ。
             Err(p) if c.blocked && !self.abort_requested() => Err(p),
             // 新しい構成の sync の後は戻さず、続きから終える。
@@ -721,6 +724,11 @@ impl Change {
     fn reconfirm(&self, c: &mut LayoutChange, q: Question) -> Outcome<()> {
         c.suspend();
         c.reason = Some(q.what.clone());
+        // ほかの操作が確認を待っていてコードを出せなくても、停止と表示の内容は残す（続きの要求で出し直す）。
+        c.listed = q.list.clone();
+        c.worse = q.worse.clone();
+        c.asked_display = q.display.clone();
+        self.save(c)?;
         self.ask(c, &q)?;
         self.save(c)?;
         Err(Problem::new(q.what, "確認コードを入れて、続けてください。"))
