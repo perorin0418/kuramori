@@ -242,7 +242,7 @@ fn disks(desk: &Desk, remove: bool, change: Option<&LayoutChange>) -> Outcome<Ht
         _ => None,
     }
     .unwrap_or_default();
-    // 復元できる台数は、HDD がそろっていて、構成がまだ変わっていないときだけ言える。
+    // 備えられる台数は、HDD がそろっていて、構成がまだ変わっていないときだけ言える。
     let settled = states.iter().all(|(_, s)| s.is_ready()) && change.is_none_or(|c| c.state == ChangeState::Requested);
     let note = if settled { protection_note(parity) } else { String::new() };
     let add = if remove { html!(r##"<a class="button small" href="#add">HDD を追加する</a>"##) } else { Html::none() };
@@ -252,14 +252,15 @@ fn disks(desk: &Desk, remove: bool, change: Option<&LayoutChange>) -> Outcome<Ht
     ))
 }
 
-/// いまのパリティ用の台数で、同時に何台の故障まで復元できるか。
+/// いまのパリティ用の台数で、同時に何台の故障まで備えられる構成か。
 fn protection_note(parity: usize) -> String {
-    let now = format!("今は{} {parity} 台の故障まで復元できます。", if parity > 1 { "、同時に" } else { "" });
+    // いまの復元の可否（sync や交換の復元の状況）は、状態の画面が示す。ここでは構成の台数だけを言う。
+    let now = format!("この構成で備えられるのは{} {parity} 台の故障までです。", if parity > 1 { "、同時に" } else { "" });
     if parity >= usize::from(MAX_PARITY) {
         return now;
     }
     let more = parity + 1;
-    format!("{now}パリティ用を {more} 台にすると、同時に {more} 台の故障まで復元できます。")
+    format!("{now}パリティ用を {more} 台にすると、同時に {more} 台の故障まで備えられます。")
 }
 
 /// 接続している HDD を選んで、追加や入れ替えを依頼する。
