@@ -373,11 +373,18 @@ fn status_counts_the_unrestored_disk_as_missing() {
     files(&w, 8);
     begin_missing(&w, "d1", "sdg", 3 * TB);
     initialize(&w, "sdg");
+    let alone: Vec<String> = advice_texts(&w);
+    println!("実際: d1 だけのときの説明={alone:?}");
+    assert!(!alone.join("").contains("ファイルは読めます。確認"));
     w.unplug(&w.name_of("d2"));
     w.pool().inspect().unwrap();
-    let desk = Desk { env: w.env(), jobs: Default::default(), host: String::new() };
-    let text: Vec<String> = advice(&desk).unwrap().into_iter().map(|a| a.data).collect();
+    let text = advice_texts(&w);
     println!("実際: 説明={text:?}");
     let text = text.join("\n");
     assert!(text.contains("もう 1 台故障すると") && !text.contains("台の故障までは復元できます"), "{text}");
+}
+
+fn advice_texts(w: &World) -> Vec<String> {
+    let desk = Desk { env: w.env(), jobs: Default::default(), host: String::new() };
+    advice(&desk).unwrap().into_iter().map(|a| a.data).collect()
 }
