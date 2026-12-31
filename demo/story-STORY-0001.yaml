@@ -35,7 +35,7 @@ scenes:
     lines:
       - text: "kuramori は、自宅の NAS を作り、守るためのアプリです。"
       - text: "NAS とは、家の中の PC やスマートフォンから使う、共通のファイルの保存場所です。"
-      - text: "小さなコンピューターの Raspberry Pi に、USB の HDD を 5 台つないで使います。"
+      - text: "小さなコンピューターの Raspberry Pi に、USB の HDD をつないで使います。最初は 5 台で作り、後から増やせます。"
       - text: "ブラウザーで開くと、いま安全かどうかが、いちばん上に出ます。"
         focus: "1,7,97,11"
       - text: "その下に、5 台の HDD の状態と空き容量が並びます。"
@@ -366,12 +366,12 @@ scenes:
         focus: "c"
       - text: "この 2 件を直し、本物での確認が済むまで、大事なデータは入れないでください。"
         focus: "c"
-      - text: "2 台が同時に故障したときや、火事や盗難からは守れません。"
+      - text: "パリティ用は作った直後は 1 台で、それを超える台数の同時の故障や、火事や盗難からは守れません。"
       - text: "消えて困るものは、別の場所にも保存してください。"
     points:
-      - "5 台を 1 つのフォルダで使い、1 台の故障から復元できます"
+      - "HDD を 1 つのフォルダで使い、1 台の故障から復元できます"
       - "本物の Raspberry Pi での確認が済むまで、大事なデータは入れないでください"
     screen:
       kind: "html"
-      body: "<style>*{box-sizing:border-box}body{font-family:sans-serif;color:#17202b;margin:0;padding:20px;background:#fff}.r{display:flex;gap:16px}.c{flex:1;border:2px solid #cfd8e3;border-radius:10px;padding:18px;background:#f3f5f8}.c h3{margin:0 0 10px;font-size:22px}.c p{margin:0;font-size:18px;line-height:1.7}.bad{border-color:#b02a24;background:#fbe7e6}.ok{border-color:#1e6b4c;background:#e4f2ea}.w{border-color:#8a5a00;background:#fcefd9}@media(max-width:560px){.r{flex-direction:column}.c h3{font-size:18px}.c p{font-size:15px}}</style><div class='r'><div class='c ok' data-k='a'><h3>できるようになったこと</h3><p>5 台を 1 つのフォルダで使う<br>1 台の故障と、間違えた削除から復元する<br>消す前に、中身・シリアル・確認コードで確かめる</p></div><div class='c w' data-k='b'><h3>まだ確かめていないこと</h3><p>本物の Raspberry Pi 4 での動作<br>画面は、HDD の代わりをするプログラムで動かしたもの</p></div><div class='c w' data-k='c'><h3>直していない不具合 2 件</h3><p>構築の途中のバックアップに戻すと、使用中の HDD を消せることがある<br>まれに、HDD の欠けが履歴と通知に残らない</p></div></div>"
+      body: "<style>*{box-sizing:border-box}body{font-family:sans-serif;color:#17202b;margin:0;padding:20px;background:#fff}.r{display:flex;gap:16px}.c{flex:1;border:2px solid #cfd8e3;border-radius:10px;padding:18px;background:#f3f5f8}.c h3{margin:0 0 10px;font-size:22px}.c p{margin:0;font-size:18px;line-height:1.7}.bad{border-color:#b02a24;background:#fbe7e6}.ok{border-color:#1e6b4c;background:#e4f2ea}.w{border-color:#8a5a00;background:#fcefd9}@media(max-width:560px){.r{flex-direction:column}.c h3{font-size:18px}.c p{font-size:15px}}</style><div class='r'><div class='c ok' data-k='a'><h3>できるようになったこと</h3><p>HDD を 1 つのフォルダで使う<br>1 台の故障と、間違えた削除から復元する<br>消す前に、中身・シリアル・確認コードで確かめる</p></div><div class='c w' data-k='b'><h3>まだ確かめていないこと</h3><p>本物の Raspberry Pi 4 での動作<br>画面は、HDD の代わりをするプログラムで動かしたもの</p></div><div class='c w' data-k='c'><h3>直していない不具合 2 件</h3><p>構築の途中のバックアップに戻すと、使用中の HDD を消せることがある<br>まれに、HDD の欠けが履歴と通知に残らない</p></div></div>"
       caption: "できるようになったこと、まだ確かめていないこと、直していない不具合"

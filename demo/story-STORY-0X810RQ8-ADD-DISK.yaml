@@ -1,0 +1,522 @@
+{
+ "format": "sdh/demo@1",
+ "kind": "story",
+ "story": "STORY-0X810RQ8-ADD-DISK",
+ "title": "HDD・SSD の追加",
+ "summary": "NAS の空きが足りなくなっても、5 台で作った構成は増やせず、ファイルを退避して作り直すしかありませんでした。今は、中のファイルはそのままで、画面から HDD や SSD を追加できます。",
+ "readings": [
+  {
+   "word": "kuramori",
+   "say": "クラモリ"
+  },
+  {
+   "word": "NAS",
+   "say": "ナス"
+  },
+  {
+   "word": "HDD",
+   "say": "エイチディーディー"
+  },
+  {
+   "word": "USB",
+   "say": "ユーエスビー"
+  },
+  {
+   "word": "Raspberry Pi 4",
+   "say": "ラズベリーパイフォー"
+  },
+  {
+   "word": "Raspberry Pi",
+   "say": "ラズベリーパイ"
+  },
+  {
+   "word": "sync",
+   "say": "シンク"
+  },
+  {
+   "word": "Discord",
+   "say": "ディスコード"
+  },
+  {
+   "word": "README",
+   "say": "リードミー"
+  },
+  {
+   "word": "OS",
+   "say": "オーエス"
+  },
+  {
+   "word": "PC",
+   "say": "ピーシー"
+  },
+  {
+   "word": "d2",
+   "say": "ディーツー"
+  },
+  {
+   "word": "d3",
+   "say": "ディースリー"
+  },
+  {
+   "word": "smb",
+   "say": "エスエムビー"
+  },
+  {
+   "word": "Samba",
+   "say": "サンバ"
+  },
+  {
+   "word": "iPhone",
+   "say": "アイフォン"
+  },
+  {
+   "word": "Android",
+   "say": "アンドロイド"
+  },
+  {
+   "word": "Windows",
+   "say": "ウィンドウズ"
+  },
+  {
+   "word": "Mac",
+   "say": "マック"
+  },
+  {
+   "word": "/srv/pool",
+   "say": "プールのフォルダ"
+  },
+  {
+   "word": "SSD",
+   "say": "エスエスディー"
+  },
+  {
+   "word": "d5",
+   "say": "ディーファイブ"
+  },
+  {
+   "word": "parity2",
+   "say": "パリティツー"
+  },
+  {
+   "word": "ACL",
+   "say": "エーシーエル"
+  },
+  {
+   "word": "lost+found",
+   "say": "ロストアンドファウンド"
+  },
+  {
+   "word": "TB",
+   "say": "テラバイト"
+  }
+ ],
+ "scenes": [
+  {
+   "title": "kuramori とは",
+   "lines": [
+    {
+     "text": "kuramori は、自宅の NAS を作り、守るためのアプリです。"
+    },
+    {
+     "text": "NAS とは、家の中の PC やスマートフォンから使う、共通のファイルの保存場所です。"
+    },
+    {
+     "text": "小さなコンピューターの Raspberry Pi に USB の HDD をつなぎ、ブラウザーの画面で操作します。"
+    },
+    {
+     "text": "最初は 5 台で作ります。4 台がファイルを入れるデータ用、1 台がパリティ用です。",
+     "focus": "1,20,97,46"
+    },
+    {
+     "text": "パリティとは、HDD が故障したときに、中身を計算し直すためのデータです。"
+    }
+   ],
+   "screen": {
+    "kind": "image",
+    "src": "assets/safe.png",
+    "caption": "kuramori の「状態」の画面。データ用 4 台とパリティ用 1 台がすべて正常"
+   }
+  },
+  {
+   "title": "空きが足りなくなったときの困りごと",
+   "lines": [
+    {
+     "text": "動画や画像をため続けると、いつか NAS の空きが足りなくなります。",
+     "focus": "a"
+    },
+    {
+     "text": "ところが、これまでは構築した 5 台の構成を、後から増やせませんでした。",
+     "focus": "b"
+    },
+    {
+     "text": "増やすには、中のファイルを別の場所に移して、NAS を作り直すことになります。",
+     "focus": "c"
+    },
+    {
+     "text": "何 TB ものファイルを移す先を用意するのは大変で、途中で失うおそれもあります。",
+     "focus": "c"
+    }
+   ],
+   "screen": {
+    "kind": "html",
+    "body": "<style>*{box-sizing:border-box}body{font-family:sans-serif;color:#17202b;margin:0;padding:20px;background:#fff}.r{display:flex;gap:16px}.c{flex:1;border:2px solid #cfd8e3;border-radius:10px;padding:18px;background:#f3f5f8}.c h3{margin:0 0 10px;font-size:22px}.c p{margin:0;font-size:18px;line-height:1.7}.bad{border-color:#b02a24;background:#fbe7e6}.ok{border-color:#1e6b4c;background:#e4f2ea}.w{border-color:#8a5a00;background:#fcefd9}@media(max-width:560px){.r{flex-direction:column}.c h3{font-size:18px}.c p{font-size:15px}}</style><div class='r'><div class='c bad' data-k='a'><h3>空きが足りない</h3><p>動画や画像が増え続ける</p></div><div class='c bad' data-k='b'><h3>台数を増やせない</h3><p>構築した 5 台のままで、後から追加できない</p></div><div class='c bad' data-k='c'><h3>作り直すしかない</h3><p>ファイルを退避して、NAS を最初から作る</p></div></div>",
+    "caption": "NAS の空きが足りなくなったときの困りごと"
+   }
+  },
+  {
+   "title": "追加する HDD を選ぶ",
+   "lines": [
+    {
+     "text": "画面の上の「構成」を開くと、いまの構成が出ます。",
+     "focus": "1,9,97,37"
+    },
+    {
+     "text": "新しい HDD か SSD を USB でつないで、調べます。調べるだけで、何も書き込みません。",
+     "focus": "3,54,65,11"
+    },
+    {
+     "text": "追加できる 1 台が、型番・シリアル・中身・故障の兆候と一緒に出ます。",
+     "focus": "3,65,94,26"
+    },
+    {
+     "text": "シリアルとは、1 台ごとに付いている製造番号です。",
+     "focus": "4,70,30,4"
+    },
+    {
+     "text": "ここでは「データ用に追加」を選びます。パリティ用に使う選択肢もあります。",
+     "focus": "4,82,30,9"
+    }
+   ],
+   "points": [
+    "使っている HDD はそのままで、追加する 1 台を選びます"
+   ],
+   "screen": {
+    "kind": "image",
+    "src": "assets/add-layout.png",
+    "caption": "「構成」の画面。データ用 4 台とパリティ用 1 台の下に、追加できる 4.0 TB の HDD が出ている"
+   }
+  },
+  {
+   "title": "消す前に確かめる",
+   "lines": [
+    {
+     "text": "追加する HDD は中身をすべて消すので、始める前に確認の画面が出ます。",
+     "focus": "2,11,70,5"
+    },
+    {
+     "text": "消す HDD の型番・シリアル・容量と、中身があるかを確かめます。",
+     "focus": "2,16,60,21"
+    },
+    {
+     "text": "パリティ用が 1 台のときは、計算中の故障でファイルを戻せないことがあると知らせます。",
+     "focus": "3,35,94,9"
+    },
+    {
+     "text": "次に、HDD のラベルを見て、シリアルを入力します。",
+     "focus": "3,68,50,12"
+    },
+    {
+     "text": "そして Raspberry Pi の端末に表示される、8 桁の確認コードを入力します。",
+     "focus": "3,52,94,30"
+    },
+    {
+     "text": "両方がそろうまで、HDD は消えません。",
+     "focus": "3,92,50,6"
+    }
+   ],
+   "points": [
+    "消す HDD を確かめてから始めます"
+   ],
+   "screen": {
+    "kind": "image",
+    "src": "assets/add-confirm.png",
+    "caption": "d5 の追加の確認。初期化する HDD と注意、シリアルと確認コードの入力欄が出ている"
+   }
+  },
+  {
+   "title": "追加が終わった構成",
+   "lines": [
+    {
+     "text": "始めると、kuramori が HDD を初期化して、パリティを計算し直します。"
+    },
+    {
+     "text": "この間もプールのファイルは使えます。組み込むときだけ、共有の接続がいったん切れます。"
+    },
+    {
+     "text": "終わると「データ用の追加（d5）が終わりました」と出ます。",
+     "focus": "1,16,97,8"
+    },
+    {
+     "text": "データ用は 4 台から 5 台になりました。",
+     "focus": "3,37,94,4"
+    },
+    {
+     "text": "一覧に d5 が加わっています。データ用の台数に上限はありません。",
+     "focus": "3,79,94,9"
+    }
+   ],
+   "points": [
+    "中のファイルはそのままで、データ用が増えます"
+   ],
+   "screen": {
+    "kind": "image",
+    "src": "assets/add-done.png",
+    "caption": "追加が終わった「構成」の画面。データ用 5 台、パリティ用 1 台"
+   }
+  },
+  {
+   "title": "容量が増える",
+   "lines": [
+    {
+     "text": "「状態」の画面を開くと、HDD が 6 台並んでいます。",
+     "focus": "2,35,96,63"
+    },
+    {
+     "text": "全体の容量は 11 TB から 15 TB に増えました。",
+     "focus": "3,29,35,5"
+    },
+    {
+     "text": "右端が、追加した d5 です。まだ何も入っていません。",
+     "focus": "78,34,19,32"
+    },
+    {
+     "text": "どの HDD に入るかを気にせず、同じフォルダに保存を続けられます。"
+    },
+    {
+     "text": "追加した分も、HDD が 1 台故障したときに復元できます。",
+     "focus": "1,9,97,12"
+    }
+   ],
+   "points": [
+    "追加した分も、1 台の故障から復元できます"
+   ],
+   "screen": {
+    "kind": "image",
+    "src": "assets/add-home.png",
+    "caption": "追加の後の「状態」の画面。d5 が加わり、全体が 15.0 TB になっている"
+   }
+  },
+  {
+   "title": "開いているファイルがあるとき",
+   "lines": [
+    {
+     "text": "追加は、条件がそろっていないと始まりません。"
+    },
+    {
+     "text": "たとえば、PC で写真を開いたままにしていると、そのファイルの名前が出ます。",
+     "focus": "1,4,97,14"
+    },
+    {
+     "text": "ファイルを閉じるか、共有の接続を切ってから、もう一度始めます。",
+     "focus": "3,10,70,7"
+    },
+    {
+     "text": "このとき、構成は何も変わっていません。",
+     "focus": "1,33,97,65"
+    }
+   ],
+   "points": [
+    "使っている最中のファイルがあれば、始めません"
+   ],
+   "screen": {
+    "kind": "image",
+    "src": "assets/add-open-file.png",
+    "caption": "開いているファイルがあるので追加を始められないことを示す画面"
+   }
+  },
+  {
+   "title": "失敗したら元の構成に戻る",
+   "lines": [
+    {
+     "text": "途中で失敗することもあります。この例では、HDD の初期化に失敗しました。",
+     "focus": "1,14,97,9"
+    },
+    {
+     "text": "kuramori は追加をやめて、元の構成に戻します。",
+     "focus": "1,14,70,6"
+    },
+    {
+     "text": "画面には、次にすることと、追加しようとした HDD を抜いてよいことが出ます。",
+     "focus": "3,23,94,19"
+    },
+    {
+     "text": "新しい構成の計算が終わる前なら、自分で「中止して、元に戻す」こともできます。"
+    },
+    {
+     "text": "元の 4 台と中のファイルは、そのまま使えます。",
+     "focus": "1,44,97,54"
+    }
+   ],
+   "points": [
+    "失敗したときは、元の構成に戻ります"
+   ],
+   "screen": {
+    "kind": "image",
+    "src": "assets/add-failed.png",
+    "caption": "追加に失敗して元の構成に戻った画面。原因、次にすること、抜いてよい HDD が出ている"
+   }
+  },
+  {
+   "title": "データ用を取り外す",
+   "lines": [
+    {
+     "text": "古い HDD を外したいときは、一覧の「取り外す」を押します。ここでは d3 を外します。",
+     "focus": "2,11,60,13"
+    },
+    {
+     "text": "d3 のファイルは残りのデータ用に移すので、移す量と空きが出ます。",
+     "focus": "3,33,35,8"
+    },
+    {
+     "text": "空きが足りなければ、始めずに、必要な容量を示します。",
+     "focus": "3,33,35,8"
+    },
+    {
+     "text": "移している間は、ファイルを開けますが、保存や削除はできません。",
+     "focus": "3,41,94,12"
+    },
+    {
+     "text": "確認コードを入力すると、取り外しが始まります。",
+     "focus": "3,80,50,18"
+    }
+   ],
+   "points": [
+    "ファイルを残りの HDD に移してから外します"
+   ],
+   "screen": {
+    "kind": "image",
+    "src": "assets/remove-confirm.png",
+    "caption": "d3 の取り外しの確認。移す量、ほかのデータ用の空き、注意が出ている"
+   }
+  },
+  {
+   "title": "取り外しが終わる",
+   "lines": [
+    {
+     "text": "移し終えて、パリティの計算も成功すると、取り外しの完了です。",
+     "focus": "1,16,97,7"
+    },
+    {
+     "text": "外した HDD は抜いてよいことと、どの HDD かが出ます。",
+     "focus": "1,22,97,9"
+    },
+    {
+     "text": "一覧から d3 が消えています。移したファイルは、同じフォルダの同じ名前で開けます。",
+     "focus": "3,44,94,54"
+    },
+    {
+     "text": "元のファイルを消すのは、新しい構成の計算が成功した後です。"
+    }
+   ],
+   "points": [
+    "抜いてよい HDD を画面で示します"
+   ],
+   "screen": {
+    "kind": "image",
+    "src": "assets/remove-done.png",
+    "caption": "d3 の取り外しが終わった画面。外した HDD を抜いてよいと表示している"
+   }
+  },
+  {
+   "title": "パリティ用を増やす",
+   "lines": [
+    {
+     "text": "パリティ用も増やせます。ここでは、もう 1 台を parity2 として追加しました。",
+     "focus": "1,16,97,8"
+    },
+    {
+     "text": "これで、2 台が同時に故障しても復元できます。",
+     "focus": "3,36,90,5"
+    },
+    {
+     "text": "パリティ用は 6 台まで増やせて、取り外しや入れ替えもできます。",
+     "focus": "3,78,94,20"
+    },
+    {
+     "text": "パリティ用を変えている間は、ファイルを開くことだけができます。"
+    },
+    {
+     "text": "データ用より小さい HDD は、パリティ用にできません。"
+    }
+   ],
+   "points": [
+    "パリティ用の台数まで、同時の故障に備えられます"
+   ],
+   "screen": {
+    "kind": "image",
+    "src": "assets/parity-done.png",
+    "caption": "パリティ用を 2 台にした画面。復元できる台数が 2 台になっている"
+   }
+  },
+  {
+   "title": "パリティ用が欠けているとき",
+   "lines": [
+    {
+     "text": "次は、parity2 が抜けたまま、データ用を追加しようとした場面です。",
+     "focus": "3,90,94,8"
+    },
+    {
+     "text": "追加は始まらず、「parity2 が欠けています」と出ます。",
+     "focus": "1,3,97,7"
+    },
+    {
+     "text": "欠けたまま構成を変えると、故障に備える情報が足りないまま進むことになります。"
+    },
+    {
+     "text": "先に、つなぎ直して「交換」の画面で戻ったことを確認するか、別の HDD に交換します。",
+     "focus": "3,8,94,7"
+    }
+   ],
+   "points": [
+    "パリティ用がそろうまで、構成は変えられません"
+   ],
+   "screen": {
+    "kind": "image",
+    "src": "assets/parity-missing.png",
+    "caption": "parity2 が欠けているので追加を断った画面。一覧の parity2 は「マウントされていない」"
+   }
+  },
+  {
+   "title": "まとめ",
+   "lines": [
+    {
+     "text": "最後に、まとめます。今は、作り直さずに、HDD や SSD を追加して NAS の容量を増やせます。",
+     "focus": "a"
+    },
+    {
+     "text": "ただし、本物の HDD と Raspberry Pi 4 では、まだ動かしていません。",
+     "focus": "b"
+    },
+    {
+     "text": "画面は、初期化や HDD をまとめるソフトなどを、代わりのプログラムにして撮りました。",
+     "focus": "b"
+    },
+    {
+     "text": "停電や、USB のつなぎ先を変えたときの動きも、実機では確かめていません。",
+     "focus": "b"
+    },
+    {
+     "text": "取り外しでファイルを移すとき、拡張属性とアクセス制御の一覧（ACL）は引き継ぎません。",
+     "focus": "c"
+    },
+    {
+     "text": "ファイル修復用の lost+found フォルダも移さないので、必要なら先に取り出してください。",
+     "focus": "c"
+    },
+    {
+     "text": "実機での確認が済むまで、大事なデータは入れないでください。",
+     "focus": "b"
+    }
+   ],
+   "points": [
+    "HDD や SSD を追加して、NAS の容量を増やせます",
+    "本物の機器での確認は、まだです"
+   ],
+   "screen": {
+    "kind": "html",
+    "body": "<style>*{box-sizing:border-box}body{font-family:sans-serif;color:#17202b;margin:0;padding:20px;background:#fff}.r{display:flex;gap:16px}.c{flex:1;border:2px solid #cfd8e3;border-radius:10px;padding:18px;background:#f3f5f8}.c h3{margin:0 0 10px;font-size:22px}.c p{margin:0;font-size:18px;line-height:1.7}.bad{border-color:#b02a24;background:#fbe7e6}.ok{border-color:#1e6b4c;background:#e4f2ea}.w{border-color:#8a5a00;background:#fcefd9}@media(max-width:560px){.r{flex-direction:column}.c h3{font-size:18px}.c p{font-size:15px}}</style><div class='r'><div class='c ok' data-k='a'><h3>できるようになったこと</h3><p>中のファイルはそのままで、HDD・SSD を追加する<br>データ用の取り外し<br>パリティ用を増やして、同時の故障に備える</p></div><div class='c w' data-k='b'><h3>まだ確かめていないこと</h3><p>本物の HDD と Raspberry Pi 4 での動作<br>停電、USB のつなぎ先の変更<br>画面は代わりのプログラムで撮ったもの</p></div><div class='c w' data-k='c'><h3>取り外しで引き継がないもの</h3><p>拡張属性<br>アクセス制御の一覧（ACL）<br>lost+found フォルダ</p></div></div>",
+    "caption": "できるようになったこと、まだ確かめていないこと、引き継がないもの"
+   }
+  }
+ ]
+}
