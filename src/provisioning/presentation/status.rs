@@ -38,7 +38,12 @@ fn pool_advice(desk: &Desk) -> Outcome<Vec<Advice>> {
     let states = pool.states()?;
     let replacing = |slot| reasons.reasons.iter().any(|r| matches!(r, PoolReason::Replacing { slot: s, .. } if *s == slot));
     let mut all = vec![];
-    let absent: Vec<_> = states.iter().filter(|(_, s)| !s.is_ready()).map(|(s, _)| *s).collect();
+    let mut absent: Vec<_> = states.iter().filter(|(_, s)| !s.is_ready()).map(|(s, _)| *s).collect();
+    // 交換して復元がまだの HDD は、接続されていても中身が無いので、欠けに数える。
+    if !absent.is_empty() {
+        let unrestored: Vec<_> = states.iter().map(|(s, _)| *s).filter(|s| replacing(*s) && !absent.contains(s)).collect();
+        absent.extend(unrestored);
+    }
     let parity = states.iter().filter(|(s, _)| s.is_parity()).count();
     let spare = parity.saturating_sub(absent.len());
     let names = absent.iter().map(|s| s.name()).collect::<Vec<_>>().join("、");

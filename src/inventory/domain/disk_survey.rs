@@ -27,7 +27,7 @@ pub enum Mark {
     LooksLike(DiskSlot),
     /// 対応表の無い Pi に接続された、前の NAS の HDD。
     OldNas,
-    /// 以前の交換で外した HDD。
+    /// 以前に交換や取り外しで外した HDD。
     Removed { slot: DiskSlot, replacement_id: String },
 }
 

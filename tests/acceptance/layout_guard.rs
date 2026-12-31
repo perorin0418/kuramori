@@ -10,6 +10,8 @@ use kuramori::journal::domain::operation_record::OperationKind;
 use kuramori::provisioning::domain::layout_change::{ChangeKind, ChangeState};
 use kuramori::provisioning::domain::shared::{DiskCapacity, DiskSlot};
 use kuramori::recovery::domain::disk_replacement::{CapacityRange, ReplacementState};
+use kuramori::foundation::presentation::screen::Desk;
+use kuramori::provisioning::presentation::status::advice;
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
 
@@ -361,4 +363,21 @@ fn status_names_the_missing_parity_disk() {
     println!("実際: 説明={at:?}");
     assert!(todo.contains("parity2 が戻るまで") && todo.contains("1 台まで"), "{todo}");
     assert!(!todo.contains("parity1 が戻る"), "{todo}");
+}
+
+/// 交換して復元がまだの HDD は、欠けに数えて、備えられる台数を示す。
+#[test]
+fn status_counts_the_unrestored_disk_as_missing() {
+    let w = World::built();
+    add_parity(&w);
+    files(&w, 8);
+    begin_missing(&w, "d1", "sdg", 3 * TB);
+    initialize(&w, "sdg");
+    w.unplug(&w.name_of("d2"));
+    w.pool().inspect().unwrap();
+    let desk = Desk { env: w.env(), jobs: Default::default(), host: String::new() };
+    let text: Vec<String> = advice(&desk).unwrap().into_iter().map(|a| a.data).collect();
+    println!("実際: 説明={text:?}");
+    let text = text.join("\n");
+    assert!(text.contains("もう 1 台故障すると") && !text.contains("台の故障までは復元できます"), "{text}");
 }
