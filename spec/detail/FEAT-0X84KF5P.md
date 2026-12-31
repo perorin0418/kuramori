@@ -1,7 +1,7 @@
 ---
 format: sdh/detail@1
 derives_from:
-  - { id: FEAT-0X84KF5P-ADD-DATA, blob: ba97c758f27f832a31656f361d76dfd5ff7e2fb2 }
+  - { id: FEAT-0X84KF5P-ADD-DATA, blob: caa6ba684adfeb1d884c1926769d07cbf0a14df4 }
 ---
 # データ用の追加の詳細
 

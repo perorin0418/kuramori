@@ -18,7 +18,7 @@ requirements:
       elements: [LayoutChange, INV-0X82DCTM-NEW-DISK-ID]
       flows: [FLOW-0001-DISK-IDENTITY]
   - id: REQ-0X84KF5P-03-POOL
-    ears: "追加する HDD の初期化と新しい構成の sync が成功したとき、システムはその HDD を /srv/pool に組み込んで対応表に登録し、それまでは利用者のファイルをその HDD に保存してはならず、初期化か新しい構成の sync の段階でその HDD が抜けるか読めなくなったときは、欠けとせず、それを使う段階の失敗として中止しなければならない"
+    ears: "追加する HDD の初期化と新しい構成の sync が成功したとき、システムはその HDD を /srv/pool に組み込んで対応表に登録し、それまでは利用者のファイルをその HDD に保存してはならず、新しい構成の sync が成功する前にその HDD が抜けるか読めなくなったとき（確認し直しを待っている間を含む）は、欠けとせず、それを使う段階の失敗として中止しなければならない"
     rationale: "人から聞いた（STORY-0X810RQ8-ADD-DISK の問い）：初期化の間はプールを使え、組み込むときだけ短時間切断する"
     touches:
       context: provisioning
