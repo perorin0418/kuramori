@@ -104,7 +104,7 @@ relations:
     downstream: protection
     pattern: customer-supplier
     carries: [StorageLayout, SyncHold, DiskHealth]
-    rationale: "AI が決めた：マウントされているべき HDD の一覧は、構成だけで判定する。1 台でも欠けていれば sync しない。最初の sync、動作の試験の合否の判定、タイマーの有効化は、点検と停止を必ず通すように protection が行い、provisioning は SnapRAID の設定ファイルの作成までを行う。ストーリー STORY-0X810RQ8-ADD-DISK から：構成の変更は provisioning が行う。変更の間の sync の停止と、変更の後のパリティの計算は protection が行う。依存を 1 方向にするため、その口（ポート）は provisioning が持ち、protection が実装する。口をつないだ構成の変更のサービスは protection の factory が組み立て、起動の処理と画面はそれを使う。recovery も、provisioning のサービスをこの factory で得る。始める前に必要な、sync の停止と実行中の sync・scrub・復元の状態も、同じ口で受け取る。故障の兆候、変更の中の sync の結果、停止の解除の依頼も同じ口で扱い、件数の上限から除くファイル（中身の一致を確認して移したファイル、中止で削除した記録のあるコピー）は、この口で protection に渡し、protection は削除に数える変更からこれらだけを除く。構成の変更の画面は、停止の状態と見送り一覧を同じ画面に示すため protection が持ち、provisioning の構成の変更のサービスを呼ぶ"
+    rationale: "AI が決めた：マウントされているべき HDD の一覧は、構成だけで判定する。1 台でも欠けていれば sync しない。最初の sync、動作の試験の合否の判定、タイマーの有効化は、点検と停止を必ず通すように protection が行い、provisioning は SnapRAID の設定ファイルの作成までを行う。ストーリー STORY-0X810RQ8-ADD-DISK から：構成の変更は provisioning が行う。変更の間の sync の停止と、変更の後のパリティの計算は protection が行う。依存を 1 方向にするため、その口（ポート）は provisioning が持ち、protection が実装する。口をつないだ構成の変更のサービスは protection の factory が組み立て、起動の処理と画面はそれを使う。recovery も、provisioning のサービスをこの factory で得る。始める前に必要な、sync の停止と実行中の sync・scrub・復元の状態も、同じ口で受け取る。故障の兆候、変更の中の sync の結果、停止の解除の依頼も同じ口で扱い、件数の上限から除くファイル（中身の一致を確認して移したファイル、中止で削除した記録のあるコピー）は、この口で protection に渡し、protection は削除に数える変更からこれらだけを除く。中止の中で、SnapRAID の記録に設定に無い HDD が残っているかの問い合わせも、この口で行う。構成の変更の中の sync には、中止の指示を保存するファイルのパスを渡し、そのファイルが作られたら protection が実行中の SnapRAID を止めて、その回を取り消しとして終える。構成の変更の画面は、停止の状態と見送り一覧を同じ画面に示すため protection が持ち、provisioning の構成の変更のサービスを呼ぶ"
   - id: REL-0014-LAYOUT-RECOVER
     upstream: provisioning
     downstream: recovery

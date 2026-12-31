@@ -184,7 +184,7 @@ impl Runner {
         (order.writing)()?;
         let report = match snapraid::run_change(&self.env, order.flags, "sync", order.stop) {
             // 人の中止で止めた sync は、失敗にしない。
-            Err(_) if order.stop.is_some_and(std::path::Path::exists) => return Ok(RunState::Stopped),
+            Err(_) if order.stop.is_some_and(std::path::Path::exists) => return Ok(RunState::Cancelled),
             report => report?,
         };
         if !report.ok() {

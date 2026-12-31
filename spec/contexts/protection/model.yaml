@@ -45,8 +45,8 @@ aggregates:
       - { name: passTest, from: [testing], to: enabled }
   - name: SyncRun
     root: SyncRun
-    states: [checking, skipped, held, running, succeeded, failed]
-    terminal: [skipped, held, succeeded, failed]
+    states: [checking, skipped, held, running, succeeded, failed, cancelled]
+    terminal: [skipped, held, succeeded, failed, cancelled]
     invariants:
       - id: INV-0303-PRECHECK
         statement: "sync と scrub は、始める前に、停止の理由が無いこと、構成のすべての HDD（構成の変更の中では、その段階の構成の HDD）が正しい UUID とマウント先でマウントされていること、POL-0302 で停止にする兆候が無いことを、この順で点検する。停止の理由があるか、兆候で停止にしたときは held、HDD の欠けか UUID の違いは skipped、点検できなければ failed で終わり、SnapRAID を実行しない。実行の直前に、停止の理由とマウントをもう一度確認する。構成の変更の中の sync は、構成の変更中の停止と、変更の中で最後に確認を受けた表示にある兆候があっても実行する（INV-0X82DCT0-CHANGE-SYNC）"
@@ -73,7 +73,7 @@ aggregates:
         statement: "SnapRAID が安全のために異常終了したとき、強制するオプション（--force-empty・--force-zero・--force-uuid・--force-full）を自動で付けない。失敗とし、原因と、端末で行う手順を画面に示す。例外は構成の変更の中の sync（中止の後の元の構成の sync を含む）で、確認した変更の内容と、provisioning から構成と一緒に受け取る変更の進行状態から要ると決まるもの（新しいパリティの全体の計算と、中止で元の構成に戻すときに書き換え始めていた段の計算し直しの --force-full（残していたパリティも計算し直す）、取り外しと確認した内容で空になるデータ用の HDD と、中止で SnapRAID の記録から外す追加データ用の HDD の --force-empty）だけを付ける"
         rationale: "STORY-0001 に残した手順書の要点から：強制のオプションは、原因を説明し、了承を得てから使う。人から聞いた（STORY-0X810RQ8-ADD-DISK の問い）：パリティ用が欠けている間は構成の変更を始めず、修復するか置き換えてから行う。実物の SnapRAID で確かめた：--force-full と --force-empty が無いと変更の sync は異常終了する。変更で UUID が変わる HDD は 1 回に 1 台までなので --force-uuid は付けない（UUID の扱いは実機で確かめる）。欠けたパリティ用が設定にあるままの sync は、パリティのファイルを開けずに失敗する。変更の途中で欠けた場合は、欠けを見つけた時点か sync の失敗で中止し、欠けたパリティ用を交換するか、つなぎ直して画面で戻ったことを確認するまで中止は完了しない"
       - id: INV-0308-RECORD
-        statement: "sync と scrub の終わり方（成功・見送り・停止・失敗）ごとに、1 回につき 1 件を journal に渡す。実行ごとの ID を始める前に保存し、電源が切れて終わらなかったものは、次に起動したときに同じ ID で失敗として渡す"
+        statement: "sync と scrub の終わり方（成功・見送り・停止・失敗。構成の変更の中の sync を人の中止で途中で止めたときは取り消し）ごとに、1 回につき 1 件を journal に渡す。実行ごとの ID を始める前に保存し、電源が切れて終わらなかったものは、次に起動したときに同じ ID で失敗として渡す"
         rationale: "人から聞いた（STORY-0001 の問い）：失敗したら画面とログに必ず残す"
     commands:
       - { name: skip, from: [checking], to: skipped }
@@ -83,6 +83,7 @@ aggregates:
       - { name: failCheck, from: [checking], to: failed }
       - { name: succeed, from: [running], to: succeeded }
       - { name: fail, from: [running], to: failed }
+      - { name: cancel, from: [running], to: cancelled }
   - name: ScrubRun
     root: ScrubRun
     states: [checking, skipped, held, running, succeeded, failed]

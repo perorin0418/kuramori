@@ -995,6 +995,16 @@ fn ac_0x84kf51_37_replace_data_while_aborting() {
 /// AC-0X84KF51-41-REUSE：追加しようとして中止になった HDD は切り離され、欠けた d2 の交換先に使える。予備の HDD はこの 1 台だけ。
 #[test]
 fn ac_0x84kf51_41_added_disk_as_replacement() {
+    added_as_replacement(None);
+}
+
+/// AC-0X84KF51-41-REUSE：追加しようとした HDD を別の端子に差し直して交換先にしても、抜いてよいとは表示しない。
+#[test]
+fn ac_0x84kf51_41_added_disk_moved_port() {
+    added_as_replacement(Some("2-4.1"));
+}
+
+fn added_as_replacement(port: Option<&str>) {
     let w = World::built();
     let before = files(&w, 8);
     assert!(w.sync().is_success());
@@ -1006,6 +1016,9 @@ fn ac_0x84kf51_41_added_disk_as_replacement() {
     w.clear_hooks();
     w.pool().inspect().unwrap();
     w.replacement().begin(slot("d2")).unwrap();
+    if let Some(port) = port {
+        w.edit("sdf", |d| d.port = port.into());
+    }
     initialize(&w, "sdf");
     restore(&w);
     change(&w).inspect().unwrap();

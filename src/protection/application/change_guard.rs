@@ -96,7 +96,7 @@ impl Guard for ChangeGuard {
             RunState::Skipped(_) => SyncResult::Failed(Problem::new("確認した一覧に無い変更があるので、sync しませんでした。", "一覧を確認してください。")),
             RunState::Held { reason, next } => SyncResult::Failed(Problem::new(reason, next)),
             RunState::Failed { why, .. } => SyncResult::Failed(why),
-            RunState::Stopped => SyncResult::Failed(Problem::new("人が中止しました。", "")),
+            RunState::Cancelled => SyncResult::Failed(Problem::new("人が中止しました。", "")),
         }
     }
 }

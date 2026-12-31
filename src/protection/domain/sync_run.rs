@@ -24,7 +24,7 @@ pub enum RunState {
     Held { reason: String, next: String },
     Failed { why: Problem, files: Vec<String> },
     /// 構成の変更の人の中止で、途中で止めた。
-    Stopped,
+    Cancelled,
 }
 
 impl From<Problem> for RunState {
@@ -40,7 +40,7 @@ impl RunState {
             Self::Skipped(_) => OperationOutcome::Skipped,
             Self::Held { .. } => OperationOutcome::Held,
             Self::Failed { .. } => OperationOutcome::Failed,
-            Self::Stopped => OperationOutcome::Cancelled,
+            Self::Cancelled => OperationOutcome::Cancelled,
         }
     }
 
@@ -62,13 +62,13 @@ impl RunState {
             Self::Skipped(SyncSkip::NotConfirmed(files)) => format!("確認した一覧に無い変更が {} 件あります。", files.len()),
             Self::Held { reason, .. } => format!("{reason}。"),
             Self::Failed { why, .. } => why.cause.clone(),
-            Self::Stopped => "人が中止したので、止めました。".into(),
+            Self::Cancelled => "人が中止したので、止めました。".into(),
         }
     }
 
     pub fn next(&self) -> String {
         match self {
-            Self::Succeeded { .. } | Self::Stopped => String::new(),
+            Self::Succeeded { .. } | Self::Cancelled => String::new(),
             Self::Skipped(SyncSkip::Missing(_)) => "HDD の接続と電源を確認し、画面の「交換」を開いてください。".into(),
             Self::Skipped(SyncSkip::TooMany { .. }) => {
                 "画面の「状態」で一覧を確認してください。間違って消したものがあれば「復元」、意図した変更なら「1 回だけ通す」を選んでください。".into()

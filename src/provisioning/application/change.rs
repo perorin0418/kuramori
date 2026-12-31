@@ -948,7 +948,12 @@ impl Change {
         }
         // 中止を待つ間に、欠けた HDD の交換先にした HDD は、抜いてよいと示さない。
         let register = self.register()?;
-        if c.new_disk.as_ref().is_some_and(|new| register.disks.values().any(|d| d.identity == new.identity)) {
+        // 別の端子に差し直すと接続位置と by-id が変わるので、型番・シリアル・容量で比べる。
+        let same = |new: &crate::inventory::domain::disk_survey::SurveyedDisk| {
+            let key = (&new.identity.model, &new.identity.serial, new.identity.capacity);
+            register.disks.values().any(|d| (&d.identity.model, &d.identity.serial, d.identity.capacity) == key)
+        };
+        if c.new_disk.as_ref().is_some_and(same) {
             c.unplug = None;
         }
         let _ = store::remove(&self.abort_path());
