@@ -233,6 +233,16 @@ acceptance:
     given: "欠けた parity2 をつなぎ直して、画面で戻ったことを確認していない"
     when: "データ用の追加を始める"
     then: "始まらず、画面で戻ったことを確認するか交換するよう案内される"
+  - id: AC-0X84KF51-40-BLIP
+    requirement: REQ-0X84KF51-05-ABORT
+    given: "新しい構成の sync 中に parity2 が欠けて中止になり、元の構成に戻す前に parity2 がつながり直した"
+    when: "点検を実行する"
+    then: "中止中のままになり、画面で戻ったことを確認するか交換すると、中止の完了になる"
+  - id: AC-0X84KF51-41-REUSE
+    requirement: REQ-0X84KF51-05-ABORT
+    given: "d5 の追加の新しい構成の sync 中に d2 が欠けて中止になった。予備の HDD は、追加しようとした HDD だけがある"
+    when: "追加しようとした HDD を d2 の交換先に選び、復元を終える"
+    then: "中止の完了になり、元からあるファイルのハッシュ値は変わらず、その HDD を抜いてよいとは表示しない"
   - id: AC-0X84KF51-30-MOVED
     requirement: REQ-0X84KF51-07-HOLDS
     given: "取り外しで件数の上限より多いファイルを移し、ほかに削除と書き換えは無い"

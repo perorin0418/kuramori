@@ -162,7 +162,12 @@ pub fn write_keep_file(env: &Env, slot: DiskSlot) -> Outcome<()> {
     if slot.is_parity() {
         return Ok(());
     }
-    let path = env.paths.disk(&slot.name()).join(keep_name(slot));
+    write_keep_file_in(&env.paths.disk(&slot.name()), slot)
+}
+
+/// `folder` に番兵ファイルを作る。内容と更新時刻は、割り当て名だけで決まる。
+pub fn write_keep_file_in(folder: &std::path::Path, slot: DiskSlot) -> Outcome<()> {
+    let path = folder.join(keep_name(slot));
     let content = format!("kuramori {slot}\nこのファイルは消さないでください。{slot} のファイルをすべて削除しても sync できるようにするためのものです。\n");
     // 2020-01-01T00:00:00 UTC に、割り当て名ごとの秒とナノ秒を足す。
     let n = u64::from(slot.number()) + 1;

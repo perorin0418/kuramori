@@ -991,3 +991,87 @@ fn ac_0x84kf51_37_replace_data_while_aborting() {
     assert_eq!(unchanged(&w, &before), before.len());
     assert!(w.sync().is_success());
 }
+
+/// AC-0X84KF51-41-REUSE：追加しようとして中止になった HDD は切り離され、欠けた d2 の交換先に使える。予備の HDD はこの 1 台だけ。
+#[test]
+fn ac_0x84kf51_41_added_disk_as_replacement() {
+    let w = World::built();
+    let before = files(&w, 8);
+    assert!(w.sync().is_success());
+    let id = add(&w, ChangeKind::AddData, 3 * TB);
+    lose_in_new_sync(&w, 2, "d2");
+    let result = text_of(change(&w).run(&id));
+    println!("実際: 結果={result}、状態={}", now(&w).state.label());
+    assert_eq!(now(&w).state, ChangeState::Aborting);
+    w.clear_hooks();
+    w.pool().inspect().unwrap();
+    w.replacement().begin(slot("d2")).unwrap();
+    initialize(&w, "sdf");
+    restore(&w);
+    change(&w).inspect().unwrap();
+    report(&w, "交換の後");
+    println!("実際: 状態={}、中身={}/{}", now(&w).state.label(), unchanged(&w, &before), before.len());
+    println!("実際: 抜いてよい={:?}", now(&w).unplug);
+    assert_eq!(now(&w).state, ChangeState::Aborted);
+    assert_eq!(now(&w).unplug, None);
+    assert_eq!(unchanged(&w, &before), before.len());
+    assert!(w.sync().is_success());
+}
+
+/// AC-0X84KF51-40-BLIP：新しい構成の sync 中に欠けたパリティ用が、元に戻す前につながり直しても、画面で確認するまで中止を完了しない。
+#[test]
+fn ac_0x84kf51_40_parity_blip_needs_confirm() {
+    let w = World::built();
+    two_parity(&w);
+    let before = files(&w, 8);
+    plug(&w, "sdg", "NEW1", TB);
+    let id = confirmed(&w, ChangeKind::AddData, None, Some("sdg"));
+    let name = w.name_of("parity2");
+    w.on("mkfs.xfs", 1, move |w| {
+        let name = name.clone();
+        w.on(" sync", 1, move |w| {
+            w.unplug(&name);
+            let name = name.clone();
+            // 欠けを調べた後の、最初の切り離しでつながり直す。
+            w.on("umount", 1, move |w| {
+                w.replug(&name);
+                None
+            });
+            Some(fail(1, "snapraid: error"))
+        });
+        None
+    });
+    run(&w, &id);
+    w.clear_hooks();
+    w.pool().inspect().unwrap();
+    change(&w).inspect().unwrap();
+    let missing = w.pool().missing().unwrap();
+    println!("実際: 状態={}、欠け={missing:?}", now(&w).state.label());
+    assert_eq!(now(&w).state, ChangeState::Aborting);
+    assert_eq!(missing, vec![slot("parity2")]);
+    w.health().check().unwrap();
+    w.replacement().confirm_returned(&w.health().last().unwrap().id).unwrap();
+    change(&w).inspect().unwrap();
+    report(&w, "確認の後");
+    println!("実際: 状態={}、中身={}/{}", now(&w).state.label(), unchanged(&w, &before), before.len());
+    assert_eq!(now(&w).state, ChangeState::Aborted);
+    assert_eq!(unchanged(&w, &before), before.len());
+}
+
+/// AC-0X84KF6F-17-WAITGONE：移す前の sync の確認し直しを待っている間に、取り外す d1 が欠けたら中止する。
+#[test]
+fn ac_0x84kf6f_17_target_lost_while_reconfirming() {
+    let w = World::built();
+    files(&w, 8);
+    assert!(w.sync().is_success());
+    let id = confirmed(&w, ChangeKind::RemoveData, Some("d1"), None);
+    w.edit(&w.name_of("d2"), |d| d.smart.reallocated = 80);
+    run(&w, &id);
+    assert_eq!(now(&w).state, ChangeState::Reconfirming);
+    w.unplug(&w.name_of("d1"));
+    w.pool().inspect().unwrap();
+    change(&w).inspect().unwrap();
+    report(&w, "点検の後");
+    println!("実際: 状態={}、理由={:?}", now(&w).state.label(), now(&w).reason);
+    assert_eq!(now(&w).state, ChangeState::Aborting);
+}

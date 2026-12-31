@@ -20,6 +20,8 @@ pub struct StorageLayout {
     /// 取り外すデータ用。ファイルを移した後の sync では、空のフォルダを指して、SnapRAID に削除として反映させる。
     /// （SnapRAID は、ファイルの記録が残る HDD の行を削除すると、content を読めない。）
     pub emptied: Option<DiskSlot>,
+    /// `emptied` の HDD の代わりに、空のフォルダではなく、その HDD の番兵ファイルを写したフォルダを指す。
+    pub kept: bool,
 }
 
 impl StorageLayout {
@@ -30,7 +32,7 @@ impl StorageLayout {
             .iter()
             .map(|(slot, d)| (*slot, LayoutEntry { uuid: d.uuid.clone(), mount: format!("{disks_root}/{slot}") }))
             .collect();
-        Self { entries, evacuating: false, emptied: None }
+        Self { entries, evacuating: false, emptied: None, kept: false }
     }
 
     /// OS のディスクのほかに content ファイルを置く割り当て名（INV-0X84Z462-CONTENT-PLACE）。

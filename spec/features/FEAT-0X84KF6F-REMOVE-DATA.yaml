@@ -123,3 +123,8 @@ acceptance:
     given: "ファイルを移している途中で d3 が外れた"
     when: "点検を実行する"
     then: "中止し、残したコピーの一覧が表示され、d3 の交換を始められる"
+  - id: AC-0X84KF6F-17-WAITGONE
+    requirement: REQ-0X84KF6F-05-TARGETGONE
+    given: "ファイルを移し始める前の sync の確認し直しを待っている間に d3 が外れた"
+    when: "点検を実行する"
+    then: "確認を待たずに中止し、d3 の交換を案内する"

@@ -237,20 +237,13 @@ impl Pool {
         let states = self.watched(&plan.layout)?;
         let found: Vec<(DiskSlot, DiskState)> =
             states.into_iter().filter(|(s, st)| !st.is_ready() && !pool.is_detached(*s)).collect();
-        let new: Vec<&(DiskSlot, DiskState)> = found.iter().filter(|(s, _)| !pool.is_missing(*s)).collect();
+        let new: Vec<(DiskSlot, String)> = found
+            .iter()
+            .filter(|(s, _)| !pool.is_missing(*s))
+            .map(|(s, st)| (*s, format!("{s} が欠けています（{}）", st.describe())))
+            .collect();
         if !new.is_empty() {
-            let target = new.iter().map(|(s, _)| s.name()).collect::<Vec<_>>().join("、");
-            let reason =
-                new.iter().map(|(s, st)| format!("{s} が欠けています（{}）", st.describe())).collect::<Vec<_>>().join("。");
-            // microSD に書けないときも、書き込みを止めるところまでは必ず進める（INV-0215）。
-            let run = self.journal.begin(OWNER, OperationKind::Pool, &target, &plan.id);
-            for (slot, _) in &new {
-                pool.add_missing(*slot);
-            }
-            let saved = store::save(&self.path(), &pool);
-            let switched = self.switch(&plan, Some(&pool));
-            self.journal.finish(OWNER, &run?, OperationOutcome::Restricted, missing_ending(&reason))?;
-            saved.and(switched)?;
+            self.restrict(&plan, &mut pool, &new)?;
         }
         self.try_remount(&plan.layout, &found)?;
         // 読めない間は、読み取り専用にすることだけを行い、書き込みできる状態には変えない。
@@ -261,6 +254,37 @@ impl Pool {
             return Err(p);
         }
         Ok(found.into_iter().map(|(s, _)| s).collect())
+    }
+
+    /// 構成の変更が見つけた欠けを、読み取り専用の理由に残す。点検より前に HDD が戻っても、人の確認を待つ。
+    pub fn record_missing(&self, slots: &[DiskSlot]) -> Outcome<()> {
+        let _lock = self.lock()?;
+        let Some(plan) = self.plan()? else { return Ok(()) };
+        let mut pool = self.reasons()?;
+        let new: Vec<(DiskSlot, String)> = slots
+            .iter()
+            .filter(|s| plan.layout.entries.contains_key(s) && !pool.is_missing(**s))
+            .map(|s| (*s, format!("{s} が欠けています")))
+            .collect();
+        if new.is_empty() {
+            return Ok(());
+        }
+        self.restrict(&plan, &mut pool, &new)
+    }
+
+    /// 欠けを理由に加えて、読み取り専用にし、記録する。
+    fn restrict(&self, plan: &Plan, pool: &mut StoragePool, new: &[(DiskSlot, String)]) -> Outcome<()> {
+        let target = new.iter().map(|(s, _)| s.name()).collect::<Vec<_>>().join("、");
+        let reason = new.iter().map(|(_, why)| why.clone()).collect::<Vec<_>>().join("。");
+        // microSD に書けないときも、書き込みを止めるところまでは必ず進める（INV-0215）。
+        let run = self.journal.begin(OWNER, OperationKind::Pool, &target, &plan.id);
+        for (slot, _) in new {
+            pool.add_missing(*slot);
+        }
+        let saved = store::save(&self.path(), &*pool);
+        let switched = self.switch(plan, Some(pool));
+        self.journal.finish(OWNER, &run?, OperationOutcome::Restricted, missing_ending(&reason))?;
+        saved.and(switched)
     }
 
     /// 接続し直された HDD を、もう一度マウントしてみる。理由は、人が確認するまで残す。

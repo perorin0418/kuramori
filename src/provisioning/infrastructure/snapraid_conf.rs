@@ -11,6 +11,13 @@ use crate::provisioning::domain::storage_layout::{MOVING_PATTERN, StorageLayout}
 /// 取り外すデータ用の代わりに指す、空のフォルダ。
 const EMPTIED: &str = "/var/lib/kuramori/emptied-disk";
 
+/// 中止を待つ間、追加しようとしたデータ用の代わりに指す、番兵ファイルの写しを置くフォルダ。
+const KEPT: &str = "/var/lib/kuramori/kept-disk";
+
+pub fn kept_folder(env: &Env) -> std::path::PathBuf {
+    env.paths.at(KEPT)
+}
+
 pub fn render(env: &Env, layout: &StorageLayout) -> String {
     let at = |slot: &DiskSlot| layout.entries.get(slot).map(|e| e.mount.clone()).unwrap_or_default();
     let mut lines = vec![
@@ -26,7 +33,7 @@ pub fn render(env: &Env, layout: &StorageLayout) -> String {
     }
     lines.push(format!("content {}", text(&env.paths.at("/var/lib/snapraid/snapraid.content"))));
     lines.extend(layout.content_slots().iter().map(|s| format!("content {}/.snapraid.content", at(s))));
-    let emptied = text(&env.paths.at(EMPTIED));
+    let emptied = text(&env.paths.at(if layout.kept { KEPT } else { EMPTIED }));
     for slot in layout.entries.keys().filter(|s| s.is_data()) {
         let path = if Some(*slot) == layout.emptied { emptied.clone() } else { at(slot) };
         lines.push(format!("data {slot} {path}/"));
@@ -47,7 +54,7 @@ pub fn write(env: &Env, layout: &StorageLayout) -> Outcome<()> {
     let new = render(env, layout);
     let folder = env.paths.at("/var/lib/snapraid");
     std::fs::create_dir_all(&folder).map_err(|e| store::broken(&folder, &e.to_string()))?;
-    if layout.emptied.is_some() {
+    if layout.emptied.is_some() && !layout.kept {
         let empty = env.paths.at(EMPTIED);
         std::fs::create_dir_all(&empty).map_err(|e| store::broken(&empty, &e.to_string()))?;
     }

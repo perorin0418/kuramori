@@ -537,13 +537,10 @@ impl Change {
             }
             Err(p) => {
                 // ほかの HDD が欠けたことで失敗したときは、その HDD の交換を案内する理由にする。
-                let why = if self.abort_requested() {
-                    "人が中止しました。".to_string()
-                } else {
-                    match self.check_disks(&c) {
-                        Err(q) => format!("{}{}", q.cause, q.next),
-                        Ok(()) => p.cause.clone(),
-                    }
+                // 人の中止のときも呼んで、欠けを記録する。
+                let why = match self.check_disks(&c) {
+                    Err(q) => format!("{}{}", q.cause, q.next),
+                    Ok(()) => p.cause.clone(),
                 };
                 // 人の中止で止めた sync の失敗は、異常として示さない。
                 let aborted = self.abort_requested();
@@ -588,15 +585,20 @@ impl Change {
         Ok(())
     }
 
-    /// 対象のほかに欠けた HDD があれば、中止する。
+    /// 対象のほかに欠けた HDD があれば、中止する。見つけた欠けは、戻っても画面で確認するまで残す。
     fn check_disks(&self, c: &LayoutChange) -> Outcome<()> {
+        let missing = self.pool.missing()?;
+        // ファイルを移し終える前は、取り外すデータ用が読めなければ中止する。移し終えた後は、中止せず完了する。
+        let stage = if c.state == ChangeState::Reconfirming { c.resume_to } else { Some(c.state) };
+        let unmoved = c.kind == ChangeKind::RemoveData
+            && matches!(stage, Some(ChangeState::Confirmed | ChangeState::Preparing | ChangeState::Moving));
+        let lost: Vec<DiskSlot> = missing.iter().copied().filter(|s| *s != c.target || unmoved || s.is_parity()).collect();
+        self.pool.record_missing(&lost)?;
         if self.abort_requested() {
             return Err(Problem::new("人が中止しました。", ""));
         }
-        let missing = self.pool.missing()?;
         let next = |names: &str| format!("中止の後に、{names} をつなぎ直して「交換」の画面で戻ったことを確認するか、交換してください。");
-        // 移している間は、取り外す HDD も読めなければ中止する。移し終えた後は、中止せず完了する。
-        if c.state == ChangeState::Moving && missing.contains(&c.target) {
+        if unmoved && missing.contains(&c.target) {
             let name = c.target.name();
             return Err(Problem::new(format!("取り外す {name} が欠けたので、中止します。"), next(&name)));
         }
@@ -944,6 +946,11 @@ impl Change {
                 return Err(p);
             }
         }
+        // 中止を待つ間に、欠けた HDD の交換先にした HDD は、抜いてよいと示さない。
+        let register = self.register()?;
+        if c.new_disk.as_ref().is_some_and(|new| register.disks.values().any(|d| d.identity == new.identity)) {
+            c.unplug = None;
+        }
         let _ = store::remove(&self.abort_path());
         evacuation::forget_removed(&self.env, &c.id)?;
         c.finish_abort();
@@ -990,6 +997,8 @@ impl Change {
         }
         snapraid_conf::write(&self.env, &layout)?;
         let missing = self.pool.missing()?;
+        // つなぎ直しただけで sync しないように、欠けは、画面で確認するまで残す。
+        self.pool.record_missing(&missing)?;
         // 欠けた HDD があるか復元中なら sync できない。交換の復元で、直近の sync の内容に戻した後に sync する。
         if !missing.is_empty() || self.guard.held_for_recovery()? {
             if c.kind == ChangeKind::AddData && !c.new_uuid.is_empty() {
@@ -1022,23 +1031,17 @@ impl Change {
     }
 
     /// 中止が終わるまで、追加しようとしたデータ用を SnapRAID の設定に残す。記録にこのデータ用が残っていると、
-    /// 設定に無ければ欠けた HDD を復元できないので。マウントできなければ、空のフォルダを指す。
+    /// 設定に無ければ欠けた HDD を復元できないので。そのデータ用にあるのは番兵ファイルだけで、内容は割り当て名で決まるので、
+    /// microSD に作った写しを指す。HDD は切り離したままになり、欠けた HDD の交換先にも使える。
     fn keep_added(&self, c: &LayoutChange, original: &StorageLayout) -> Outcome<()> {
+        let folder = snapraid_conf::kept_folder(&self.env);
+        std::fs::create_dir_all(&folder).map_err(|e| store::broken(&folder, &e.to_string()))?;
+        disks::write_keep_file_in(&folder, c.target)?;
         let mut layout = original.clone();
         let mount = format!("{}/{}", disks_root(&self.env), c.target);
-        let entry = LayoutEntry { uuid: c.new_uuid.clone(), mount };
-        layout.entries.insert(c.target, entry.clone());
-        {
-            let _lock = self.pool.lock()?;
-            let build = self.build.current()?;
-            fstab::write(&self.env, &layout, build.map(|b| fstab::PoolRow { minfree: b.minfree, read_only: true }))?;
-            disks::prepare_mountpoint(&self.env, std::path::Path::new(&entry.mount))?;
-            let _ = disks::mount_disk(&self.env, &entry);
-        }
-        let single = StorageLayout { entries: [(c.target, entry)].into(), ..Default::default() };
-        if !disks::states(&self.env, &single)?.iter().all(|(_, s)| s.is_ready()) {
-            layout.emptied = Some(c.target);
-        }
+        layout.entries.insert(c.target, LayoutEntry { uuid: c.new_uuid.clone(), mount });
+        layout.emptied = Some(c.target);
+        layout.kept = true;
         snapraid_conf::write(&self.env, &layout)
     }
 
