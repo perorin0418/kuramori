@@ -1,6 +1,6 @@
 [package]
 name = "kuramori"
-version = "0.0.3"
+version = "0.0.4"
 edition = "2024"
 description = "容量の違う USB HDD をまとめ、1 台が故障しても復元できる NAS を、ブラウザーの画面から構築・運用・復元する"
 license = "MIT"

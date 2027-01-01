@@ -2,7 +2,7 @@
 
 use crate::confirmation::presentation::panel::Panel;
 use crate::foundation::domain::problem::{Outcome, Problem};
-use crate::foundation::presentation::html::{Html, Press, Tone, button, details, form, notice, section, submit, working};
+use crate::foundation::presentation::html::{Html, Press, Tone, button, details, form, hidden, notice, section, submit, working};
 use crate::foundation::presentation::screen::{Action, Desk};
 use crate::foundation::presentation::web::Form;
 use crate::html;
@@ -172,7 +172,7 @@ fn password(desk: &Desk, set: bool) -> Outcome<Html> {
             } else {
                 "パスワードを設定し、家の中の端末が /srv/pool のファイルを開き、保存・削除できるようになります。"
             },
-            extra: Html::none(),
+            extra: hidden("id", &waiting.id),
             about: None,
             cancel: "やめる",
         }

@@ -106,6 +106,22 @@ impl Browser {
         assert!(failed.is_none(), "{path}: {failed:?}");
     }
 
+    /// 画面に出たフォームの隠し項目に、利用者が入力する値を加えて送る。
+    pub(crate) fn send_shown_form(&self, url: &str, action: &str, typed: &[(&str, &str)]) {
+        let page = self.get(url);
+        let form = page.split_once(&format!(r#"action="{action}">"#)).unwrap_or_else(|| panic!("{action} のフォーム")).1;
+        let form = form.split_once("</form>").unwrap().0;
+        let quoted = |text: &str, key: &str| text.split_once(key).unwrap().1.split_once('"').unwrap().0.to_string();
+        let shown: Vec<(String, String)> = form
+            .split(r#"<input type="hidden" "#)
+            .skip(1)
+            .map(|input| (quoted(input, r#"name=""#), quoted(input, r#"value=""#)))
+            .collect();
+        let mut fields: Vec<(&str, &str)> = shown.iter().map(|(n, v)| (n.as_str(), v.as_str())).collect();
+        fields.extend_from_slice(typed);
+        self.ok(action, &fields);
+    }
+
     /// 「次にすること」の見出しを、上から順に返す。
     fn todo(&self) -> Vec<String> {
         let page = self.get("/");
@@ -476,7 +492,7 @@ fn builds_from_the_screen() {
         }
         let identity = &i.seen.identity;
         has(&b.see("/build"), &[&identity.model, &identity.serial, &identity.capacity.to_string(), "sudo kuramori code", "すべて消えます"]);
-        b.ok("/initialize/confirm", &[("id", &i.id), ("code", &w.code()), ("serial", &identity.serial)]);
+        b.send_shown_form("/build", "/initialize/confirm", &[("code", &w.code()), ("serial", &identity.serial)]);
     }
     has(&b.see("/build"), &["残す空き", "ユーザー名"]);
     let bad = b.post("/build/pool", &[("owner", "alice"), ("minfree", "abc")]);
@@ -513,9 +529,8 @@ fn replaces_from_the_screen() {
     b.ok("/survey/replace", &[]);
     has(&b.see("/replace"), &["交換用の HDD を選んでください", "必要な容量", "この HDD を使う", "SMALL", "では交換できません"]);
     b.ok("/replace/choose", &[("disk", &w.key("sdf"))]);
-    let id = w.init().current().unwrap().unwrap().id;
     has(&b.see("/replace"), &["N-sdf", "sudo kuramori code"]);
-    b.ok("/replace/initialize", &[("id", &id), ("code", &w.code()), ("serial", "N-sdf")]);
+    b.send_shown_form("/replace", "/replace/initialize", &[("code", &w.code()), ("serial", "N-sdf")]);
     has(&b.see("/replace"), &["復元を依頼する"]);
     b.ok("/replace/restore", &[]);
     has(&b.see("/replace"), &["交換した HDD だけに"]);

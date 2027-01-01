@@ -201,12 +201,16 @@ fn ac_0014_07_needs_the_code() {
 fn ac_0014_08_change_disconnects() {
     let (w, share) = real();
     share.with(|s| s.hold_session(PASSWORD));
-    set_password(&w, "atarashii-pass-2").unwrap();
+    let b = Browser::new(&w);
+    let new = "atarashii-pass-2";
+    b.ok("/share/password", &[("password", new), ("again", new)]);
+    let code = w.code();
+    b.send_shown_form("/share", "/share/password/confirm", &[("code", &code)]);
     let left = share.with(Smb::sessions);
     println!("実際: 残った接続={left}");
     assert_eq!(left, 0);
     assert_ne!(client(&share, PASSWORD, "ls"), 0);
-    assert_eq!(client(&share, "atarashii-pass-2", "ls"), 0);
+    assert_eq!(client(&share, new, "ls"), 0);
 }
 
 /// NT ハッシュ（UTF-16LE の MD4）。
