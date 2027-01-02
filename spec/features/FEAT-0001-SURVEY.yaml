@@ -2,7 +2,7 @@ format: sdh/feature@1
 id: FEAT-0001-SURVEY
 title: "HDD の調査と割り当て案"
 purpose: "NAS を管理する人のため。どの HDD に何が入っていて、どれをどの役割にするかを取り違えると、大事なデータを消去してしまう。HDD に書き込まずに調べ、割り当て案と一緒に示す。"
-stories: [STORY-0001]
+stories: [STORY-0001, STORY-0X810RQ8-ADD-DISK]
 requirements:
   - id: REQ-0001-01-LIST
     ears: "人が HDD の調査を始めたとき、システムは OS のディスク以外の HDD ごとに、型番・シリアル・容量・接続位置・接続速度・見つかったデータ・健康状態を示し、HDD に何も書き込んではならない"
@@ -29,8 +29,8 @@ requirements:
       flows: [FLOW-0001-DISK-IDENTITY]
       contracts: [ディスクを読み取り専用で調べるコマンド]
   - id: REQ-0001-04-CLASH
-    ears: "シリアルが空か重複する HDD があるとき、システムは取り違えのおそれがあることと、その HDD を初期化するには OS のディスクのほかに 1 台だけを接続する必要があることを示さなければならない"
-    rationale: "人から聞いた（STORY-0001 の問い）：1 台だけを接続した状態でなければ初期化しない"
+    ears: "シリアルが空か重複する HDD があるとき、システムは取り違えのおそれがあることと、構築か交換でその HDD を初期化するには OS のディスクのほかに 1 台だけを接続する必要があることを示さなければならない"
+    rationale: "人から聞いた（STORY-0001 の問い）：1 台だけを接続した状態でなければ初期化しない。人から聞いた（STORY-0X810RQ8-ADD-DISK の問い）：構成の変更では、使用中の HDD を外さずに初期化できるようにする"
     touches:
       context: inventory
       elements: [DiskSurvey, INV-0104-SERIAL-CLASH]

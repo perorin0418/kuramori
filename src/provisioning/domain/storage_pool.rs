@@ -12,6 +12,8 @@ pub enum PoolReason {
     Missing { slot: DiskSlot },
     /// 交換中。登録が済むまで、外す HDD をプールとマウントから除く。
     Replacing { slot: DiskSlot, work_id: String, detached: bool },
+    /// 構成の変更中で、書き込みを止めている。
+    Changing { change_id: String },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -71,10 +73,21 @@ impl StoragePool {
         self.reasons.iter().any(|r| matches!(r, PoolReason::Replacing { slot: s, detached: true, .. } if *s == slot))
     }
 
+    pub fn begin_change(&mut self, change_id: &str) {
+        if !self.reasons.iter().any(|r| matches!(r, PoolReason::Changing { change_id: c } if c == change_id)) {
+            self.reasons.push(PoolReason::Changing { change_id: change_id.to_string() });
+        }
+    }
+
+    pub fn end_change(&mut self, change_id: &str) {
+        self.reasons.retain(|r| !matches!(r, PoolReason::Changing { change_id: c } if c == change_id));
+    }
+
     pub fn describe(&self) -> String {
         let text = |r: &PoolReason| match r {
             PoolReason::Missing { slot } => format!("{slot} が欠けている"),
             PoolReason::Replacing { slot, .. } => format!("{slot} を交換している"),
+            PoolReason::Changing { .. } => "構成を変更している".to_string(),
         };
         self.reasons.iter().map(text).collect::<Vec<_>>().join("、")
     }

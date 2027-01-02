@@ -3,7 +3,7 @@
  "kind": "product",
  "title": "kuramori の紹介",
  "summary": "動画や画像を HDD にためると、1 台の故障で失うおそれがあり、守る仕組みを作る操作も、間違えるとデータを消すので怖いものでした。kuramori を使うと、画面の案内どおりに作り、1 台の故障から復元できます。",
- "about": "kuramori は、容量の違う USB の HDD 5 台を 1 つのフォルダにまとめ、1 台が故障しても復元できる NAS を作るアプリです。HDD の故障や操作の間違いで、大事な動画や画像を失うのが心配な人のために作りました。構築から毎日の保護、復元、HDD の交換まで、ブラウザーの画面の案内どおりに進められます。",
+ "about": "kuramori は、容量の違う USB の HDD を 1 つのフォルダにまとめ、HDD が故障しても復元できる NAS を作るアプリです。HDD の故障や操作の間違いで、大事な動画や画像を失うのが心配な人のために作りました。構築から毎日の保護、復元、HDD の交換まで、ブラウザーの画面の案内どおりに進められます。最初は 5 台で作り、後から HDD や SSD を追加できます。",
  "readings": [
   {
    "word": "kuramori",
@@ -84,6 +84,30 @@
   {
    "word": "/srv/pool",
    "say": "プールのフォルダ"
+  },
+  {
+   "word": "SSD",
+   "say": "エスエスディー"
+  },
+  {
+   "word": "d5",
+   "say": "ディーファイブ"
+  },
+  {
+   "word": "parity2",
+   "say": "パリティツー"
+  },
+  {
+   "word": "ACL",
+   "say": "エーシーエル"
+  },
+  {
+   "word": "lost+found",
+   "say": "ロストアンドファウンド"
+  },
+  {
+   "word": "TB",
+   "say": "テラバイト"
   }
  ],
  "chapters": [
@@ -96,6 +120,11 @@
    "story": "STORY-0002-SHARE",
    "title": "PC とスマートフォンからのファイル共有",
    "narration": "NAS にファイルをためても、Pi を操作しないと出し入れできないと不便です。家の PC やスマートフォンから、直接使いたいという困りごとです。"
+  },
+  {
+   "story": "STORY-0X810RQ8-ADD-DISK",
+   "title": "HDD・SSD の追加",
+   "narration": "動画や画像をため続けると、NAS の空きが足りなくなります。構築した 5 台の構成を後から増やせないと、ファイルを退避して NAS を作り直すことになります。"
   }
  ],
  "scenes": [
@@ -109,7 +138,7 @@
      "text": "NAS とは、家の中の PC やスマートフォンから使う、共通のファイルの保存場所です。"
     },
     {
-     "text": "小さなコンピューターの Raspberry Pi に、USB の HDD を 5 台つないで使います。"
+     "text": "小さなコンピューターの Raspberry Pi に、USB の HDD をつないで使います。最初は 5 台で作ります。"
     },
     {
      "text": "ブラウザーで開くと、いま安全かどうかが、いちばん上に出ます。",
@@ -275,6 +304,66 @@
    }
   },
   {
+   "from": {
+    "story": "STORY-0X810RQ8-ADD-DISK",
+    "scene": 3
+   }
+  },
+  {
+   "from": {
+    "story": "STORY-0X810RQ8-ADD-DISK",
+    "scene": 4
+   }
+  },
+  {
+   "from": {
+    "story": "STORY-0X810RQ8-ADD-DISK",
+    "scene": 5
+   }
+  },
+  {
+   "from": {
+    "story": "STORY-0X810RQ8-ADD-DISK",
+    "scene": 6
+   }
+  },
+  {
+   "from": {
+    "story": "STORY-0X810RQ8-ADD-DISK",
+    "scene": 7
+   }
+  },
+  {
+   "from": {
+    "story": "STORY-0X810RQ8-ADD-DISK",
+    "scene": 8
+   }
+  },
+  {
+   "from": {
+    "story": "STORY-0X810RQ8-ADD-DISK",
+    "scene": 9
+   }
+  },
+  {
+   "from": {
+    "story": "STORY-0X810RQ8-ADD-DISK",
+    "scene": 10
+   }
+  },
+  {
+   "from": {
+    "story": "STORY-0X810RQ8-ADD-DISK",
+    "scene": 11
+   }
+  },
+  {
+   "from": {
+    "story": "STORY-0X810RQ8-ADD-DISK",
+    "scene": 12
+   }
+  },
+  {
    "title": "まとめ",
    "lines": [
     {
@@ -301,6 +390,14 @@
      "focus": "b"
     },
     {
+     "text": "HDD の追加と取り外しも、本物の HDD では、まだ試していません。停電などの場面も同じです。",
+     "focus": "b"
+    },
+    {
+     "text": "取り外しでは、拡張属性とアクセス制御の一覧（ACL）と、lost+found フォルダは移りません。",
+     "focus": "b"
+    },
+    {
      "text": "直していない不具合も 2 件あり、README に書いています。",
      "focus": "c"
     },
@@ -309,19 +406,19 @@
      "focus": "c"
     },
     {
-     "text": "2 台が同時に故障したときや、火事や盗難からは守れません。"
+     "text": "パリティ用の台数を超える同時の故障や、火事や盗難からは守れません。"
     },
     {
      "text": "消えて困るものは、別の場所にも保存してください。"
     }
    ],
    "points": [
-    "5 台を 1 つのフォルダで使い、1 台の故障から復元できます",
+    "HDD を 1 つのフォルダで使い、後から増やすこともできます",
     "本物の Raspberry Pi での確認が済むまで、大事なデータは入れないでください"
    ],
    "screen": {
     "kind": "html",
-    "body": "<style>*{box-sizing:border-box}body{font-family:sans-serif;color:#17202b;margin:0;padding:20px;background:#fff}.r{display:flex;gap:16px}.c{flex:1;border:2px solid #cfd8e3;border-radius:10px;padding:18px;background:#f3f5f8}.c h3{margin:0 0 10px;font-size:22px}.c p{margin:0;font-size:18px;line-height:1.7}.bad{border-color:#b02a24;background:#fbe7e6}.ok{border-color:#1e6b4c;background:#e4f2ea}.w{border-color:#8a5a00;background:#fcefd9}@media(max-width:560px){.r{flex-direction:column}.c h3{font-size:18px}.c p{font-size:15px}}</style><div class='r'><div class='c ok' data-k='a'><h3>できるようになったこと</h3><p>5 台を 1 つのフォルダで使う<br>1 台の故障と、間違えた削除から復元する<br>消す前に、中身・シリアル・確認コードで確かめる<br>PC とスマートフォンからファイルを共有する</p></div><div class='c w' data-k='b'><h3>まだ確かめていないこと</h3><p>本物の Raspberry Pi 4 での動作<br>画面は、HDD の代わりをするプログラムで動かしたもの</p></div><div class='c w' data-k='c'><h3>直していない不具合 2 件</h3><p>構築の途中のバックアップに戻すと、使用中の HDD を消せることがある<br>まれに、HDD の欠けが履歴と通知に残らない</p></div></div>",
+    "body": "<style>*{box-sizing:border-box}body{font-family:sans-serif;color:#17202b;margin:0;padding:20px;background:#fff}.r{display:flex;gap:16px}.c{flex:1;border:2px solid #cfd8e3;border-radius:10px;padding:18px;background:#f3f5f8}.c h3{margin:0 0 10px;font-size:22px}.c p{margin:0;font-size:18px;line-height:1.7}.bad{border-color:#b02a24;background:#fbe7e6}.ok{border-color:#1e6b4c;background:#e4f2ea}.w{border-color:#8a5a00;background:#fcefd9}@media(max-width:560px){.r{flex-direction:column}.c h3{font-size:18px}.c p{font-size:15px}}</style><div class='r'><div class='c ok' data-k='a'><h3>できるようになったこと</h3><p>HDD を 1 つのフォルダで使い、後から増やす<br>1 台の故障と、間違えた削除から復元する<br>消す前に、中身・シリアル・確認コードで確かめる<br>PC とスマートフォンからファイルを共有する</p></div><div class='c w' data-k='b'><h3>まだ確かめていないこと</h3><p>本物の Raspberry Pi 4 での動作<br>画面は、HDD の代わりをするプログラムで動かしたもの<br>取り外しで、拡張属性・ACL・lost+found は移らない</p></div><div class='c w' data-k='c'><h3>直していない不具合 2 件</h3><p>構築の途中のバックアップに戻すと、使用中の HDD を消せることがある<br>まれに、HDD の欠けが履歴と通知に残らない</p></div></div>",
     "caption": "できるようになったこと、まだ確かめていないこと、直していない不具合"
    }
   }

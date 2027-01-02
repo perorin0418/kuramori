@@ -133,6 +133,33 @@ fn open_up(at: &Path) {
     }
 }
 
+/// 一時的に、モード 000 のフォルダを読めるようにする。書き込みはできないままにする。
+struct Readable(Vec<PathBuf>);
+
+impl Readable {
+    fn open(under: &Path) -> Self {
+        let closed: Vec<PathBuf> = fs::read_dir(under)
+            .into_iter()
+            .flatten()
+            .flatten()
+            .map(|e| e.path())
+            .filter(|p| fs::symlink_metadata(p).is_ok_and(|m| m.is_dir() && m.permissions().mode() & 0o777 == 0))
+            .collect();
+        for p in &closed {
+            let _ = fs::set_permissions(p, fs::Permissions::from_mode(0o555));
+        }
+        Self(closed)
+    }
+}
+
+impl Drop for Readable {
+    fn drop(&mut self) {
+        for p in &self.0 {
+            let _ = fs::set_permissions(p, fs::Permissions::from_mode(0o000));
+        }
+    }
+}
+
 #[derive(Clone)]
 pub struct World {
     inner: Arc<Inner>,
@@ -438,6 +465,28 @@ impl World {
 
     pub fn clear_hooks(&self) {
         self.with(|s| s.hooks.clear());
+    }
+
+    /// 実行中の sync のコマンド。
+    fn running_sync(&self) -> Cmd {
+        self.state().log.iter().rev().find(|c| c.args.last().is_some_and(|a| a == "sync")).cloned().expect("実行中の sync がある")
+    }
+
+    /// 実行中の sync を、パリティを書いた後で止めた状態にする。`on` の中で呼ぶ。
+    /// 書きかけは、SnapRAID の試験用の指定で、本物の SnapRAID に作らせる。
+    pub fn stopped_midway(&self) -> Reply {
+        let cmd = self.running_sync();
+        assert!(cmd.stop_file.as_ref().is_some_and(|f| f.exists()), "中止の印で止める指定が無い");
+        self.run_until_saved();
+        Some(Err("中止の指示があったので、snapraid を止めました".into()))
+    }
+
+    /// 実行中の sync を、記録を保存した直後に打ち切る。`on` の中で呼ぶ。
+    pub fn run_until_saved(&self) {
+        let mut cmd = self.running_sync();
+        cmd.args.insert(0, "--test-kill-after-sync".into());
+        let code = self.answer(&cmd).map(|o| o.code);
+        println!("実際: 途中で打ち切った sync の終了コード={code:?}");
     }
 
     pub fn cut_power_at(&self, part: &str) {
@@ -880,6 +929,8 @@ impl World {
                 ok("")
             }
             "snapraid" => {
+                // kuramori は root で SnapRAID を動かすので、マウントしていないフォルダ（モード 000）も調べられる。
+                let _root = Readable::open(&self.paths().at("/mnt/disks"));
                 let out = std::process::Command::new(snapraid())
                     .arg("--test-skip-device")
                     // 既定では HDD での物理的な並び順でパリティに割り当てるので、同じ位置に来るファイルが環境で変わる。
@@ -1007,7 +1058,30 @@ impl World {
     }
 }
 
+impl World {
+    /// `line` に合う割り込みを 1 つ呼ぶ。応答を替えるなら、それを返す。
+    fn interrupt(&self, line: &str) -> Option<Reply> {
+        // 割り込みの中で World を使えるように、いったん取り出してから呼ぶ。
+        let taken = self.with(|s| {
+            let i = s.hooks.iter().position(|(part, times, _)| *times > 0 && line.contains(part.as_str()))?;
+            Some(s.hooks.remove(i))
+        });
+        let (part, times, mut hook) = taken?;
+        let reply = hook(self);
+        if times > 1 {
+            self.with(|s| s.hooks.insert(0, (part, times - 1, hook)));
+        }
+        Some(reply)
+    }
+}
+
 impl Exec for World {
+    fn copied(&self, temporary: &Path) {
+        self.sync_pool();
+        self.interrupt(&format!("copied {}", temporary.display()));
+        self.sync_pool();
+    }
+
     fn say(&self, line: &str, _warning: bool) {
         println!("{line}");
         self.with(|s| s.said.push(line.to_string()));
@@ -1017,19 +1091,8 @@ impl Exec for World {
         self.sync_pool();
         let line = cmd.line();
         self.with(|s| s.log.push(cmd.clone()));
-        // 割り込みの中で World を使えるように、いったん取り出してから呼ぶ。
-        let taken = self.with(|s| {
-            let i = s.hooks.iter().position(|(part, times, _)| *times > 0 && line.contains(part.as_str()))?;
-            Some(s.hooks.remove(i))
-        });
-        if let Some((part, times, mut hook)) = taken {
-            let reply = hook(self);
-            if times > 1 {
-                self.with(|s| s.hooks.insert(0, (part, times - 1, hook)));
-            }
-            if let Some(r) = reply {
-                return r;
-            }
+        if let Some(Some(r)) = self.interrupt(&line) {
+            return r;
         }
         let result = self.answer(cmd);
         self.sync_pool();

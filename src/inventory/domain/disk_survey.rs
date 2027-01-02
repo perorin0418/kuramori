@@ -27,7 +27,7 @@ pub enum Mark {
     LooksLike(DiskSlot),
     /// 対応表の無い Pi に接続された、前の NAS の HDD。
     OldNas,
-    /// 以前の交換で外した HDD。
+    /// 以前に交換や取り外しで外した HDD。
     Removed { slot: DiskSlot, replacement_id: String },
 }
 
@@ -80,6 +80,23 @@ pub struct DiskSurvey {
 impl DiskSurvey {
     /// 初期化の対象にできない理由。できるなら None。
     pub fn refusal(&self, disk: &SurveyedDisk) -> Option<String> {
+        self.refusal_of(disk, self.disks.len() == 1)
+    }
+
+    /// 構成の変更で初期化の対象にできない理由。使用中の HDD は接続したまま、型番と容量で区別できない
+    /// 未使用の HDD が無ければ、接続位置と容量で 1 台に特定する（INV-0X82DCTM-NEW-DISK-ID）。
+    pub fn refusal_in_place(&self, disk: &SurveyedDisk) -> Option<String> {
+        let twin = self.disks.iter().any(|d| {
+            d.device != disk.device
+                && d.serial_clash
+                && !matches!(d.mark, Some(Mark::InUse(_)))
+                && d.identity.model == disk.identity.model
+                && d.identity.capacity == disk.identity.capacity
+        });
+        self.refusal_of(disk, !twin)
+    }
+
+    fn refusal_of(&self, disk: &SurveyedDisk, identifiable: bool) -> Option<String> {
         if let Some(reason) = &self.blocked {
             return Some(reason.clone());
         }
@@ -96,7 +113,7 @@ impl DiskSurvey {
         if let Some(at) = disk.mounted_at.first() {
             return Some(format!("{at} にマウントされています。"));
         }
-        if disk.serial_clash && self.disks.len() != 1 {
+        if disk.serial_clash && !identifiable {
             return Some(
                 "シリアルが空か、ほかの HDD と同じなので、取り違えるおそれがあります。OS のディスクのほかに、この 1 台だけを接続して調べ直してください。"
                     .into(),
@@ -114,7 +131,7 @@ impl DiskSurvey {
         if let Some(reason) = &self.blocked {
             return Err(reason.clone());
         }
-        if self.disks.len() != DiskSlot::ALL.len() {
+        if self.disks.len() != DiskSlot::INITIAL.len() {
             return Err(format!("割り当て案を作るには、HDD がちょうど 5 台必要です。いまは {} 台です。", self.disks.len()));
         }
         if self.disks.iter().any(|d| d.mark == Some(Mark::OldNas)) {
@@ -122,7 +139,7 @@ impl DiskSurvey {
         }
         let mut usable: Vec<&DiskIdentity> = self.disks.iter().map(|d| &d.identity).collect();
         usable.sort_by(|a, b| b.capacity.cmp(&a.capacity).then_with(|| (&a.serial, &a.port).cmp(&(&b.serial, &b.port))));
-        let slots = [DiskSlot::Parity1, DiskSlot::D1, DiskSlot::D2, DiskSlot::D3, DiskSlot::D4];
+        let slots = [DiskSlot::PARITY1, DiskSlot::D1, DiskSlot::D2, DiskSlot::D3, DiskSlot::D4];
         Ok(SlotProposal(slots.into_iter().zip(usable.into_iter().cloned()).collect()))
     }
 }
@@ -131,10 +148,8 @@ impl DiskSurvey {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SlotProposal(pub BTreeMap<DiskSlot, DiskIdentity>);
 
-/// parity1 の容量が、データ用のどの HDD の容量以上でもあるか（バイトで比べる）。
+/// パリティ用の容量が、どれもデータ用のどの HDD の容量以上でもあるか（バイトで比べる）。
 pub fn parity_is_largest(capacities: &BTreeMap<DiskSlot, DiskCapacity>) -> bool {
-    match capacities.get(&DiskSlot::Parity1) {
-        None => true,
-        Some(parity) => capacities.values().all(|c| c <= parity),
-    }
+    let largest_data = capacities.iter().filter(|(s, _)| s.is_data()).map(|(_, c)| *c).max();
+    largest_data.is_none_or(|data| capacities.iter().filter(|(s, _)| s.is_parity()).all(|(_, c)| *c >= data))
 }

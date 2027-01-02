@@ -1,125 +1,121 @@
 format: sdh/panel@1
 bundle: verify
-story: STORY-0002-SHARE
-delegation: "2026-12-29T13:57:24Z"
+story: STORY-0X810RQ8-ADD-DISK
+delegation: "2026-12-30T12:30:43Z"
 round: 1
 result: approved
-at: "2026-12-30T05:09:07Z"
-tool_version: 0.12.8
+at: "2027-01-02T15:06:07Z"
+tool_version: 0.12.11
 files:
     - path: spec/contexts/confirmation/model.yaml
-      blob: e2f01ab29e8e6a2544632f86b1b13aad09ed40fd
+      blob: a20684a519c7405fc35321c45cd1af00600cedd5
     - path: spec/contexts/inventory/model.yaml
-      blob: 7f69fe2c6e27ba315752d8ce5c121ef72a5e2942
+      blob: a3b207b06541914c77236f65793b2250e81fe0f5
     - path: spec/contexts/journal/model.yaml
       blob: 48269b850503c5c4b68a27caa250cc30a876928c
     - path: spec/contexts/protection/model.yaml
-      blob: 810b7d4978cff5501575e371d0bf347f0f3e2c99
+      blob: 8755c2bf43631e7b8d11dc44108e4c459aba02d4
     - path: spec/contexts/provisioning/model.yaml
-      blob: 021b4ac5856f3f630602ef3d0e8a91ab6fa200b8
+      blob: b73e553b91f87d62837575f881d5a6b85286f4e9
     - path: spec/contexts/recovery/model.yaml
-      blob: ea095884475b7ad6583b17408235c9c489fdfd4a
+      blob: de8de4c0eb6ca091b3063e19bcee01fd31a712c3
     - path: spec/contexts/sharing/model.yaml
-      blob: af3b9eba920091bb599b0814fe177243dc5e1cdf
+      blob: 95962a6d6d6ee1794d7956ed3d4e45eea35b25d5
     - path: spec/features/FEAT-0001-SURVEY.yaml
-      blob: b4531d327d8dc9d44698ba59ccfcb49e3f5180d1
+      blob: c22363614805e61e8a9f12b27bc05ac3ec3d69c5
     - path: spec/features/FEAT-0002-SOFTWARE.yaml
       blob: a0e284d13da094feaec44442ca6df263c045aab1
     - path: spec/features/FEAT-0003-CONFIRM.yaml
-      blob: ca7b5a693741b163882a7c5c0ee31a80cf10cf91
+      blob: 1f7e82c34363d056180427dde199781b9cfb0d43
     - path: spec/features/FEAT-0004-INITIALIZE.yaml
-      blob: f275f9cc7a9d3c39ed36ef62d4efdad1ef9b5691
+      blob: 5a7f2c573e5a2dfeb279172dbe53e481836c28bf
     - path: spec/features/FEAT-0005-BUILD.yaml
-      blob: f4510b31cfbfb0b6e5eef9e1075a2609a481a10d
+      blob: 04cf6c4c1e79108474b4b33255cee5c357bffd13
     - path: spec/features/FEAT-0006-POOL.yaml
-      blob: d9d65e81bdbc08296af807c26a39e65691f3c9e6
+      blob: 0440a00d70f7c91a6d42a27a3b4097ecfcffd0fd
     - path: spec/features/FEAT-0007-TRIAL.yaml
       blob: 503c0bf3a14525b85abe6781561038c9f73d8c44
     - path: spec/features/FEAT-0008-SYNC.yaml
-      blob: 065374b051d638851b7424ee950189296594ce6c
+      blob: 2cbf31691daa08ad15fb5ce3797164c11ca999c4
     - path: spec/features/FEAT-0009-HEALTH.yaml
       blob: e62e811837a2e7b172e0b70ff07693a002451a5f
     - path: spec/features/FEAT-0010-RESTORE.yaml
-      blob: e51caa09ac39270621078b25491d80ef21a43515
+      blob: 3e9e34f74aa9fbcaca9f413c9e740b8257b6a60e
     - path: spec/features/FEAT-0011-REPLACE.yaml
-      blob: f1b5155ef098cc53c947a68c633c25ccb655bb34
+      blob: 5559f50258b878d34744fc2a682d7a9f78fbe79f
     - path: spec/features/FEAT-0012-HISTORY.yaml
       blob: 9e71225cc48515bce0a4c4b6a884638c37aefa09
     - path: spec/features/FEAT-0013-ACCESS.yaml
-      blob: fb4acdec958369d1ede2fa590fd30e81f1128557
+      blob: 8e17d17940a49f221ea5dd04633f23aebc0628ea
     - path: spec/features/FEAT-0014-SHARE.yaml
-      blob: 75e519c062b352ab27c5c6be7af4784cad8185eb
+      blob: 452b9ff2a06f67b304db8aeb861a2d2869473c79
     - path: spec/features/FEAT-0015-TRASH.yaml
-      blob: 7761102101532963af97112089d91f8e54af810f
+      blob: 1a673eb003ed5e39d1a8eb7c5a8f8daa2c192142
+    - path: spec/features/FEAT-0X84KF51-LAYOUT.yaml
+      blob: f99c11d273624e6c48af53573bd5c2eb15bcac8b
+    - path: spec/features/FEAT-0X84KF5P-ADD-DATA.yaml
+      blob: caa6ba684adfeb1d884c1926769d07cbf0a14df4
+    - path: spec/features/FEAT-0X84KF6F-REMOVE-DATA.yaml
+      blob: 82e540bcf3d2491f01c09f567987db9aeb5e966a
+    - path: spec/features/FEAT-0X84KF73-PARITY.yaml
+      blob: fd759e778e425a3cf43dd806f91f4076dc168cb5
     - path: spec/flows/FLOW-0001-DISK-IDENTITY.yaml
-      blob: 9b8e053586d8a568b5a636ad1e71e9cc46631a35
+      blob: ee96a7c226c6e09e14ab691d08bb065bce48fbad
     - path: spec/flows/FLOW-0002-CONFIRMED-TARGET.yaml
-      blob: f614879f8398cc24c7bf47ace2361a730465d89b
+      blob: e1ae0482fd46e55302c6c587dcf7421f34b45fc7
     - path: spec/flows/FLOW-0003-CONFIRMED-RECOVERY.yaml
       blob: ce11d9c782e8f6114dcaab133c152d0cb7e72816
     - path: spec/flows/FLOW-0004-CONFIRMED-SYNC.yaml
       blob: 8a351c85969c6ae8664551e89bfb9e2283d37fec
     - path: spec/flows/FLOW-0005-LAYOUT.yaml
-      blob: 1dacb159747921866578bfc41331db5098bc8813
+      blob: ab0422279975c4d0adc8be533835aebb7f2bda9a
     - path: spec/flows/FLOW-0006-RECOVERY-HOLD.yaml
       blob: 89018d2faf3272d87ced1d27c592403f76a7cdd3
     - path: spec/flows/FLOW-0007-DISK-HEALTH.yaml
-      blob: fac6184d79f524ef99b9cb0d18a5416e4eeb8742
+      blob: 2b28f0485db1e76925df52300ae5c60ad49c2918
     - path: spec/flows/FLOW-0008-REPLACED-DISK.yaml
-      blob: 4ee58bc90c741828e173e32c6e470513e4652151
+      blob: 94d1f8483524298a3164a100e3ff4ad7dfced4e1
     - path: spec/flows/FLOW-0009-SLOT-CAPACITY.yaml
-      blob: d25ff1031eb5fae7336ab87be0c52a99501cd799
+      blob: 1e4d61b7738e5bce04e7557b49d9d84838bdc10f
     - path: spec/flows/FLOW-0010-REPLACEMENT-CAPACITY.yaml
-      blob: 51d6159a1145820c62a6cd0fa43cb5fd02cd0ae7
+      blob: c8ba412b4c2c694898f618c0a0ed7e529d1bf721
     - path: spec/flows/FLOW-0011-SYNC-RECORD.yaml
       blob: 81e8c977130478498cf4a7c3e2947db668ae7dae
     - path: spec/flows/FLOW-0012-CONFIRMED-PASSWORD.yaml
       blob: fdefaf1d8fc9a678934fbb30d7a6e4b38d728b93
     - path: spec/flows/FLOW-0013-TRASH-COUNT.yaml
-      blob: 140d06ed722a2daaa1cfee486c5c5ccf1860edee
+      blob: 5e3e5ab49f0114c7917afa72de22153ce5997389
     - path: spec/flows/FLOW-0014-SHARE-REMOUNT.yaml
-      blob: f6a5625a31afee9174069a41f0d3fd69fb3b71f5
+      blob: b98d77a673687964e8f47beaa0829fa86f0bc79a
+    - path: spec/flows/FLOW-0X81NFV0-CONFIRMED-CHANGE.yaml
+      blob: faa1c11946165f833fed1c3def9ef61d7435d9bb
+    - path: spec/flows/FLOW-0X81NFVM-EVACUATION.yaml
+      blob: e090a3cee48f2c422ea014eb9a83252311554d10
+    - path: spec/flows/FLOW-0X81NFW8-PARITY-CHANGE.yaml
+      blob: 2c58ba923ddecbc2dbfc9847698c21b4986823ff
 votes:
     - panelist: advocate-1
       stance: advocate
       vote: approve
-      reason: STORY-0002-SHARE の最後の問いの答え（消えると明記して公開し、警告と説明を具体的にし、仕様と試験を実際の動きに合わせる）に対し、警告・共有の説明・README・REQ-0015-02・AC-0015-05/06/35/36・CI の 3 場合の確認がそろって対応しています。開く・保存・削除とごみ箱 30 日の受入基準は、受領証で全 361 件が pass です。
+      reason: 「今の 5 台と中のファイルはそのままで USB の HDD か SSD を追加して容量を増やし、追加分も 1 台の故障から復元できる」という want に対し、受領証の受入基準は 483/483 pass で、追加の確認画面と完了画面（d5 追加後も d1〜d4 が残る）もそれに沿っています。 前回の確認の後の変更は main の取り込み（共有パスワードの確認フォームの修正）と版の更新だけと受け取っており、ストーリーに背く重大な欠けは、今回見た範囲では見つかりません。
       concerns:
-          - mergerfs の 3 場合の確認（packaging/check-trash-on-mergerfs.sh）は GitHub で未実行です。資料の手順どおり、成功した場合だけタグを付けて公開してください。失敗した場合は、画面と説明の文言の根拠が崩れるので、公開せずに見直してください。
-          - 前回の合議が人に伝えるよう勧めた 2 件（構築途中のバックアップへの復元などが重なる場合の件と、書き込みは止まるが記録と通知が欠ける件）は、今の spec/reviews/verify.yaml の一覧にありません。直ったかどうかは今回確かめていないので、残っていれば最後の報告に含めてください。
-          - 今回残した指摘のうち、REL-0023 の説明の不足は、理由の欄に「最後の報告で人に伝える」とあるので、忘れずに伝えてください。
-    - panelist: advocate-2
-      stance: advocate
-      vote: approve
-      reason: 「消すと完全に消える」場合の条件・値・結果が、画面の警告、共有の説明、README、仕様（REQ-0015-02、AC-0015-05・06・35・36）でそろい、「消えると明記して公開する。画面の警告と説明を具体的にし、仕様と試験を実際の動きに合わせる」という人の答えに応えています。 STORY-0002-SHARE の保存・削除と 30 日のごみ箱は保たれ、受入基準 361 件はすべて pass と受け取っています（自分では実行していません）。
-      concerns:
-          - packaging/check-trash-on-mergerfs.sh の 3 つの場合は、GitHub でまだ実行されていません。.github/workflows/rpm.yml の release は mergerfs ジョブを needs にしているので、失敗すれば公開されません。成功を確認してからタグを付けてください。
-          - 残す空きは fstab の行、構築の記録、50 GB の順で決まります（src/provisioning/application/pool.rs）。AC-0015-35・36 は fstab の行を書き換える場合だけを見ていて、後ろの 2 段の代わりの値は、今回見た範囲では試験を確認していません。公開を止める理由ではありません。
-          - 直さずに残した指摘のうち、SnapRAID 関連ではない domain-reviewer の REQ 外の 2 件（REL-0023 の説明の不足、用語集の「残す空き」の code_name）は、理由にあるとおり最後の報告で人に伝えてください。
+          - 'Medium: 交換で復元できないファイルが残っている間、状態の画面に「最後の sync の時点に復元できる見込みです」（src/provisioning/presentation/status.rs 60〜61 行目）が出て、「復元できないファイルが残っています」の案内と食い違う。unrestored の扱いのコードを読んで確かめた。今回のストーリーの追加・取り外しを妨げないので反対の理由にはしないが、次の修正で直すことを勧める。残す場合は、人の容認が要る（私は容認しない）。ストーリー前のコードでも出るという点はレビューの記録によるもので、私は確かめていない。'
+          - 'None: 実機の Raspberry Pi と USB の HDD・SSD では確認していない（呼び出し元の報告）。試験の pass は実機の動作を示さないので、最後の報告で人に伝え、大事なデータを入れる前に実機で追加を 1 回試すことを勧める。'
+          - 'None: 私が確かめた範囲は、ストーリー、AI レビューの記録、前回の合議の記録、状態と共有パスワードのコード、clippy.json、受領証の一部、追加の画面 2 枚。sdh check と試験は自分では実行しておらず、SPEC-BLUR の 6 件、未観測の 32 件、仮定 1 件の中身は見ていない。受領証には skip が 2 件ある（samples::serves_samples、software::env_0001_mergerfs_rpm_exists）。'
     - panelist: neutral-1
       stance: neutral
       vote: approve
-      reason: 「保存・削除もできるようにしたい」と、最後の答え「消えると明記して公開する。画面の警告と説明を具体的にし、仕様と試験を実際の動きに合わせる」に照らして、警告・共有の説明・README・REQ-0015-02 と AC・CI の 3 つの場合の確認がそろっている。残す空きは fstab の行から取り、mergerfs が実際に使う値と一致する作りになっている。
+      reason: ストーリーの「今の 5 台と中のファイルはそのままで追加して容量を増やし、追加した分も 1 台の故障から復元したい」に応える実装は、受領証で 483/483 pass です。確認画面と完了画面（add-confirm.png・add-done.png）でも流れがそろっています。直さずに残した指摘に、追加や取り外しそのものを妨げるものは見当たりません。
       concerns:
-          - 本物の mergerfs での 3 つの場合の確認（packaging/check-trash-on-mergerfs.sh）は、GitHub でまだ実行していない。特に 2 番目（ファイルのある HDD だけが下限を切る場合）は、成功を確かめるまで事実として扱わないこと。タグはこのジョブが成功した場合だけ付ける（rpm.yml の release も mergerfs ジョブに依存している）。失敗したら、仕様と画面の説明を見直す
-          - 警告は、画面を開いたときだけ出る。削除する端末の側では分からない。人は明記して公開すると答えているので、反対の理由にはしないが、最後の報告でこの点を伝えるとよい
-          - 前回の V4 で人に伝えるよう勧めた 2 件（バックアップへの復元と時計の逆行が重なる場合、書き込み停止の記録と通知が欠ける場合）は、今回の verify.yaml の一覧に無い。直したかどうかは私は確かめていない。直していなければ、最後の報告で伝えること
+          - 'Medium: 交換した HDD に復元できないファイルが残っている状態で、状態画面の欠けの説明が「最後の sync の時点に復元できる見込み」と出て、「復元できないファイルが残っています」の案内と食い違います。src/provisioning/presentation/status.rs の 42〜61 行で、未復元の HDD を欠けに数えて同じ文を出すことを読んで確認しました。追加のストーリーより前からある文で、今回は止めませんが、AI は容認しないため、人に容認（または次の修正で直すこと）を提案します。'
+          - 'Low: 構成の変更の確認画面は、画面に出たフォームのとおりに送る試験がありません。/layout/confirm の試験は id を直接渡していて、OBS-0XCC7BHD（共有の確認コードの不具合）と同じ形の穴です。コードを読む限り、フォームの hidden の id と受け側は一致しているので、今は動くはずです。send_shown_form を使う試験を次に足してください。'
+          - 'Low: 画面の文言「以前 {slot} から外した HDD」と、AC-0001-19-REMOVED・README の「以前の交換で外した HDD」が違います。利用者が README の記述と画面を照らすときに、少し迷う程度です。'
+          - 'None: 本物の Raspberry Pi と HDD では未確認です。README の冒頭と紹介の資料（demo/product.yaml）に明記されています。実機の確認（docs/device-check.md）が済むまで大事なデータを入れないことを、人に伝えてください。'
     - panelist: skeptic-1
       stance: skeptic
       vote: approve
-      reason: |
-          人の答え「消えると明記して公開する。画面の警告と説明を具体的にし、仕様と試験を実際の動きに合わせる」(STORY-0002-SHARE の verify の問い) に、差分は応えています。 警告は設定した残す空きの値を出し、説明には条件・値・結果が常に書かれ、README・REQ-0015-02・AC-0015-05/06/35/36・CI の 3 つの場合もそれにそろっています。 「保存・削除もできる」という要望を妨げる、直すべき問題は見つかりませんでした。
+      reason: STORY-0X810RQ8-ADD-DISK の「5 台とファイルはそのままで追加し、追加分も 1 台の故障から復元できる」と、前回の verify 確認後の差分（main の取り込みと 0.0.5）を照らして、差し戻すほどの欠けは見つかりませんでした。 パスワード確認フォームは画面が依頼の ID を hidden で送る形に直っていて、このストーリーの構成変更の確認フォーム（src/protection/presentation/layout.rs:422）にも ID があるので、同じ不具合はありません。
       concerns:
-          - 'CI の mergerfs の確認 (packaging/check-trash-on-mergerfs.sh の 3 つの場合) は、GitHub でまだ実行していません。特に 2 つ目の、HDD ごとの下限の指定は未観測です。release ジョブは needs: [test, mergerfs] なので失敗すれば公開されませんが、失敗したときは、画面と仕様の文言が実際の動きと合うかを先に見直してください。'
-          - 残す空きは 0 GB も設定できます。その場合、説明は「どれも 0 GB を下回っていると」となり、警告は出ません。満杯で移せないときは「そのほかの理由で、ごみ箱へ移せないとき」でしか伝わりません。端の場合なので、差し戻しません。
-          - tests/acceptance/trash.rs の configure_minfree は fstab だけを書き換えます。構築の画面で値を決めて画面に出るまでを通した試験はありません。fstab の行 → 構築の記録 → 50 GB の順はコード (pool.rs の access) で確認しました。
-          - 前回 (2026-12-28) の認め方には、最後の報告で人に伝える条件が付いた指摘がありました (バックアップからの復元などが重なる場合、記録と通知が欠ける場合)。今回の spec/reviews/verify.yaml の一覧には出ていません。直っていないなら、最後の報告に残してください。
-    - panelist: skeptic-2
-      stance: skeptic
-      vote: approve
-      reason: 人の最後の答え「消えると明記して公開する。画面の警告と説明を具体的にし、仕様と試験を実際の動きに合わせる」に、実装（fstab の残す空きを使う判定と、値を示す警告・説明）、AC-0015-05・06・35・36 の試験、README、CI の 3 つの場合の確認が対応している。 「削除もできる」とごみ箱に 30 日残すという答えに対して、差し戻すほどの欠けは見つからない。
-      concerns:
-          - 本物の mergerfs で 3 つの場合を確かめる packaging/check-trash-on-mergerfs.sh は、CI でまだ実行していない。.github/workflows/rpm.yml の release は mergerfs のジョブに依存するので、失敗すれば公開されない。失敗した場合は、試験を緩めて通さず、仕様と画面の文を見直すこと。
-          - 警告（src/sharing/presentation/share.rs の 61 行目）は、空きの増やし方を書いていない。空けるつもりで共有から削除すると、そのファイルは完全に消えることがある。注意の文はあるので差し戻さないが、次の修正で一言足すとよい。
-          - 構築の画面の「残す空き」の説明（src/provisioning/presentation/build.rs の 421 行目）は、この値がごみ箱に残らなくなる境目でもあることに触れていない。値を大きくすると境目も早く来るので、次の修正で足すとよい。
-          - 前回の合議が人に伝えるとした 2 件（バックアップへの復元などが重なる場合の件と、書き込みが止まったときに記録と通知が欠ける件）は、今回の spec/reviews/verify.yaml の一覧に無い。直したかは今回確かめていないので、直っていなければ最後の報告に残すこと。
+          - 'Medium: 復元できないファイルが残る交換の途中では、状態画面の見出しに「最後の sync の時点に復元できる見込み」と出て、下の「次にすること」の「復元できないファイルが残っています」と食い違う。コードで確認した（src/provisioning/presentation/status.rs の 38-64 行目が交換中の HDD を欠けに数えて data を作り、Topic の順で MissingDisk が Unrecoverable より先になる）。直すなら、Unrecoverable の状態ではこの見込みの文を出さないようにする。ストーリーの追加・取り外しは妨げないので、差し戻しの理由にはしない。容認できるのは人だけなので、人への容認の提案か、次の修正で扱う。'
+          - 'Low: 構成変更の画面のテスト（tests/acceptance/layout_change.rs の 758・766 行目）は、依頼の ID を直接渡している。OBS-0XCC7BHD で不具合を見逃したのと同じ形なので、次の修正で send_shown_form に替えるとよい。今の画面は ID を含んでいる。'
+          - 'None: 実機の Raspberry Pi では確認していない（呼び出し元の申告）。sdh check の未観測 32 件と合わせて、最後の報告で人に伝える。'

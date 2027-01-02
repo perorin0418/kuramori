@@ -16,6 +16,8 @@ pub enum HoldReason {
     Recovering { work_id: String },
     /// 復元できないファイルが残っている。
     Unrecoverable { work_id: String },
+    /// 構成の変更中。定時の sync と scrub をしない。
+    Changing { change_id: String },
 }
 
 impl HoldReason {
@@ -27,6 +29,7 @@ impl HoldReason {
             }
             Self::Recovering { .. } => "復元か交換が終わっていません".into(),
             Self::Unrecoverable { .. } => "復元できないファイルが残っています".into(),
+            Self::Changing { .. } => "構成の変更中です".into(),
         }
     }
 
@@ -35,12 +38,13 @@ impl HoldReason {
             Self::DiskSign { .. } => "画面の「状態」で兆候の内容を確認してください。同じ兆候なら、確認の後は sync を続けます。",
             Self::Recovering { .. } => "画面の「復元」か「交換」を開き、続きを行ってください。",
             Self::Unrecoverable { .. } => "画面の「復元」か「交換」で、やり直すか、受け入れるかを選んでください。",
+            Self::Changing { .. } => "画面の「構成」を開いて、続きを確認してください。",
         }
     }
 
     fn work_id(&self) -> Option<&str> {
         match self {
-            Self::DiskSign { .. } => None,
+            Self::DiskSign { .. } | Self::Changing { .. } => None,
             Self::Recovering { work_id } | Self::Unrecoverable { work_id } => Some(work_id),
         }
     }
@@ -92,6 +96,17 @@ impl SyncHold {
     }
 
     /// 同じ HDD の兆候は、1 つの理由にまとめる。
+    pub fn raise_changing(&mut self, id: &str) {
+        if !self.reasons.iter().any(|r| matches!(r, HoldReason::Changing { change_id } if change_id == id)) {
+            self.reasons.push(HoldReason::Changing { change_id: id.into() });
+        }
+    }
+
+    /// 同じ変更が完了・中止・取り消し・開始の失敗になったときに外す。
+    pub fn release_changing(&mut self, id: &str) {
+        self.reasons.retain(|r| !matches!(r, HoldReason::Changing { change_id } if change_id == id));
+    }
+
     pub fn raise_signs(&mut self, uuid: &str, slot: DiskSlot, disk: &str, found: &[Sign]) {
         let same = |a: &Sign, b: &Sign| a.kind == b.kind && a.position == b.position;
         for r in &mut self.reasons {

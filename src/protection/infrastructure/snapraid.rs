@@ -6,6 +6,7 @@ use crate::foundation::infrastructure::env::{Env, random_hex, text};
 use crate::foundation::infrastructure::store::Lock;
 use crate::protection::domain::change_set::{Change, ChangeKind};
 use std::collections::BTreeMap;
+use std::path::Path;
 
 /// 1 回の実行の結果。
 #[derive(Clone, Debug)]
@@ -92,6 +93,19 @@ pub fn attempt(env: &Env) -> Outcome<Option<Lock>> {
 /// 実行権を取ってから呼ぶ。強制のオプションは、渡されても付けない。
 pub fn run(env: &Env, args: &[String]) -> Outcome<Report> {
     assert!(!args.iter().any(|a| a.starts_with("--force")), "強制のオプションは付けない");
+    execute(env, args, None)
+}
+
+/// 構成の変更の中の sync だけが、決まった強制のオプションを付ける（INV-0X82DCT0-CHANGE-SYNC）。
+/// `stop` のファイルができたら、途中で止める。
+pub fn run_change(env: &Env, flags: &[&str], command: &str, stop: Option<&Path>) -> Outcome<Report> {
+    assert!(flags.iter().all(|f| ["--force-full", "--force-empty"].contains(f)), "変更で使わないオプション");
+    let mut list = args(flags);
+    list.push(command.to_string());
+    execute(env, &list, stop)
+}
+
+fn execute(env: &Env, args: &[String], stop: Option<&Path>) -> Outcome<Report> {
     let log = env.paths.run(&format!("snapraid-{}.log", random_hex(6)));
     std::fs::create_dir_all(log.parent().expect("フォルダのあるパス"))
         .map_err(|e| Problem::new(format!("ログを置くフォルダを作れません: {e}"), "root で動いているかを確認してください。"))?;
@@ -99,6 +113,7 @@ pub fn run(env: &Env, args: &[String]) -> Outcome<Report> {
     for a in args {
         cmd = cmd.arg(a.clone());
     }
+    cmd.stop_file = stop.map(Path::to_path_buf);
     let output = env.run(cmd);
     let lines = std::fs::read(&log).map(|b| parse_log(&String::from_utf8_lossy(&b))).unwrap_or_default();
     let _ = std::fs::remove_file(&log);
@@ -241,5 +256,5 @@ pub fn file_sizes(env: &Env) -> Outcome<BTreeMap<String, u64>> {
 /// 一度でも sync したか。OS を入れ直しても分かるように、HDD にある content も見る。
 pub fn has_content(env: &Env) -> bool {
     env.paths.at("/var/lib/snapraid/snapraid.content").exists()
-        || ["d1", "d2"].iter().any(|d| env.paths.disk(d).join(".snapraid.content").exists())
+        || std::fs::read_dir(env.paths.at("/mnt/disks")).into_iter().flatten().flatten().any(|d| d.path().join(".snapraid.content").exists())
 }

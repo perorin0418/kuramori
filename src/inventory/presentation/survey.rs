@@ -61,13 +61,18 @@ fn mark(d: &SurveyedDisk) -> Html {
         Some(Mark::InUse(slot)) => badge(Tone::Info, &format!("{slot} で使用中")),
         Some(Mark::LooksLike(slot)) => badge(Tone::Warn, &format!("{slot} の HDD と見分けられない")),
         Some(Mark::OldNas) => badge(Tone::Warn, "この NAS で使っていた HDD"),
-        Some(Mark::Removed { slot, .. }) => badge(Tone::Info, &format!("以前の交換で {slot} から外した HDD")),
+        Some(Mark::Removed { slot, .. }) => badge(Tone::Info, &format!("以前 {slot} から外した HDD")),
         None => Html::none(),
     }
 }
 
 /// 見つかった HDD の一覧。`foot` は、HDD ごとの操作か、選べない理由。
 pub fn list(survey: &DiskSurvey, foot: impl Fn(&SurveyedDisk) -> Html) -> Html {
+    list_with(survey, &format!("OS のディスクを除いて {} 台", survey.disks.len()), foot)
+}
+
+/// 調査の時刻に続ける文を、呼び出し側が決める一覧。
+pub fn list_with(survey: &DiskSurvey, headline: &str, foot: impl Fn(&SurveyedDisk) -> Html) -> Html {
     let card = |d: &SurveyedDisk| {
         let id = &d.identity;
         let serial = if d.has_serial() { id.serial.as_str() } else { "読めない" };
@@ -89,9 +94,9 @@ pub fn list(survey: &DiskSurvey, foot: impl Fn(&SurveyedDisk) -> Html) -> Html {
         None => Html::none(),
     };
     html!(
-        r#"<p class="meta">{} に調査。OS のディスクを除いて {} 台</p>{}{}{}"#,
+        r#"<p class="meta">{} に調査。{}</p>{}{}{}"#,
         date(&survey.at),
-        survey.disks.len(),
+        headline,
         blocked,
         if free.is_empty() { html!(r#"<p class="empty">選べる HDD は見つかりませんでした。接続と電源を確認して、調べ直してください。</p>"#) } else { html!(r#"<ul class="disks">{}</ul>"#, free) },
         if used.is_empty() { used } else { details("used-disks", "この NAS で使用中の HDD", html!(r#"<ul class="disks">{}</ul>"#, used)) },

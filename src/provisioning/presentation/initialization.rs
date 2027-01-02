@@ -80,7 +80,7 @@ pub fn panel(desk: &Desk, i: &DiskInitialization, acknowledge: &str, confirm: &s
     };
     let target = html!(r#"{}<dl class="facts">{}</dl>"#, lost, disk);
     let ask = if i.seen.has_serial() {
-        html!(r#"{}<label class="field"><span>この HDD のシリアル（HDD のラベルを見て入力）</span><input name="serial" autocomplete="off" autocapitalize="characters" spellcheck="false" required><small>違う HDD を消さないための確認です。画面を写さず、HDD 本体のラベルを見て入力してください。</small></label>"#, hidden("id", &i.id))
+        html!(r#"{}<label class="field"><span>この HDD のシリアル（HDD のラベルを見て入力）</span><input name="serial" autocomplete="off" autocapitalize="characters" spellcheck="false" required><small>違う HDD を消さないための確認です。画面の表示を書き写さず、HDD 本体のラベルを見て入力してください。</small></label>"#, hidden("id", &i.id))
     } else {
         hidden("id", &i.id)
     };

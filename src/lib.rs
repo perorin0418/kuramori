@@ -77,6 +77,7 @@ pub mod confirmation {
 pub mod provisioning {
     pub mod domain {
         pub mod disk_initialization;
+        pub mod layout_change;
         pub mod shared;
         pub mod software_setup;
         pub mod storage_build;
@@ -85,6 +86,7 @@ pub mod provisioning {
     }
     pub mod application {
         pub mod build;
+        pub mod change;
         pub mod initialize;
         pub mod pool;
         pub mod service;
@@ -92,6 +94,7 @@ pub mod provisioning {
     }
     pub mod infrastructure {
         pub mod disks;
+        pub mod evacuation;
         pub mod fstab;
         pub mod packages;
         pub mod snapraid_conf;
@@ -116,6 +119,7 @@ pub mod protection {
         pub mod sync_run;
     }
     pub mod application {
+        pub mod change_guard;
         pub mod health;
         pub mod hold;
         pub mod limits;
@@ -133,6 +137,7 @@ pub mod protection {
     }
     pub mod presentation {
         pub mod control;
+        pub mod layout;
         pub mod status;
     }
 }
@@ -142,10 +147,12 @@ pub mod recovery {
         pub mod disk_replacement;
         pub mod recovery_run;
         pub mod shared;
+        pub mod tolerance;
     }
     pub mod application {
         pub mod restore;
         pub mod replacement;
+        pub mod tolerance;
         pub mod service;
     }
     pub mod infrastructure {

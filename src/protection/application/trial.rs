@@ -12,7 +12,6 @@ use crate::provisioning::application::build::Build;
 use crate::provisioning::application::pool::Pool;
 use crate::provisioning::domain::storage_pool::PoolState;
 use crate::protection::domain::protection_setup::{ProtectionSetup, SetupState, TrialFile, TrialItem};
-use crate::protection::domain::shared::DiskSlot;
 use crate::protection::domain::sync_run::{RunState, SyncMode, SyncSkip};
 use crate::protection::infrastructure::system;
 use std::path::PathBuf;
@@ -147,8 +146,8 @@ impl Trial {
                 system::write_random(&self.env.paths.pool().join(Self::file(setup, n)), self.file_bytes)?;
             }
             empty.clear();
-            for slot in DiskSlot::DATA {
-                let disk = self.env.paths.disk(slot.name());
+            for slot in self.pool.data_slots() {
+                let disk = self.env.paths.disk(&slot.name());
                 let open = system::free_bytes(&self.env, &text(&disk))? > minfree;
                 let files = std::fs::read_dir(disk.join(folder)).map(|d| d.count()).unwrap_or(0);
                 if open && files == 0 {
@@ -235,7 +234,8 @@ impl Trial {
     }
 
     fn unmount(&self) -> Outcome<()> {
-        let tried = self.pool.unmount_for_trial(DiskSlot::D1).map(|_| self.runner.sync(SyncMode::Trial(vec![])).state);
+        let first = *self.pool.data_slots().first().ok_or_else(|| Problem::new("データ用の HDD が登録されていません。", RETRY))?;
+        let tried = self.pool.unmount_for_trial(first).map(|_| self.runner.sync(SyncMode::Trial(vec![])).state);
         // どんな結果でも、必ず元に戻す。
         let back = self.pool.remount_after_trial();
         let state = tried?;
@@ -246,7 +246,7 @@ impl Trial {
         match state {
             RunState::Skipped(SyncSkip::Missing(_)) => Ok(()),
             other => Err(Problem::new(
-                format!("d1 をアンマウントしたのに、sync が見送りになりませんでした（{}）。{}", other.outcome().label(), other.reason()),
+                format!("{first} をアンマウントしたのに、sync が見送りになりませんでした（{}）。{}", other.outcome().label(), other.reason()),
                 RETRY,
             )),
         }

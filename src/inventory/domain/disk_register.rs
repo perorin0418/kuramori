@@ -68,6 +68,30 @@ impl DiskRegister {
         }
     }
 
+    /// 構成の変更の結果にする。`remove` を外し、`rename` の HDD の割り当て名を付け替え、`insert` を加える（置き換える）。
+    pub fn apply_change(
+        &mut self,
+        remove: Option<DiskSlot>,
+        rename: Option<(DiskSlot, DiskSlot)>,
+        insert: Option<(DiskSlot, RegisteredDisk)>,
+        change_id: &str,
+    ) -> Outcome<()> {
+        if let Some(slot) = remove
+            && let Some(old) = self.disks.remove(&slot)
+        {
+            self.removed.push(RemovedDisk { slot, disk: old, replacement_id: change_id.to_string() });
+        }
+        if let Some((from, to)) = rename
+            && let Some(disk) = self.disks.remove(&from)
+        {
+            self.disks.insert(to, disk);
+        }
+        if let Some((slot, disk)) = insert {
+            self.replace(slot, disk, change_id)?;
+        }
+        Ok(())
+    }
+
     fn reject_duplicate(&self, slot: DiskSlot, disk: &RegisteredDisk) -> Outcome<()> {
         match self.disks.iter().find(|(s, d)| **s != slot && (d.uuid == disk.uuid || d.identity == disk.identity)) {
             Some((other, _)) => Err(Problem::new(
@@ -105,7 +129,26 @@ impl DiskRegister {
             && self.disks.values().any(|d| other.disks.values().all(|o| d.registered_at.millis_since(&o.registered_at) > 0))
     }
 
+    /// データ用と parity1 が 1 台ずつ以上ある（以後の操作で台数は増減する）。
     pub fn is_complete(&self) -> bool {
-        DiskSlot::ALL.iter().all(|s| self.disks.contains_key(s))
+        self.disks.contains_key(&DiskSlot::PARITY1) && !self.data_slots().is_empty()
+    }
+
+    /// 最初の構築の 5 台がすべて登録されている。
+    pub fn has_initial_layout(&self) -> bool {
+        DiskSlot::INITIAL.iter().all(|s| self.disks.contains_key(s))
+    }
+
+    /// 登録してある割り当て名（データ用の番号順、続けてパリティ用のレベル順）。
+    pub fn slots(&self) -> Vec<DiskSlot> {
+        self.disks.keys().copied().collect()
+    }
+
+    pub fn data_slots(&self) -> Vec<DiskSlot> {
+        self.disks.keys().copied().filter(DiskSlot::is_data).collect()
+    }
+
+    pub fn parity_slots(&self) -> Vec<DiskSlot> {
+        self.disks.keys().copied().filter(DiskSlot::is_parity).collect()
     }
 }

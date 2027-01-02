@@ -1,6 +1,8 @@
 //! HDD の交換の画面。いまの段階の操作だけを示す。
 
 use super::restore;
+use crate::confirmation::application::confirmation::Confirmation;
+use crate::confirmation::presentation::panel::{CANCEL, Panel};
 use crate::foundation::domain::problem::Outcome;
 use crate::foundation::presentation::html::{Html, Press, Tone, badge, button, details, hidden, notice, section, submit, form, working};
 use crate::foundation::presentation::screen::{Action, Advice, Desk, Topic};
@@ -17,11 +19,14 @@ use crate::provisioning::domain::shared::DiskSlot;
 use crate::provisioning::presentation::initialization::{self, slot_of};
 use crate::recovery::application::replacement::Replacement;
 use crate::recovery::application::restore::Restore;
+use crate::recovery::application::tolerance;
 use crate::recovery::domain::disk_replacement::{DiskReplacement, ReplacementState};
 use crate::recovery::domain::recovery_run::RecoveryState;
 
 pub const ACTIONS: &[Action] = &[
     Action { path: "/replace/begin", page: "/replace", done: "交換を始めました。sync と、/srv/pool への書き込みを止めました。", run: |d, f| replacement(d).begin(slot_of(f)?) },
+    Action { path: "/replace/abort-giveup", page: "/replace", done: "受け付けました。まだ何も変えていません。確認コードを入力すると、復元をあきらめて交換を始めます。", run: |d, f| replacement(d).request_abort_give_up(slot_of(f)?) },
+    Action { path: "/replace/abort-giveup/confirm", page: "/replace", done: "確認できました。復元をあきらめて、交換を始めました。", run: |d, f| replacement(d).confirm_abort_give_up(f.get("code")) },
     Action { path: "/replace/withdraw", page: "/replace", done: "交換を取りやめました。", run: |d, _| replacement(d).withdraw() },
     Action { path: "/replace/choose", page: "/replace", done: "交換用の HDD を選びました。まだ何も消していません。", run: choose },
     Action { path: "/replace/initialize", page: "/replace", done: "確認できました。初期化を始めました。", run: initialize },
@@ -65,9 +70,9 @@ fn open(desk: &Desk) -> Outcome<Option<DiskReplacement>> {
     Ok(replacement(desk).current()?.filter(DiskReplacement::is_open))
 }
 
-/// 交換の対象のほかに欠けている HDD。
+/// 交換の対象のほかに欠けていて、復元を始められない HDD。パリティの台数で復元できる欠けは数えない。
 fn others_missing(desk: &Desk, slot: DiskSlot) -> Outcome<Vec<DiskSlot>> {
-    Ok(Pool::new(desk.env.clone()).missing()?.into_iter().filter(|s| *s != slot).collect())
+    Ok(tolerance::exceeded(&desk.env, slot)?.unwrap_or_default())
 }
 
 pub fn advice(desk: &Desk) -> Outcome<Vec<Advice>> {
@@ -103,7 +108,7 @@ pub fn page(desk: &Desk) -> Outcome<Html> {
 fn returned_panel(desk: &Desk) -> Outcome<Html> {
     let pool = Pool::new(desk.env.clone());
     let reasons = pool.reasons()?;
-    let back: Vec<&str> =
+    let back: Vec<String> =
         pool.states()?.iter().filter(|(s, st)| st.is_ready() && reasons.is_missing(*s)).map(|(s, _)| s.name()).collect();
     if back.is_empty() {
         return Ok(Html::none());
@@ -136,9 +141,15 @@ fn html_start(desk: &Desk) -> Outcome<Html> {
         let sign = Health::new(desk.env.clone()).has_sign(slot).unwrap_or_default();
         let why = if sign && !reasons.is_missing(slot) { badge(Tone::Warn, "故障の兆候があります") } else { badge(Tone::Bad, "欠けています") };
         let name = register.disks.get(&slot).map(|d| d.identity.describe()).unwrap_or_default();
+        // 中止中で台数が足りないときは、復元をあきらめる道だけを出す。
+        let start = if r.can_abort_give_up(slot).unwrap_or_default() {
+            button("/replace/abort-giveup", Press::Danger, &format!("{slot} の復元をあきらめて交換する"), &[("slot", &slot.name())])
+        } else {
+            button("/replace/begin", Press::Main, "この HDD の交換を始める", &[("slot", &slot.name())])
+        };
         html!(
             r#"<li><div><strong>{}</strong><span>{}</span>{}</div><div class="side">{}</div></li>"#,
-            slot.name(), name, why, button("/replace/begin", Press::Main, "この HDD の交換を始める", &[("slot", slot.name())])
+            &slot.name(), name, why, start
         )
     }));
     let body = if rows.is_empty() {
@@ -159,7 +170,26 @@ fn html_start(desk: &Desk) -> Outcome<Html> {
             cable, wait, rows
         )
     };
-    Ok(html!("{}{}{}{}", ended, returned_panel(desk)?, section("HDD を交換する", body), flow()))
+    let give_up = match r.abort_give_up_waiting()? {
+        Some(slot) => abort_give_up_panel(desk, slot)?,
+        None => Html::none(),
+    };
+    Ok(html!("{}{}{}{}{}", give_up, ended, returned_panel(desk)?, section("HDD を交換する", body), flow()))
+}
+
+/// 中止中の変更で、復元をあきらめて交換を始めるための確認。
+fn abort_give_up_panel(desk: &Desk, slot: DiskSlot) -> Outcome<Html> {
+    let Some(waiting) = Confirmation::new(desk.env.clone()).waiting()? else { return Ok(Html::none()) };
+    let target = html!("<p>{} のファイルは復元できません。交換した HDD は、空の状態で加わります。元に戻せません。</p>", slot.name());
+    let panel = Panel {
+        action: "/replace/abort-giveup/confirm",
+        button: "復元をあきらめて交換を始める",
+        effect: "この HDD のファイルをあきらめて、交換を始めます。初期化の後に、復元できないファイルの一覧を確認して受け入れます。",
+        extra: Html::none(),
+        about: Some((format!("{slot} の復元をあきらめる"), target)),
+        cancel: CANCEL,
+    };
+    Ok(panel.show(desk, &waiting.id)?.map(|p| section("確認", p)).unwrap_or_default())
 }
 
 /// 交換の流れ。始める前に、必要なものが分かるようにする。
@@ -167,7 +197,7 @@ fn flow() -> Html {
     details(
         "replace-flow",
         "交換の流れと、用意するもの",
-        html!("<ol><li>交換を始めると、sync と書き込みが止まります。</li><li>故障した HDD を外し、新しい HDD を接続します。必要な容量は、始めると表示します。</li><li>新しい HDD を初期化します（確認コードが必要です）。</li><li>残りの 4 台から計算して、中身を復元します（確認コードが必要です）。1 TB あたり数時間かかることがあります。</li><li>すべてのファイルを確かめ終わると、書き込みと sync が元に戻ります。</li></ol>"),
+        html!("<ol><li>交換を始めると、sync と書き込みが止まります。</li><li>故障した HDD を外し、新しい HDD を接続します。必要な容量は、始めると表示します。</li><li>新しい HDD を初期化します（確認コードが必要です）。</li><li>残りの HDD から計算して、中身を復元します（確認コードが必要です）。1 TB あたり数時間かかることがあります。</li><li>すべてのファイルを確かめ終わると、書き込みと sync が元に戻ります。</li></ol>"),
     )
 }
 
@@ -273,7 +303,7 @@ fn initialized(r: &DiskReplacement, others: &[DiskSlot]) -> Html {
     if !others.is_empty() {
         return other_missing(others);
     }
-    let text = if r.slot.is_parity() { "d1〜d4 を読んで、パリティを作り直します。" } else { "残りの HDD とパリティから、中身を計算して書き戻します。" };
+    let text = if r.slot.is_parity() { "データ用の HDD を読んで、パリティを作り直します。" } else { "残りの HDD とパリティから、中身を計算して書き戻します。" };
     html!(
         r#"<p>交換用の HDD の準備ができました。{}</p><div class="row">{}{}</div>"#,
         text,

@@ -4,7 +4,7 @@ terms:
     code_name: DiskIdentity
     meanings:
       - context: inventory
-        definition: "型番・シリアル・容量・接続位置・/dev/disk/by-id の名前の組。/dev/sda のような名前は再起動で変わるので含めない。シリアルが重複するか読めない HDD は、OS のディスクのほかに 1 台だけを接続したときにしか、初期化の対象にできない"
+        definition: "型番・シリアル・容量・接続位置・/dev/disk/by-id の名前の組。/dev/sda のような名前は再起動で変わるので含めない。シリアルが重複するか読めない HDD は、OS のディスクのほかに 1 台だけを接続したときにしか、初期化の対象にできない。ただし、構築の後の追加とパリティ用の変更では、使用中の HDD を接続したままでよく、接続位置と容量で特定する"
   - term: 容量
     code_name: DiskCapacity
     meanings:
@@ -14,12 +14,12 @@ terms:
     code_name: DiskSlot
     meanings:
       - context: inventory
-        definition: "HDD の役割の名前。データ用は d1〜d4、パリティ用は parity1。使い始めたら、HDD を交換しても変えない"
+        definition: "HDD の役割の名前。データ用は d と番号（構築のときは d1〜d4。追加した HDD は、使っていない番号）、パリティ用は parity1〜parity6（6 台は SnapRAID の上限）。パリティ用を別の HDD に変更するときは、新しい HDD が同じ割り当て名を使い、パリティの計算が成功した時点で対応表を置き換える。使い始めたら、HDD を交換しても変えない。ただし、番号の小さいパリティ用を取り外すときは、一番大きい番号のパリティ用の割り当て名を、取り外した番号に付け直す"
   - term: 割り当て案
     code_name: SlotProposal
     meanings:
       - context: inventory
-        definition: "どの HDD をどの割り当て名にするかの案。一番大きい 1 台をパリティ用、残り 4 台をデータ用にする"
+        definition: "どの HDD をどの割り当て名にするかの案。構築のときは、一番大きい 1 台をパリティ用、残り 4 台をデータ用にする。構築の後に追加する HDD は、データ用かパリティ用かを人が選ぶ"
   - term: 健康状態
     code_name: DiskHealth
     meanings:
@@ -29,12 +29,12 @@ terms:
     code_name: DiskRegister
     meanings:
       - context: inventory
-        definition: "割り当て名ごとの、HDD の識別情報とファイルシステムの UUID の一覧。UUID の正しい値はここだけに保存する"
+        definition: "割り当て名ごとの、HDD の識別情報とファイルシステムの UUID の一覧。UUID の正しい値はここだけに保存する。構成の変更の途中の新しい HDD の識別情報と UUID は、変更の進行状態に保存し、完了した時点で対応表に登録する"
   - term: 構成
     code_name: StorageLayout
     meanings:
       - context: provisioning
-        definition: "対応表に、マウント先と /srv/pool へのまとめ方を加えたもの。使うたびに対応表から作り、UUID を別に保存しない"
+        definition: "対応表に、マウント先と /srv/pool へのまとめ方を加えたもの。使うたびに対応表から作り、UUID を別に保存しない。ただし、構成の変更の途中の新しい HDD の UUID は変更の進行状態に保存し、変更の間の構成は、対応表に進行状態を反映して作る"
   - term: 残す空き
     meanings:
       - context: provisioning
@@ -48,12 +48,12 @@ terms:
     code_name: StoragePool
     meanings:
       - context: provisioning
-        definition: "4 台のデータ用の HDD をまとめたフォルダ /srv/pool"
+        definition: "データ用のすべての HDD をまとめたフォルダ /srv/pool"
   - term: パリティ
     code_name: Parity
     meanings:
       - context: protection
-        definition: "HDD が 1 台故障したときに、そのデータを計算し直すためのデータ。parity1 に保存する"
+        definition: "HDD が故障したときに、そのデータを計算し直すためのデータ。パリティ用の HDD に保存する。パリティ用が N 台なら、N 台が同時に故障しても計算し直せる"
   - term: sync
     code_name: SyncRun
     meanings:
@@ -68,7 +68,7 @@ terms:
     code_name: SyncHold
     meanings:
       - context: protection
-        definition: "sync と scrub をしない状態。理由（故障の兆候・復元中・復元できないファイルあり）ごとに持つ。読めていた HDD が読めなくなったことは故障の兆候に、パリティの再作成中は復元中に含める。1 つでも残っていれば停止する。解除は、その理由の停止だけに効く。故障の兆候は人の画面での確認、復元中は recovery の依頼、復元できないファイルは確認コードか、やり直した復元の検証の一致で解除する。再起動しても続く"
+        definition: "sync と scrub をしない状態。理由（故障の兆候・復元中・復元できないファイルあり・構成の変更中）ごとに持つ。構成の変更中は、変更の完了か中止で解除する。読めていた HDD が読めなくなったことは故障の兆候に、パリティの再作成中は復元中に含める。1 つでも残っていれば停止する。解除は、その理由の停止だけに効く。故障の兆候は人の画面での確認、復元中は recovery の依頼、復元できないファイルは確認コードか、やり直した復元の検証の一致で解除する。再起動しても続く"
   - term: sync の見送り
     code_name: SyncSkip
     meanings:
@@ -93,7 +93,7 @@ terms:
     code_name: ParityRebuild
     meanings:
       - context: recovery
-        definition: "故障したパリティ用の HDD を交換した後に、データ用の 4 台からパリティを計算し直して書くこと。毎晩の sync とは別の操作"
+        definition: "故障したパリティ用の HDD を交換した後に、データ用のすべての HDD からパリティを計算し直して書くこと。毎晩の sync とは別の操作"
   - term: 交換
     code_name: DiskReplacement
     meanings:
@@ -144,3 +144,17 @@ terms:
     meanings:
       - context: provisioning
         definition: "構築が済んだか、プールのマウントの状態（マウントしていない・読み書き・読み取り専用）、プールの所有者の Linux のユーザー、残す空きの組"
+  - term: HDD
+    meanings:
+      - context: inventory
+        definition: "このアプリが構成に使う USB のディスク。USB の SSD も含み、同じに扱う"
+  - term: 構成の変更
+    code_name: LayoutChange
+    meanings:
+      - context: provisioning
+        definition: "構築の後に、データ用の HDD の追加・取り外し、パリティ用の HDD の追加・取り外し・別の HDD への変更をすること。故障した HDD の交換は含めない"
+  - term: ファイルの移動
+    code_name: FileEvacuation
+    meanings:
+      - context: provisioning
+        definition: "データ用の HDD を取り外す前に、その HDD のファイルを残りのデータ用の HDD へコピーし、内容の一致の確認と、残す HDD だけの構成の sync の成功の後に、元を削除すること"

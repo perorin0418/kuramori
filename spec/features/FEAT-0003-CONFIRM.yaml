@@ -2,7 +2,7 @@ format: sdh/feature@1
 id: FEAT-0003-CONFIRM
 title: "確認コードでの確認"
 purpose: "NAS を管理する人のため。ログインが無いので、LAN 内の誰かや、自分の操作の間違いで、データを失う操作が動くのが怖い。Pi の端末に入れる人だけが、見た対象にだけ実行できるようにする。"
-stories: [STORY-0001, STORY-0002-SHARE]
+stories: [STORY-0001, STORY-0002-SHARE, STORY-0X810RQ8-ADD-DISK]
 requirements:
   - id: REQ-0003-01-ISSUE
     ears: "人がデータを失う操作を依頼したとき、システムは確認コードを新しく作り、Pi の端末で root が実行した kuramori code にだけ、操作と対象と一緒に表示しなければならない"
@@ -12,8 +12,8 @@ requirements:
       elements: [ConfirmationRequest, INV-0502-TERMINAL-ONLY]
       flows: [FLOW-0002-CONFIRMED-TARGET, FLOW-0003-CONFIRMED-RECOVERY, FLOW-0004-CONFIRMED-SYNC]
   - id: REQ-0003-02-SCOPE
-    ears: "操作を受け付けるとき、システムは HDD の初期化、復元、パリティの再作成、件数の上限を超えた sync、件数の上限の引き上げ、復元できないファイルが残ったままの sync の再開、共有のパスワードの設定と変更の 7 つに確認コードを求め、ほかの操作には求めてはならない"
-    rationale: "人から聞いた（STORY-0001 の問い）：消す操作と、復元できなくなる操作に求める。人から聞いた（STORY-0002-SHARE の問い）：共有のパスワードにも求める"
+    ears: "操作を受け付けるとき、システムは HDD の初期化、復元、パリティの再作成、件数の上限を超えた sync、件数の上限の引き上げ、復元できないファイルが残ったままの sync の再開、共有のパスワードの設定と変更、構成の変更（HDD の追加・取り外し・パリティ用の変更）の 8 つに確認コードを求め、ほかの操作（構成の変更の中止を含む）には求めてはならない"
+    rationale: "人から聞いた（STORY-0001 の問い）：消す操作と、復元できなくなる操作に求める。人から聞いた（STORY-0002-SHARE の問い）：共有のパスワードにも求める。AI が決めた：構成の変更は対象を間違えるとファイルを失うので求める。中止中の変更で復元をあきらめて交換を始める確認は、復元の操作に含める。AI が決めた：中止は元の構成に戻す操作で、8 つに含まれないので求めない"
     touches:
       context: confirmation
       elements: [POL-0501-SCOPE]
@@ -69,9 +69,9 @@ acceptance:
     then: "待っている依頼が無いことが表示される"
   - id: AC-0003-05-SCOPE
     requirement: REQ-0003-02-SCOPE
-    given: "7 つの操作それぞれを、確認コード無しで要求する"
+    given: "8 つの操作それぞれを、確認コード無しで要求する"
     when: "要求を送る"
-    then: "7 つとも実行されず、確認が必要という応答になる"
+    then: "8 つとも実行されず、確認が必要という応答になる"
   - id: AC-0003-06-NOSCOPE
     requirement: REQ-0003-02-SCOPE
     given: "故障の兆候の確認、欠けた HDD が戻ったことの確認、件数の上限の引き下げ、ソフトの導入の了承、交換の取りやめ、再起動の了承、通知の設定がある"

@@ -3,7 +3,7 @@
 use crate::foundation::domain::port::{Clock, Cmd, Exec, Output};
 use crate::foundation::domain::timestamp::Timestamp;
 use std::io::{Read, Write};
-use std::process::{Command, Stdio};
+use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
 
 pub struct SystemExec;
@@ -37,6 +37,10 @@ impl Exec for SystemExec {
         let status = loop {
             match child.try_wait().map_err(|e| e.to_string())? {
                 Some(status) => break status,
+                None if cmd.stop_file.as_ref().is_some_and(|f| f.exists()) => {
+                    stop(&mut child);
+                    return Err(format!("中止の指示があったので、{} を止めました", cmd.program));
+                }
                 None if cmd.timeout_seconds > 0 && started.elapsed() > Duration::from_secs(cmd.timeout_seconds) => {
                     // 応答しない HDD を読むコマンドは、kill しても終わらないことがある。待たずに戻る。
                     let _ = child.kill();
@@ -52,6 +56,21 @@ impl Exec for SystemExec {
         })
     }
 }
+
+/// 途中の状態を保存して終われるように、まず SIGTERM を送る。終わらなければ強制終了する。
+/// 後の処理が同じ HDD に書くので、終わるまで戻らない。
+fn stop(child: &mut Child) {
+    let asked = Instant::now();
+    let _ = Command::new("kill").args(["-TERM", &child.id().to_string()]).status();
+    while matches!(child.try_wait(), Ok(None)) && asked.elapsed() < Duration::from_secs(STOP_SECONDS) {
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    let _ = child.kill();
+    let _ = child.wait();
+}
+
+/// SIGTERM を送ってから、強制終了するまで待つ秒数。
+const STOP_SECONDS: u64 = 60;
 
 pub struct SystemClock;
 

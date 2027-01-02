@@ -38,14 +38,29 @@ fn pool_advice(desk: &Desk) -> Outcome<Vec<Advice>> {
     let states = pool.states()?;
     let replacing = |slot| reasons.reasons.iter().any(|r| matches!(r, PoolReason::Replacing { slot: s, .. } if *s == slot));
     let mut all = vec![];
-    let absent: Vec<_> = states.iter().filter(|(_, s)| !s.is_ready()).map(|(s, _)| *s).collect();
-    let data = match (absent.as_slice(), last_sync(desk)) {
-        ([], _) => "ファイルは読めます。確認が済むまで、/srv/pool には書き込めません。".to_string(),
-        ([one], _) if one.is_parity() => "d1〜d4 のファイルは読めます。parity1 が戻るまで、ほかの HDD の故障には備えられません。".into(),
-        ([one], Err(_)) => format!("{one} の中身を復元できるかは、履歴を読めないので分かりません。"),
-        ([one], Ok(Some(at))) => format!("{one} の中身は、最後の sync（{at}）の時点に復元できる見込みです。もう 1 台故障すると、復元できなくなります。"),
-        ([one], Ok(None)) => format!("sync がまだ成功していないので、{one} の中身は復元できません。接続と電源を確認してください。"),
-        _ => "2 台以上が欠けているので、パリティからは復元できません。まず、接続と電源を確認してください。".into(),
+    let mut absent: Vec<_> = states.iter().filter(|(_, s)| !s.is_ready()).map(|(s, _)| *s).collect();
+    // 交換して復元がまだの HDD は、接続されていても中身が無いので、欠けに数える。
+    // この説明が画面の先頭に出るのは、復元できないファイルが残っているとき（交換の途中の案内は、それより先に出る）。
+    let unrestored: Vec<_> = states.iter().map(|(s, _)| *s).filter(|s| replacing(*s) && !absent.contains(s)).collect();
+    absent.extend(unrestored);
+    let parity = states.iter().filter(|(s, _)| s.is_parity()).count();
+    let spare = parity.saturating_sub(absent.len());
+    let names = absent.iter().map(|s| s.name()).collect::<Vec<_>>().join("、");
+    let data = if absent.is_empty() {
+        "ファイルは読めます。確認が済むまで、/srv/pool には書き込めません。".to_string()
+    } else if absent.len() > parity {
+        format!("{} 台以上が欠けているので、パリティからは復元できません。まず、接続と電源を確認してください。", parity + 1)
+    } else if absent.iter().all(|s| s.is_parity()) {
+        let rest = if spare == 0 { "ほかの HDD の故障には備えられません。".to_string() } else { format!("備えられる故障は {spare} 台までです。") };
+        format!("データ用の HDD のファイルは読めます。{names} が戻るまで、{rest}")
+    } else {
+        let lost = absent.iter().filter(|s| !s.is_parity()).map(|s| s.name()).collect::<Vec<_>>().join("、");
+        match last_sync(desk) {
+            Err(_) => format!("{lost} の中身を復元できるかは、履歴を読めないので分かりません。"),
+            Ok(Some(at)) if spare == 0 => format!("{lost} の中身は、最後の sync（{at}）の時点に復元できる見込みです。もう 1 台故障すると、復元できなくなります。"),
+            Ok(Some(at)) => format!("{lost} の中身は、最後の sync（{at}）の時点に復元できる見込みです。あと {spare} 台の故障までは復元できます。"),
+            Ok(None) => format!("sync がまだ成功していないので、{lost} の中身は復元できません。接続と電源を確認してください。"),
+        }
     };
     for (slot, state) in &states {
         let listed = reasons.is_missing(*slot);

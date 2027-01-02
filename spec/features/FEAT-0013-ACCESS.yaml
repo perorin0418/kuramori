@@ -2,10 +2,10 @@ format: sdh/feature@1
 id: FEAT-0013-ACCESS
 title: "LAN 内の画面からの利用"
 purpose: "NAS を管理する人のため。ログイン無しで、家の PC やスマートフォンからすぐに状態を見たい。一方で、LAN の外や、別の Web サイトから操作されるのは防ぎたい。"
-stories: [STORY-0001]
+stories: [STORY-0001, STORY-0X810RQ8-ADD-DISK]
 requirements:
   - id: REQ-0013-01-OPEN
-    ears: "LAN 内の機器が画面を開いたとき、システムはログインを求めずに、直近に sync が成功した日時と、日数の超過を示さなければならない。問題が無いと示すのは、journal・provisioning・protection・recovery のどれも問題を返さないときだけで、次にすることは、復元と交換の続き、欠けている HDD、復元できないファイル、兆候の確認、sync と scrub の見送りと失敗、日数の超過、構築の続き、動作の試験の順に並べる"
+    ears: "LAN 内の機器が画面を開いたとき、システムはログインを求めずに、直近に sync が成功した日時と、日数の超過を示さなければならない。問題が無いと示すのは、journal・provisioning・protection・recovery のどれも問題を返さないときだけで、次にすることは、復元と交換の続き、構成の変更の再確認待ちと中止中（中止中の変更が HDD の故障で sync できないときは、その HDD の交換を案内する）、欠けている HDD、復元できないファイル、兆候の確認、sync と scrub の見送りと失敗、日数の超過、構築の続き、動作の試験の順に並べる"
     rationale: "人から聞いた（STORY-0001 の問い）：ログイン機能はいらない。「いま安全か」と「次にすること」がすぐ分かる"
     touches:
       context: journal
@@ -51,6 +51,12 @@ requirements:
       context: provisioning
       elements: [SoftwareSetup]
       contracts: [firewalld, systemd]
+  - id: REQ-0013-08-LAYOUT
+    ears: "構成の変更が終わっていない間、システムは状態の画面に、変更中・中止中・再確認待ちのどれかと、変更の種類と対象、次にすることを表示し、中止中は復元できる状態かも表示しなければならない"
+    rationale: "AI が決めた：何時間もかかる変更の途中で、待てばよいのか操作が要るのかが分かるようにする"
+    touches:
+      context: provisioning
+      elements: [LayoutChange, INV-0X82DCR6-LAYOUT-RESUME]
 acceptance:
   - id: AC-0013-01-SAFE
     requirement: REQ-0013-01-OPEN
@@ -152,3 +158,23 @@ acceptance:
     given: "直近の sync が失敗したか、直近の scrub で破損が見つかった"
     when: "画面を開く"
     then: "安全でないことと、理由と、端末で行う手順が示される"
+  - id: AC-0013-30-CHANGING
+    requirement: REQ-0013-08-LAYOUT
+    given: "データ用の追加の初期化が動いている"
+    when: "状態の画面を開く"
+    then: "変更中であることと、追加する割り当て名と、終わるのを待つことが表示される"
+  - id: AC-0013-31-ABORTING
+    requirement: REQ-0013-08-LAYOUT
+    given: "構成の変更が中止中である"
+    when: "状態の画面を開く"
+    then: "中止中であることと、中止の理由と、復元できる状態かと、次にすることが表示される"
+  - id: AC-0013-32-RECONFIRM
+    requirement: REQ-0013-08-LAYOUT
+    given: "故障の兆候が悪化して、構成の変更の段階が停止している"
+    when: "状態の画面を開く"
+    then: "再確認待ちであることと、確認コードで確認し直すことが表示される"
+  - id: AC-0013-33-NEXTLAYOUT
+    requirement: REQ-0013-01-OPEN
+    given: "パリティ用が欠けたために、構成の変更が中止中である"
+    when: "状態の画面を開く"
+    then: "次にすることの先頭に、中止中であることと、欠けている HDD の交換が示される"

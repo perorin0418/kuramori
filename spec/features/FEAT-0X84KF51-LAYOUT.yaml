@@ -1,0 +1,300 @@
+format: sdh/feature@1
+id: FEAT-0X84KF51-LAYOUT
+title: "構成の変更の条件・確認・中止・再開"
+purpose: "NAS を管理する人のため。HDD の追加・取り外し・パリティ用の変更は、順番や対象を間違えるとファイルを失う。始めてよい状態を確かめ、確認を受けてから順番どおりに進め、失敗しても元の構成に戻せるようにする。"
+stories: [STORY-0X810RQ8-ADD-DISK]
+requirements:
+  - id: REQ-0X84KF51-01-START
+    ears: "人が構成の変更（データ用の追加・取り外し、パリティ用の追加・取り外し・別の HDD への変更）を始めようとしたとき、システムは次のどれかなら始めてはならない：ほかの構成の変更か終わっていない復元・交換がある、sync か scrub が動いている、停止の理由に復元中か復元できないファイルありがある、データ用が 1 台以上欠けている、パリティ用が 1 台以上欠けている、動作の試験の実行中か再起動待ちである、Pi の上の処理か共有の接続先が開いているファイルがある（この場合は一覧を示す）。確認の画面を開いた後にデータ用かパリティ用が欠けた場合は、確認コードを入力しても始めずに依頼を取り消し、データ用が欠けていて始めないときは交換を、パリティ用が欠けていて始めないときは修復か交換を案内しなければならない。欠けた HDD は、つなぎ直した後も、画面で戻ったことを確認するまで欠けているものとし、修復とは、つなぎ直して画面で確認することをいう。依頼の時点で断った場合は履歴に残さず、確認コードを入力した時点で取り消した依頼は、取りやめとして履歴に残さなければならない"
+    rationale: "人から聞いた（STORY-0X810RQ8-ADD-DISK の問い）：データ用が欠けているときは先に交換で直し、警告を確認して進めるのは故障の兆候だけにする。人から聞いた（STORY-0X810RQ8-ADD-DISK の問い）：パリティ用が欠けている間は実施できないようにし、修復するか置き換えてから行う。AI が決めた：つなぎ直しただけでは接続が安定したか分からないので、画面で確認するまで欠けとする"
+    touches:
+      context: provisioning
+      elements: [LayoutChange, INV-0X82DCMH-LAYOUT-START]
+      flows: [FLOW-0X81NFV0-CONFIRMED-CHANGE]
+  - id: REQ-0X84KF51-02-WARNING
+    ears: "構成の変更の確認の画面を示すとき、システムは対象の HDD、故障の兆候、解けていない sync の停止を表示し、変更を終えてもパリティ用が 1 台のままになる追加と取り外しでは、計算中に HDD が故障するとファイルを戻せないことがあることを、パリティ用の変更では、中止した場合はパリティを全体から計算し直し、その間は復元できないことがあることを表示しなければならない"
+    rationale: "人から聞いた（STORY-0X810RQ8-ADD-DISK の問い）：兆候は警告を表示して確認させる。パリティ用が 1 台のときの危険と、中止して計算し直す間の危険を表示して進める"
+    touches:
+      context: provisioning
+      elements: [LayoutChange, INV-0X82DCMH-LAYOUT-START]
+      flows: [FLOW-0X81NFW8-PARITY-CHANGE, FLOW-0X81NFV0-CONFIRMED-CHANGE]
+  - id: REQ-0X84KF51-03-RECONFIRM
+    ears: "構成の変更の途中で故障の兆候が増えた・悪化したとき、システムは段階を停止し、状態を表示し直して、確認コードによる確認を受け直すまで先に進めてはならない。受け直す確認コードが使えなくなった後か、ほかの操作が確認を待っていて出せなかった後に、人が続きから進めることを要求したら、残した内容で新しい確認コードを出さなければならない"
+    rationale: "人から聞いた（STORY-0X810RQ8-ADD-DISK の問い）：兆候は警告を表示して確認させて進める。AI が決めた：悪化した状態は前の確認コードで確認した内容に含まれないので、受け直す確認にも確認コードを求める"
+    touches:
+      context: provisioning
+      elements: [LayoutChange, INV-0X82DCR6-LAYOUT-RESUME]
+      flows: [FLOW-0X81NFW8-PARITY-CHANGE]
+  - id: REQ-0X84KF51-04-CONFIRM
+    ears: "人が構成の変更を実行するとき、システムは変更の種類と対象の HDD に結び付けた確認コードを変更を始めるときに 1 回だけ受け（状態の悪化で段階を停止した場合の受け直しは別に求める）、確認が済んだ変更だけを実行し、HDD を初期化する変更では、この確認を初期化の確認として使わなければならない"
+    rationale: "AI が決めた：対象を取り違えると復元できなくなることがあるため。初期化の確認と二重に求めない"
+    touches:
+      context: provisioning
+      elements: [LayoutChange, INV-0X82DCN4-LAYOUT-ORDER]
+      flows: [FLOW-0X81NFV0-CONFIRMED-CHANGE]
+  - id: REQ-0X84KF51-05-ABORT
+    ears: "新しい構成の sync がまだ成功していない間に、人が中止を選んだか、初期化・ファイルの移動・sync が失敗するか、データ用かパリティ用が 1 台でも欠けたとき、システムは中止して元の構成に戻し、元の構成の sync が成功したときに中止の完了とし、失敗による中止では理由を表示しなければならない。欠けた HDD があるときは、交換するか、つなぎ直して画面で戻ったことを確認した後に、中止の続きを行わなければならない。中止して元の構成に戻すために /srv/pool を読み取り専用にするときは、開いているファイルがあっても閉じられるのを待たず、接続を強制的に切断しなければならない。中止していない間の追加する HDD の初期化では、接続を切ってはならない。ただし、データ用の取り外しで移す対象の全ファイルの一致を確認した状態では、取り外す対象の欠けや故障と、それに続く sync の失敗を理由に自動で中止してはならない"
+    rationale: "人から聞いた（STORY-0X810RQ8-ADD-DISK の問い）：途中でやめられるようにする。失敗したら自動で中止して理由を表示する。人から聞いた（STORY-0X810RQ8-ADD-DISK の問い）：パリティ用が欠けている間は実施できないようにし、修復するか置き換えてから行う。人から聞いた（STORY-0X810RQ8-ADD-DISK の問い）：強制的に切断する"
+    touches:
+      context: provisioning
+      elements: [LayoutChange, INV-0X82DCPY-ABORT]
+      flows: [FLOW-0X81NFVM-EVACUATION]
+      contracts: [SnapRAID]
+  - id: REQ-0X84KF51-06-RESUME
+    ears: "構成の変更の途中で電源が切れたとき、システムは停止と読み取り専用を続け、済んだ段階の次から再開し、初期化の途中だったときは中止しなければならない"
+    rationale: "AI が決めた：順番を違えるとファイルを失うため。初期化の途中で切れた HDD は、どこまで書けたか分からない"
+    touches:
+      context: provisioning
+      elements: [LayoutChange, INV-0X82DCR6-LAYOUT-RESUME]
+      flows: [FLOW-0X81NFVM-EVACUATION]
+      contracts: [systemd]
+  - id: REQ-0X84KF51-07-HOLDS
+    ears: "構成の変更中、システムは定時の sync・scrub・ごみ箱の自動削除と動作の試験をせず、変更の中の sync が件数の上限で見送りになったときは、確認を受けるまで今の段階で待たなければならない。その受け直しの確認コードが使えなくなった後か、ほかの操作が確認を待っていて出せなかった後に、人が続きから進めることを要求したら、新しい確認コードを出さなければならない"
+    rationale: "AI が決めた：移している途中で sync すると移したファイルが削除として扱われる。件数の上限を外すと、利用者が消したファイルが確認なしに復元できなくなる"
+    touches:
+      context: provisioning
+      elements: [LayoutChange, INV-0X82DCR6-LAYOUT-RESUME]
+      flows: [FLOW-0X81NFVM-EVACUATION]
+      contracts: [SnapRAID]
+  - id: REQ-0X84KF51-08-DONE
+    ears: "構成の変更が完了したか中止が完了したとき、システムは構成から外れた HDD をアンマウントし、「抜いてよい」と表示し、履歴に 1 件を残さなければならない"
+    rationale: "AI が決めた：外してよい HDD が分からないと、使用中の HDD を抜くおそれがあるため"
+    touches:
+      context: provisioning
+      elements: [LayoutChange, INV-0X82DCRS-LAYOUT-RECORD]
+acceptance:
+  - id: AC-0X84KF51-01-OPENPARITY
+    requirement: REQ-0X84KF51-01-START
+    given: "PC が共有のファイルを開いている"
+    when: "パリティ用の追加を始める"
+    then: "始まらず、開いているファイルの一覧が表示され、/srv/pool は読み取り専用にならない"
+  - id: AC-0X84KF51-02-DATAGONE
+    requirement: REQ-0X84KF51-01-START
+    given: "d2 が欠けていて、ほかは正常である"
+    when: "データ用の追加を始める"
+    then: "始まらず、d2 の交換が案内され、どの HDD にも書き込まれない"
+  - id: AC-0X84KF51-03-ALLPARITY
+    requirement: REQ-0X84KF51-01-START
+    given: "パリティ用が 1 台以上欠けている"
+    when: "データ用の追加を始める"
+    then: "始まらず、欠けているパリティ用の修復か交換が案内される"
+  - id: AC-0X84KF51-04-BUSY
+    requirement: REQ-0X84KF51-01-START
+    given: "sync が動いている"
+    when: "構成の変更を始める"
+    then: "始まらず、sync が終わっていないことが示され、停止の理由に構成の変更中は残らない"
+  - id: AC-0X84KF51-05-RECOVERY
+    requirement: REQ-0X84KF51-01-START
+    given: "停止の理由に復元できないファイルありがある"
+    when: "構成の変更を始める"
+    then: "始まらず、理由が示される"
+  - id: AC-0X84KF51-06-UNTESTED
+    requirement: REQ-0X84KF51-01-START
+    given: "動作の試験が合格していない。ほかの条件はすべて満たす"
+    when: "データ用の追加の確認の画面を開く"
+    then: "確認の画面が開く"
+  - id: AC-0X84KF51-07-ONEPARITY
+    requirement: REQ-0X84KF51-02-WARNING
+    given: "パリティ用が 1 台である"
+    when: "データ用の追加の確認の画面を開く"
+    then: "計算中に HDD が故障するとファイルを戻せないことがあると表示される"
+  - id: AC-0X84KF51-08-PARITYSTOP
+    requirement: REQ-0X84KF51-02-WARNING
+    given: "パリティ用を 1 台追加する"
+    when: "確認の画面を開く"
+    then: "中止した場合はパリティを全体から計算し直し、その間は復元できないことがあると表示される"
+  - id: AC-0X84KF51-09-SIGNS
+    requirement: REQ-0X84KF51-02-WARNING
+    given: "d1 に未確認の故障の兆候がある"
+    when: "データ用の追加の確認の画面を開く"
+    then: "d1 と兆候の内容が表示され、確認コードを入力すると変更が始まる"
+  - id: AC-0X84KF51-10-WORSE
+    requirement: REQ-0X84KF51-03-RECONFIRM
+    given: "構成の変更を始めた状態で、d3 に新しい故障の兆候が出た"
+    when: "変更の段階を先に進めようとする"
+    then: "段階は停止して先に進まず、新しい兆候が表示され、確認コードで確認し直すまで再開しない"
+  - id: AC-0X84KF51-11-NOCODEAGAIN
+    requirement: REQ-0X84KF51-03-RECONFIRM
+    given: "兆候が悪化して段階が停止している"
+    when: "確認コードを入力せずに再開を要求する"
+    then: "拒否され、段階は停止したままである"
+  - id: AC-0X84KF51-42-EXPIRED
+    requirement: REQ-0X84KF51-03-RECONFIRM
+    given: "兆候が悪化して段階が停止し、確認コードの期限の 10 分が過ぎた"
+    when: "続きから進めることを要求する"
+    then: "同じ内容で新しい確認コードが出て、そのコードで確認すると変更が完了する"
+  - id: AC-0X84KF51-47-WORSEAGAIN
+    requirement: REQ-0X84KF51-03-RECONFIRM
+    given: "段階が停止して確認コードの期限が切れた後、兆候がさらに悪化した"
+    when: "出し直した確認コードで確認する"
+    then: "次の段階に進まずにもう一度停止し、さらに悪化した兆候が表示される"
+  - id: AC-0X84KF51-44-WRONGCODE
+    requirement: REQ-0X84KF51-03-RECONFIRM
+    given: "兆候が悪化して段階が停止し、誤った確認コードの入力を繰り返して依頼が取り消された"
+    when: "続きから進めることを要求する"
+    then: "新しい確認コードが出て、そのコードで確認すると変更が完了する"
+  - id: AC-0X84KF51-45-COUNTEXPIRED
+    requirement: REQ-0X84KF51-07-HOLDS
+    given: "sync の件数の上限の確認し直しを待っていて、確認コードの期限の 10 分が過ぎた"
+    when: "続きから進めることを要求する"
+    then: "通すファイルの一覧を示した新しい確認コードが出て、そのコードで確認すると変更が先に進む"
+  - id: AC-0X84KF51-46-BUSYCODE
+    requirement: REQ-0X84KF51-03-RECONFIRM
+    given: "兆候が悪化した時点で、ほかの操作が確認を待っている"
+    when: "段階が停止し、ほかの確認が終わった後に続きから進めることを要求する"
+    then: "停止は保存されていて、新しい確認コードが出て、そのコードで確認すると変更が完了する"
+  - id: AC-0X84KF51-43-DATALATE
+    requirement: REQ-0X84KF51-01-START
+    given: "データ用の追加の確認の画面を開いた後に、データ用の HDD が欠けた"
+    when: "確認コードを入力する"
+    then: "変更は始まらず依頼は取りやめ（履歴の表示は「取り消し」）として履歴に残り、欠けた HDD の交換が案内され、どの HDD にも書き込まれない"
+  - id: AC-0X84KF51-12-ONCE
+    requirement: REQ-0X84KF51-04-CONFIRM
+    given: "データ用の追加を確認コードで始めた"
+    when: "同じ確認コードでもう一度要求する"
+    then: "拒否される"
+  - id: AC-0X84KF51-13-NOCODE
+    requirement: REQ-0X84KF51-04-CONFIRM
+    given: "データ用の追加の画面を開き、確認コードを入力していない"
+    when: "追加の実行を直接要求する"
+    then: "拒否され、どの HDD にも書き込まれない"
+  - id: AC-0X84KF51-14-NOSECOND
+    requirement: REQ-0X84KF51-04-CONFIRM
+    given: "未使用の HDD を追加する変更を確認コードで始めた"
+    when: "初期化の段階に進む"
+    then: "確認コードをもう一度入力せずに初期化される"
+  - id: AC-0X84KF51-15-HASDATA
+    requirement: REQ-0X84KF51-04-CONFIRM
+    given: "追加する HDD にファイルがある"
+    when: "「退避済みか不要」を選ばずに確認コードを入力する"
+    then: "拒否され、中身の一覧が表示される"
+  - id: AC-0X84KF51-16-BYHAND
+    requirement: REQ-0X84KF51-05-ABORT
+    given: "データ用の追加の初期化が済み、新しい構成の sync が動いている"
+    when: "中止を選ぶ"
+    then: "対応表と fstab と SnapRAID の設定は元の構成になり、元の構成の sync が成功すると中止の完了と表示され、元からあるファイルのハッシュ値は変わらない"
+  - id: AC-0X84KF51-17-INITFAIL
+    requirement: REQ-0X84KF51-05-ABORT
+    given: "追加する HDD の初期化が失敗する"
+    when: "変更を実行する"
+    then: "自動で中止し、初期化の失敗の理由が表示され、追加した HDD はアンマウントされて /srv/pool に含まれない"
+  - id: AC-0X84KF51-18-WRITEFAIL
+    requirement: REQ-0X84KF51-05-ABORT
+    given: "取り外しでファイルを移している途中で、コピー先への書き込みが失敗する"
+    when: "失敗の後の /srv/pool を調べる"
+    then: "自動で中止し、書きかけのファイルは残らず、元のファイルはすべてハッシュ値が一致する"
+  - id: AC-0X84KF51-19-DATAMID
+    requirement: REQ-0X84KF51-05-ABORT
+    given: "データ用の追加で新しい構成の sync がまだ成功していないときに、d2 が欠けた"
+    when: "点検を実行する"
+    then: "変更は中止になり、d2 の交換が案内される"
+  - id: AC-0X84KF51-20-TOOLATE
+    requirement: REQ-0X84KF51-05-ABORT
+    given: "新しい構成の sync が成功した"
+    when: "中止を要求する"
+    then: "拒否される"
+  - id: AC-0X84KF51-21-RETRY
+    requirement: REQ-0X84KF51-05-ABORT
+    given: "中止の後の元の構成の sync が失敗した"
+    when: "中止をやり直す"
+    then: "中止中のまま sync がもう一度実行され、成功すると中止の完了になる"
+  - id: AC-0X84KF51-22-FORCEOFF
+    requirement: REQ-0X84KF51-05-ABORT
+    given: "PC が /srv/pool のファイルを開いているときに、sync の失敗で中止が始まった"
+    when: "プールを読み取り専用にする"
+    then: "閉じられるのを待たずに接続が切られ、読み取り専用になる"
+  - id: AC-0X84KF51-23-SAFETYSTOP
+    requirement: REQ-0X84KF51-05-ABORT
+    given: "構成の変更の最初の sync が、SnapRAID の安全のための異常終了で失敗し、元の構成の sync も同じ理由で失敗する"
+    when: "画面を見て、示された端末の手順を行ってから中止をやり直す"
+    then: "やり直す前は中止中のままで原因と端末の手順が表示され、やり直すと中止の完了になる"
+  - id: AC-0X84KF51-24-HWFAIL
+    requirement: REQ-0X84KF51-05-ABORT
+    given: "構成の変更中に d2 が故障し、sync できない"
+    when: "中止した後に d2 の交換を始める"
+    then: "交換が始められ、復元が終わった後に元の構成の sync が実行され、中止の完了になる"
+  - id: AC-0X84KF51-25-MIDCOPY
+    requirement: REQ-0X84KF51-06-RESUME
+    given: "取り外しでファイルを移している途中で電源が切れた"
+    when: "起動する"
+    then: "移し終えたファイルはそのまま使われ、書きかけは削除されてコピーし直され、書きかけのファイルは /srv/pool に表示されない"
+  - id: AC-0X84KF51-26-MIDINIT
+    requirement: REQ-0X84KF51-06-RESUME
+    given: "追加する HDD の初期化の途中で電源が切れた"
+    when: "起動する"
+    then: "変更は中止になり、元の構成の sync の成功の後に中止の完了と表示される"
+  - id: AC-0X84KF51-27-MIDSYNC
+    requirement: REQ-0X84KF51-06-RESUME
+    given: "新しい構成の sync の途中で電源が切れた"
+    when: "起動する"
+    then: "新しい構成の sync がもう一度実行され、定時の sync と scrub は実行されない"
+  - id: AC-0X84KF51-28-NOTIMER
+    requirement: REQ-0X84KF51-07-HOLDS
+    given: "構成の変更中である"
+    when: "定時の sync の時刻になる"
+    then: "SnapRAID は実行されず、停止で終わる"
+  - id: AC-0X84KF51-29-COUNT
+    requirement: REQ-0X84KF51-07-HOLDS
+    given: "変更の前の sync で、利用者が削除したファイルが件数の上限より多い"
+    when: "変更の中の sync を実行する"
+    then: "見送りになり、変更は先へ進まず、確認コードで 1 回だけ通すと変更の段階が先に進む"
+  - id: AC-0X84KF51-35-PARITYLATE
+    requirement: REQ-0X84KF51-01-START
+    given: "データ用の追加の確認の画面を開いた後に、パリティ用が欠けた"
+    when: "確認コードを入力する"
+    then: "始まらず、依頼は取り消され、パリティ用の修復か交換が案内され、追加する HDD には書き込まれない"
+  - id: AC-0X84KF51-36-REPLACED
+    requirement: REQ-0X84KF51-01-START
+    given: "欠けたパリティ用を交換して、sync が成功した"
+    when: "データ用の追加を始める"
+    then: "依頼を受け付けて、確認の画面が開く"
+  - id: AC-0X84KF51-37-REPLACE
+    requirement: REQ-0X84KF51-05-ABORT
+    given: "データ用の追加の新しい構成の sync 中に d2 が欠けて、中止中になった"
+    when: "d2 を別の HDD に交換して、復元を終える"
+    then: "中止の完了になり、元からあるファイルのハッシュ値は変わらない"
+  - id: AC-0X84KF51-38-PARITYLOST
+    requirement: REQ-0X84KF51-05-ABORT
+    given: "parity1 と parity2 があり、データ用の追加で新しい構成の sync がまだ成功していないときに、parity2 が欠けた"
+    when: "点検を実行するか、sync が失敗する"
+    then: "確認し直しを待たずに中止し、parity2 を交換するか、つなぎ直して画面で戻ったことを確認すると、中止の完了になる"
+  - id: AC-0X84KF51-39-UNCONFIRMED
+    requirement: REQ-0X84KF51-01-START
+    given: "欠けた parity2 をつなぎ直して、画面で戻ったことを確認していない"
+    when: "データ用の追加を始める"
+    then: "始まらず、画面で戻ったことを確認するか交換するよう案内される"
+  - id: AC-0X84KF51-40-BLIP
+    requirement: REQ-0X84KF51-05-ABORT
+    given: "新しい構成の sync 中に parity2 が欠けて中止になり、元の構成に戻す前に parity2 がつながり直した"
+    when: "点検を実行する"
+    then: "中止中のままになり、画面で戻ったことを確認するか交換すると、中止の完了になる"
+  - id: AC-0X84KF51-41-REUSE
+    requirement: REQ-0X84KF51-05-ABORT
+    given: "d5 の追加の新しい構成の sync 中に d2 が欠けて中止になった。予備の HDD は、追加しようとした HDD だけがある"
+    when: "追加しようとした HDD を d2 の交換先に選び、復元を終える"
+    then: "中止の完了になり、元からあるファイルのハッシュ値は変わらず、その HDD を抜いてよいとは表示しない"
+  - id: AC-0X84KF51-30-MOVED
+    requirement: REQ-0X84KF51-07-HOLDS
+    given: "取り外しで件数の上限より多いファイルを移し、ほかに削除と書き換えは無い"
+    when: "新しい構成の sync を実行する"
+    then: "見送りにならずに成功する"
+  - id: AC-0X84KF51-31-UNPLUG
+    requirement: REQ-0X84KF51-08-DONE
+    given: "d3 の取り外しが完了した"
+    when: "画面を見る"
+    then: "d3 だった HDD の型番とシリアルとともに「抜いてよい」と表示され、その HDD はマウントされていない"
+  - id: AC-0X84KF51-32-ABORTADD
+    requirement: REQ-0X84KF51-08-DONE
+    given: "データ用の追加を中止し、中止が完了した"
+    when: "画面を見る"
+    then: "追加しようとした HDD はマウントされておらず、「抜いてよい」と表示される"
+  - id: AC-0X84KF51-33-HISTORY
+    requirement: REQ-0X84KF51-08-DONE
+    given: "構成の変更が完了した"
+    when: "履歴を開く"
+    then: "変更の種類・対象の割り当て名・結果が 1 件だけ表示される"
+  - id: AC-0X84KF51-34-WRITABLE
+    requirement: REQ-0X84KF51-05-ABORT
+    given: "構成の変更を中止し、元の構成の sync が成功した。ほかに読み取り専用にする理由は無い"
+    when: "/srv/pool にファイルを保存する"
+    then: "保存できる"

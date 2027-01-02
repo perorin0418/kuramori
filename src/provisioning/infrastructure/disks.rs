@@ -114,7 +114,7 @@ pub fn mount_pool_degraded(env: &Env, branches: &[String], minfree: u64) -> Outc
 
 /// プールの最上位の所有者を設定する。最上位は、データ用の各 HDD の最上位にある。
 pub fn set_owner(env: &Env, layout: &StorageLayout, owner: &str) -> Outcome<()> {
-    for slot in DiskSlot::DATA {
+    for slot in layout.entries.keys().copied().filter(DiskSlot::is_data).collect::<Vec<_>>() {
         if let Some(e) = layout.entries.get(&slot) {
             env.must(Cmd::new("chown", &[&format!("{owner}:"), &e.mount]))?;
         }
@@ -152,7 +152,7 @@ pub fn format(env: &Env, disk: &SurveyedDisk, slot: DiskSlot, uuid: &str) -> Out
         .filter(|b| b.parts.len() == 1)
         .map(|b| b.parts[0].path.clone())
         .ok_or_else(|| Problem::new("作ったパーティションが見つかりません。", "HDD の接続を確認して、もう一度依頼してください。"))?;
-    env.must(Cmd::new("mkfs.xfs", &["-f", "-L", slot.name(), "-m", &format!("uuid={uuid}"), &part]).timeout(1800))?;
+    env.must(Cmd::new("mkfs.xfs", &["-f", "-L", &slot.name(), "-m", &format!("uuid={uuid}"), &part]).timeout(1800))?;
     env.must(Cmd::new("udevadm", &["settle"]))?;
     Ok(())
 }
@@ -162,10 +162,15 @@ pub fn write_keep_file(env: &Env, slot: DiskSlot) -> Outcome<()> {
     if slot.is_parity() {
         return Ok(());
     }
-    let path = env.paths.disk(slot.name()).join(keep_name(slot));
+    write_keep_file_in(&env.paths.disk(&slot.name()), slot)
+}
+
+/// `folder` に番兵ファイルを作る。内容と更新時刻は、割り当て名だけで決まる。
+pub fn write_keep_file_in(folder: &std::path::Path, slot: DiskSlot) -> Outcome<()> {
+    let path = folder.join(keep_name(slot));
     let content = format!("kuramori {slot}\nこのファイルは消さないでください。{slot} のファイルをすべて削除しても sync できるようにするためのものです。\n");
     // 2020-01-01T00:00:00 UTC に、割り当て名ごとの秒とナノ秒を足す。
-    let n = slot as u64 + 1;
+    let n = u64::from(slot.number()) + 1;
     let time = std::time::UNIX_EPOCH + std::time::Duration::new(1_577_836_800 + n, 123_456_000 + n as u32);
     let attempt = || {
         let mut f = fs::OpenOptions::new().write(true).create_new(true).open(&path)?;

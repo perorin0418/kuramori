@@ -2,7 +2,7 @@ format: sdh/feature@1
 id: FEAT-0006-POOL
 title: "故障したときの読み取り専用への切り替え"
 purpose: "NAS を管理する人のため。HDD が 1 台故障した後に書き込みや削除を続けると、復元できないファイルが増える。故障を見つけたら読み取り専用に切り替え、残ったファイルは読めるようにする。"
-stories: [STORY-0001]
+stories: [STORY-0001, STORY-0X810RQ8-ADD-DISK]
 requirements:
   - id: REQ-0006-01-RESTRICT
     ears: "データ用かパリティ用の HDD が欠けているのを見つけたとき、システムは /srv/pool を読み取り専用に切り替え、どの HDD が欠けているかを画面・ログ・Discord に通知しなければならない。既に読み取り専用のときに理由が増えた場合も、プールの切り替えとして 1 件記録する"
@@ -13,7 +13,7 @@ requirements:
       flows: [FLOW-0005-LAYOUT]
       contracts: [mergerfs, ディスクを初期化してマウントするコマンドと設定, findmnt, ENV-0005-DEVICE-UNPLUG]
   - id: REQ-0006-02-INTERVAL
-    ears: "プールを作り終えていて、動作の試験が HDD をアンマウントしていないとき、システムは画面を提供するサービスが起動したときと 5 分ごとに、5 台が正しい UUID でマウントされていて読めることを点検しなければならない"
+    ears: "プールを作り終えていて、動作の試験が HDD をアンマウントしていないとき、システムは画面を提供するサービスが起動したときと 5 分ごとに、構成のすべての HDD が正しい UUID でマウントされていて読めることを点検しなければならない"
     rationale: "AI が決めた：夜の sync まで待つと、復元できないファイルが増えるため"
     touches:
       context: provisioning

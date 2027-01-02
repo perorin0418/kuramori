@@ -30,6 +30,11 @@ impl DiskIdentity {
             or_unknown(&self.port)
         )
     }
+
+    /// `describe` の文を、項目の名前と値に分ける。文の形を知るのはこのファイルだけにする。
+    pub fn description_fields(text: &str) -> impl Iterator<Item = (&str, &str)> {
+        text.split('・').map(|part| part.split_once(' ').unwrap_or(("", part)))
+    }
 }
 
 fn or_unknown(text: &str) -> &str {
@@ -60,41 +65,94 @@ impl fmt::Display for DiskCapacity {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
+/// 割り当て名。データ用は d1 から、パリティ用は parity1（レベル 1）から parity6 まで。
+/// 並び順は、データ用を番号順、続けてパリティ用をレベル順。
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum DiskSlot {
-    D1,
-    D2,
-    D3,
-    D4,
-    Parity1,
+    Data(u32),
+    Parity(u8),
 }
 
-impl DiskSlot {
-    pub const ALL: [DiskSlot; 5] = [Self::D1, Self::D2, Self::D3, Self::D4, Self::Parity1];
-    pub const DATA: [DiskSlot; 4] = [Self::D1, Self::D2, Self::D3, Self::D4];
+/// SnapRAID が使えるパリティのレベルの数。
+pub const MAX_PARITY: u8 = 6;
 
-    pub fn name(&self) -> &'static str {
+impl DiskSlot {
+    pub const D1: DiskSlot = DiskSlot::Data(1);
+    pub const D2: DiskSlot = DiskSlot::Data(2);
+    pub const D3: DiskSlot = DiskSlot::Data(3);
+    pub const D4: DiskSlot = DiskSlot::Data(4);
+    pub const PARITY1: DiskSlot = DiskSlot::Parity(1);
+
+    /// 最初の構築で割り当てる名前（データ用 4 台とパリティ用 1 台）。
+    pub const INITIAL: [DiskSlot; 5] = [Self::D1, Self::D2, Self::D3, Self::D4, Self::PARITY1];
+
+    pub fn name(&self) -> String {
         match self {
-            Self::D1 => "d1",
-            Self::D2 => "d2",
-            Self::D3 => "d3",
-            Self::D4 => "d4",
-            Self::Parity1 => "parity1",
+            Self::Data(n) => format!("d{n}"),
+            Self::Parity(n) => format!("parity{n}"),
         }
     }
 
+    /// `name()` の逆。先頭が 0 の番号や範囲外の番号は受け付けない。
     pub fn parse(text: &str) -> Option<Self> {
-        Self::ALL.into_iter().find(|s| s.name() == text)
+        let number = |rest: &str| {
+            (rest.bytes().all(|b| b.is_ascii_digit()) && !rest.starts_with('0'))
+                .then(|| rest.parse::<u32>().ok())
+                .flatten()
+        };
+        if let Some(rest) = text.strip_prefix("parity") {
+            let n = number(rest)?;
+            return (n <= u32::from(MAX_PARITY)).then_some(Self::Parity(n as u8));
+        }
+        number(text.strip_prefix('d')?).map(Self::Data)
     }
 
     pub fn is_parity(&self) -> bool {
-        *self == Self::Parity1
+        matches!(self, Self::Parity(_))
+    }
+
+    pub fn is_data(&self) -> bool {
+        !self.is_parity()
+    }
+
+    /// 番号（データ用は d の後ろ、パリティ用はレベル）。
+    pub fn number(&self) -> u32 {
+        match self {
+            Self::Data(n) => *n,
+            Self::Parity(n) => u32::from(*n),
+        }
     }
 }
 
 impl fmt::Display for DiskSlot {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(self.name())
+        f.pad(&self.name())
+    }
+}
+
+impl Serialize for DiskSlot {
+    fn serialize<S: serde::Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        s.serialize_str(&self.name())
+    }
+}
+
+impl<'de> Deserialize<'de> for DiskSlot {
+    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        let text = String::deserialize(d)?;
+        Self::parse(&text).ok_or_else(|| serde::de::Error::custom(format!("割り当て名が不正です: {text}")))
+    }
+}
+
+#[cfg(test)]
+mod description_tests {
+    use super::*;
+
+    #[test]
+    fn description_fields_follow_describe() {
+        let id = DiskIdentity { model: "WD Blue".into(), serial: "WX11".into(), capacity: DiskCapacity(1), port: "2-1".into(), by_id: "x".into() };
+        let text = id.describe();
+        let fields: Vec<_> = DiskIdentity::description_fields(&text).collect();
+        assert_eq!(fields.iter().map(|f| f.0).collect::<Vec<_>>(), ["型番", "シリアル", "容量", "接続位置"]);
+        assert_eq!((fields[0].1, fields[1].1), ("WD Blue", "WX11"));
     }
 }

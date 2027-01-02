@@ -8,6 +8,10 @@ steps:
     via: REL-0013-LAYOUT-PROTECT
 end_to_end:
   - id: E2E-0005-LAYOUT
-    statement: "sync と scrub の前にマウントを点検する HDD は、いまの構成の 5 台と、UUID とマウント先まで一致する。1 台でも欠けているか、違う HDD がマウントされていれば、sync も scrub もしない"
+    statement: "sync と scrub の前にマウントを点検する HDD は、いまの構成（構成の変更の中の sync では、その段階の構成）のすべての HDD と、UUID とマウント先まで一致する。1 台でも欠けているか、違う HDD がマウントされていれば、sync も scrub もしない。"
     tolerance: 0
     rationale: "ストーリー STORY-0001 から：1 台が外れたまま sync すると、その HDD のファイルが消えたものとして扱われ、復元できなくなる"
+  - id: E2E-0X82VMPN-CHANGE-HOLD
+    statement: "「構成の変更中」の停止は、構成の変更の完了・中止の完了・取りやめ・開始できなかったときのどれでも解除される。解除の前に電源が切れたときは、起動したときに解除を依頼し直す"
+    tolerance: 0
+    rationale: "AI が決めた：停止が残ると定時の sync が止まり続け、追加した分も含めて復元できる状態が保たれない"

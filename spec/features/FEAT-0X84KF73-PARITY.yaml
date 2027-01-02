@@ -1,0 +1,173 @@
+format: sdh/feature@1
+id: FEAT-0X84KF73-PARITY
+title: "パリティ用の HDD・SSD の追加・取り外し・変更"
+purpose: "NAS を管理する人のため。パリティ用より大きい HDD を使いたいときや、2 台以上の同時の故障に備えたいときに、復元できる状態を保ったままパリティ用を変えられるようにする。"
+stories: [STORY-0X810RQ8-ADD-DISK]
+requirements:
+  - id: REQ-0X84KF73-01-COUNT
+    ears: "人がパリティ用を変えるとき、システムはパリティ用を 1 台以上 6 台以下にし、6 台あるときは追加を断って上限が 6 台であることを示さなければならない"
+    rationale: "人から聞いた（STORY-0X810RQ8-ADD-DISK の問い）：パリティ用は複数台を設定でき、1 台以上を必ず残す。AI が決めた：6 台は SnapRAID の上限"
+    touches:
+      context: provisioning
+      elements: [LayoutChange, INV-0X82DCNQ-LAYOUT-DISKS]
+      flows: [FLOW-0X81NFW8-PARITY-CHANGE]
+      contracts: [SnapRAID]
+  - id: REQ-0X84KF73-02-CONTENTSIZE
+    ears: "content ファイルをパリティ用の HDD にも置く構成になる変更を人が始めようとしたとき、システムは content ファイルを置くことになるパリティ用（既存のパリティ用を含む）の容量が、データ用の最大の容量にその 2% を加えた容量より小さければ始めず、必要な容量を示さなければならない"
+    rationale: "AI が決めた：パリティと content ファイルの両方が入る空きが要るため"
+    touches:
+      context: provisioning
+      elements: [LayoutChange, INV-0X84Z462-CONTENT-PLACE]
+      flows: [FLOW-0X81NFW8-PARITY-CHANGE]
+      contracts: [SnapRAID]
+  - id: REQ-0X84KF73-03-SIZE
+    ears: "パリティ用に HDD を選ぶとき、システムはデータ用のどの HDD よりも小さい容量の HDD を断り、必要な容量を示さなければならない"
+    rationale: "AI が決めた：小さいとパリティが入りきらず復元できないため"
+    touches:
+      context: provisioning
+      elements: [LayoutChange, INV-0207-PARITY-LARGEST]
+      flows: [FLOW-0010-REPLACEMENT-CAPACITY]
+  - id: REQ-0X84KF73-04-SAFE
+    ears: "パリティ用の追加・取り外し・変更の間、システムは現在の構成の sync を始めたときから新しいパリティの計算が成功するまで /srv/pool を読み取り専用にし、現在の構成で計算したパリティのうち 1 台分以上を書き換えてはならない"
+    rationale: "人から聞いた（STORY-0X810RQ8-ADD-DISK の問い）：パリティ用の増減・変更の間は読み取り専用にする。AI が決めた：計算の途中で故障すると、古いパリティも無ければ復元できないため"
+    touches:
+      context: provisioning
+      elements: [LayoutChange, INV-0X82DCN4-LAYOUT-ORDER, INV-0215-READ-ONLY-ON-FAILURE]
+      flows: [FLOW-0X81NFW8-PARITY-CHANGE]
+      contracts: [SnapRAID]
+  - id: REQ-0X84KF73-05-RESULT
+    ears: "パリティ用の変更の計算が成功したとき、システムは対応表を新しい構成にし、番号を 1 から続き番号にして、パリティ用の台数の HDD が同時に故障しても復元できるようにしなければならない"
+    rationale: "人から聞いた（STORY-0X810RQ8-ADD-DISK の問い）：複数台をパリティ用に設定できるようにする。AI が決めた：SnapRAID のパリティは番号を飛ばせないため"
+    touches:
+      context: provisioning
+      elements: [LayoutChange, INV-0X82DCSD-PARITY-LEVEL]
+      flows: [FLOW-0X81NFW8-PARITY-CHANGE]
+      contracts: [SnapRAID]
+  - id: REQ-0X84KF73-06-REVERT
+    ears: "パリティ用の変更を中止したとき、システムは元の構成のパリティを全体から計算し直し、成功するまで中止の完了にしてはならない"
+    rationale: "人から聞いた（STORY-0X810RQ8-ADD-DISK の問い）：中止して元に戻すためにパリティを全体から計算し直すことを、表示して進める"
+    touches:
+      context: provisioning
+      elements: [LayoutChange, INV-0X82DCPY-ABORT]
+      flows: [FLOW-0X81NFW8-PARITY-CHANGE]
+      contracts: [SnapRAID]
+  - id: REQ-0X84KF73-07-IDENTIFY
+    ears: "パリティ用の追加か変更で使う HDD のシリアルが空か重複するとき、システムは使用中の HDD を外させずに接続位置と容量で 1 台に特定し、型番と容量で区別できない未使用の HDD が 2 台以上あれば、1 台ずつ接続するよう案内しなければならない"
+    rationale: "人から聞いた（STORY-0X810RQ8-ADD-DISK の問い）：使用中の HDD を外さずに初期化できるようにする"
+    touches:
+      context: provisioning
+      elements: [LayoutChange, INV-0X82DCTM-NEW-DISK-ID]
+      flows: [FLOW-0001-DISK-IDENTITY]
+  - id: REQ-0X84KF73-08-GONE
+    ears: "パリティ用が 1 台でも欠けている間に人がパリティ用の追加・取り外し・別の HDD への変更を始めようとしたとき（欠けたパリティ用そのものを外す場合を含む）、システムは始めずに修復か交換を案内し、確認が済んだ変更が実行中に、新しい構成の sync が成功する前にパリティ用が 1 台でも欠けるか、変更先の新しいパリティ用が抜けるか読めなくなったとき（確認し直しを待っている間を含む）は中止し、追加する新しいパリティ用が抜けるか読めなくなったときは、それを使う段階の失敗として中止しなければならない"
+    rationale: "人から聞いた（STORY-0X810RQ8-ADD-DISK の問い）：パリティ用が欠けている間は実施できないようにし、修復するか置き換えてから行う。人から聞いた（STORY-0X810RQ8-ADD-DISK の問い）：無事なパリティ用を書き換えないと減らせないときは、交換を案内する"
+    touches:
+      context: provisioning
+      elements: [LayoutChange, INV-0X82DCMH-LAYOUT-START, INV-0X82DCR6-LAYOUT-RESUME]
+      flows: [FLOW-0X81NFW8-PARITY-CHANGE]
+acceptance:
+  - id: AC-0X84KF73-01-SIX
+    requirement: REQ-0X84KF73-01-COUNT
+    given: "パリティ用が 6 台ある"
+    when: "パリティ用の追加を始める"
+    then: "断られ、上限が 6 台であることが表示される"
+  - id: AC-0X84KF73-02-LASTONE
+    requirement: REQ-0X84KF73-01-COUNT
+    given: "パリティ用が 1 台である"
+    when: "その取り外しを始める"
+    then: "断られる"
+  - id: AC-0X84KF73-03-OVERDATA
+    requirement: REQ-0X84KF73-01-COUNT
+    given: "データ用が 1 台、パリティ用が 1 台で、parity1 と追加する HDD の容量がどちらもデータ用より 2% 以上大きい"
+    when: "パリティ用の追加を確認して完了する"
+    then: "追加が完了し、content ファイルは OS のディスクと d1 とパリティ用の 1 台の 3 か所にある"
+  - id: AC-0X84KF73-04-SAMESIZE
+    requirement: REQ-0X84KF73-02-CONTENTSIZE
+    given: "データ用が 1 台、パリティ用が 1 台で、parity1 がデータ用と同じ容量、追加する HDD はデータ用の 2 倍の容量である"
+    when: "追加する HDD をパリティ用の追加に選ぶ"
+    then: "content ファイルを置く parity1 に要る容量が表示されて断られ、どの HDD にも書き込まれない"
+  - id: AC-0X84KF73-05-SMALL
+    requirement: REQ-0X84KF73-03-SIZE
+    given: "一番大きいデータ用より 1 バイト小さい HDD がある"
+    when: "パリティ用の追加に選ぶ"
+    then: "断られ、必要な容量が表示され、どの HDD にも書き込まれない"
+  - id: AC-0X84KF73-06-EQUAL
+    requirement: REQ-0X84KF73-03-SIZE
+    given: "データ用が 4 台、パリティ用が 1 台で、一番大きいデータ用と同じ容量の HDD がある"
+    when: "パリティ用の追加に選ぶ"
+    then: "確認の画面に進める"
+  - id: AC-0X84KF73-07-RO
+    requirement: REQ-0X84KF73-04-SAFE
+    given: "パリティ用を追加している"
+    when: "/srv/pool にファイルを保存する"
+    then: "失敗し、ファイルは読める"
+  - id: AC-0X84KF73-08-KEEP
+    requirement: REQ-0X84KF73-04-SAFE
+    given: "parity1 を別の HDD に変更していて、新しいパリティの計算が失敗した"
+    when: "中止の後に d1 を空の HDD に交換して復元する"
+    then: "元の parity1 は構成に残っていて、d1 のファイルのハッシュ値がすべて一致する"
+  - id: AC-0X84KF73-09-TWO
+    requirement: REQ-0X84KF73-05-RESULT
+    given: "パリティ用を 1 台追加して完了し、ファイルを置いて sync した"
+    when: "データ用の 2 台を空の HDD に交換して順に復元する"
+    then: "2 台のすべてのファイルのハッシュ値が一致する"
+  - id: AC-0X84KF73-10-RENUMBER
+    requirement: REQ-0X84KF73-05-RESULT
+    given: "parity1 と parity2 がある"
+    when: "parity1 を取り外す"
+    then: "残った HDD が parity1 になり、d1 を交換して復元できる"
+  - id: AC-0X84KF73-11-SWAP
+    requirement: REQ-0X84KF73-05-RESULT
+    given: "parity1 をより大きい HDD に変更して完了した"
+    when: "一番大きいデータ用の追加の上限を調べる"
+    then: "新しい parity1 の容量まで追加でき、元の HDD には「抜いてよい」と表示される"
+  - id: AC-0X84KF73-12-FULL
+    requirement: REQ-0X84KF73-06-REVERT
+    given: "parity2 の追加の計算の途中で中止した"
+    when: "中止の完了の後に d1 を交換して復元する"
+    then: "d1 のファイルのハッシュ値がすべて一致する"
+  - id: AC-0X84KF73-13-NOTYET
+    requirement: REQ-0X84KF73-06-REVERT
+    given: "中止の後のパリティの計算が動いている"
+    when: "画面を見る"
+    then: "中止中と表示され、/srv/pool は読み取り専用である"
+  - id: AC-0X84KF73-14-INPLACE
+    requirement: REQ-0X84KF73-07-IDENTIFY
+    given: "使用中の HDD を接続したまま、シリアルを読めない HDD を 1 台接続した"
+    when: "パリティ用の追加に選び、確認コードを入力する"
+    then: "使用中の HDD を外さずに、その 1 台だけが初期化される"
+  - id: AC-0X84KF73-15-TWINS
+    requirement: REQ-0X84KF73-07-IDENTIFY
+    given: "型番と容量が同じでシリアルを読めない未使用の HDD が 2 台接続されている"
+    when: "別の HDD への変更の相手を選ぶ"
+    then: "選べず、1 台ずつ接続するよう案内される"
+  - id: AC-0X84KF73-16-REFUSE
+    requirement: REQ-0X84KF73-08-GONE
+    given: "parity1 と parity2 があり、parity1 が欠けている"
+    when: "parity2 の取り外しを始める"
+    then: "始まらず、parity1 の修復か交換が案内される"
+  - id: AC-0X84KF73-17-MISSINGONE
+    requirement: REQ-0X84KF73-08-GONE
+    given: "parity1 と parity2 があり、parity2 が欠けている"
+    when: "parity2 の取り外しを始める"
+    then: "始まらず、parity2 の修復か交換が案内される"
+  - id: AC-0X84KF73-18-NEWGONE
+    requirement: REQ-0X84KF73-08-GONE
+    given: "parity1 を別の HDD に変更する sync の実行中"
+    when: "新しい HDD が抜ける"
+    then: "parity1 は欠けにならず、中止されて、交換や画面の確認なしに元の構成に戻る"
+  - id: AC-0X84KF73-19-NEWGONEWAIT
+    requirement: REQ-0X84KF73-08-GONE
+    given: "parity1 の別の HDD への変更が、確認し直しを待っている"
+    when: "新しい HDD が抜ける"
+    then: "parity1 は欠けにならず、中止されて元の構成に戻る"
+  - id: AC-0X84KF73-20-ADDGONE
+    requirement: REQ-0X84KF73-08-GONE
+    given: "パリティ用の追加の途中で、確認が済んでいる"
+    when: "追加する新しい HDD が抜けて、それを使う段階が失敗する"
+    then: "欠けにならず、中止されて、交換や画面の確認なしに元の構成に戻る"
+  - id: AC-0X84KF73-21-ADDGONEWAIT
+    requirement: REQ-0X84KF73-08-GONE
+    given: "パリティ用の追加が、確認し直しを待っている"
+    when: "追加する新しい HDD が抜けてから、確認し直して再開する"
+    then: "それを使う段階が失敗し、欠けにならず、中止されて元の構成に戻る"

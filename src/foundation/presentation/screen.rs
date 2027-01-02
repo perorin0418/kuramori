@@ -29,6 +29,8 @@ pub struct Action {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Topic {
     Recovery,
+    /// 途中の構成の変更は、欠けた HDD の交換より先に案内する（再確認と中止の続きがあるため）。
+    Layout,
     MissingDisk,
     Unrecoverable,
     DiskSign,
@@ -75,11 +77,12 @@ impl Advice {
     }
 }
 
-pub const PAGES: [(&str, &str); 7] = [
+pub const PAGES: [(&str, &str); 8] = [
     ("/", "状態"),
     ("/build", "構築"),
     ("/restore", "復元"),
     ("/replace", "交換"),
+    ("/layout", "構成"),
     ("/share", "共有"),
     ("/history", "履歴"),
     ("/settings", "設定"),

@@ -1,7 +1,7 @@
 ---
 format: sdh/detail@1
 derives_from:
-  - { id: FEAT-0010-RESTORE, blob: e51caa09ac39270621078b25491d80ef21a43515 }
+  - { id: FEAT-0010-RESTORE, blob: 3e9e34f74aa9fbcaca9f413c9e740b8257b6a60e }
 ---
 # 復元の詳細
 

@@ -1,103 +1,114 @@
 format: sdh/panel@1
 bundle: model
-story: STORY-0002-SHARE
-delegation: "2026-12-29T13:57:24Z"
+story: STORY-0X810RQ8-ADD-DISK
+delegation: "2026-12-30T12:30:43Z"
 round: 1
 result: approved
-at: "2026-12-30T04:05:26Z"
-tool_version: 0.12.8
+at: "2026-12-31T17:28:21Z"
+tool_version: 0.12.9
 files:
     - path: spec/contexts/confirmation/model.yaml
-      blob: e2f01ab29e8e6a2544632f86b1b13aad09ed40fd
+      blob: a20684a519c7405fc35321c45cd1af00600cedd5
     - path: spec/contexts/foundation/model.yaml
       blob: 35f0af738b3e52cf9bdcfb659ef7e6e2e2cfa36c
     - path: spec/contexts/inventory/model.yaml
-      blob: 7f69fe2c6e27ba315752d8ce5c121ef72a5e2942
+      blob: a3b207b06541914c77236f65793b2250e81fe0f5
     - path: spec/contexts/journal/model.yaml
       blob: 48269b850503c5c4b68a27caa250cc30a876928c
     - path: spec/contexts/protection/model.yaml
-      blob: 810b7d4978cff5501575e371d0bf347f0f3e2c99
+      blob: 8755c2bf43631e7b8d11dc44108e4c459aba02d4
     - path: spec/contexts/provisioning/model.yaml
-      blob: 021b4ac5856f3f630602ef3d0e8a91ab6fa200b8
+      blob: b73e553b91f87d62837575f881d5a6b85286f4e9
     - path: spec/contexts/recovery/model.yaml
-      blob: ea095884475b7ad6583b17408235c9c489fdfd4a
+      blob: de8de4c0eb6ca091b3063e19bcee01fd31a712c3
     - path: spec/contexts/sharing/model.yaml
-      blob: af3b9eba920091bb599b0814fe177243dc5e1cdf
+      blob: 95962a6d6d6ee1794d7956ed3d4e45eea35b25d5
     - path: spec/field.yaml
       blob: a6112209fe92640bd151c3df023ba23b06459f51
     - path: spec/flows/FLOW-0001-DISK-IDENTITY.yaml
-      blob: 9b8e053586d8a568b5a636ad1e71e9cc46631a35
+      blob: ee96a7c226c6e09e14ab691d08bb065bce48fbad
     - path: spec/flows/FLOW-0002-CONFIRMED-TARGET.yaml
-      blob: f614879f8398cc24c7bf47ace2361a730465d89b
+      blob: e1ae0482fd46e55302c6c587dcf7421f34b45fc7
     - path: spec/flows/FLOW-0003-CONFIRMED-RECOVERY.yaml
       blob: ce11d9c782e8f6114dcaab133c152d0cb7e72816
     - path: spec/flows/FLOW-0004-CONFIRMED-SYNC.yaml
       blob: 8a351c85969c6ae8664551e89bfb9e2283d37fec
     - path: spec/flows/FLOW-0005-LAYOUT.yaml
-      blob: 1dacb159747921866578bfc41331db5098bc8813
+      blob: ab0422279975c4d0adc8be533835aebb7f2bda9a
     - path: spec/flows/FLOW-0006-RECOVERY-HOLD.yaml
       blob: 89018d2faf3272d87ced1d27c592403f76a7cdd3
     - path: spec/flows/FLOW-0007-DISK-HEALTH.yaml
-      blob: fac6184d79f524ef99b9cb0d18a5416e4eeb8742
+      blob: 2b28f0485db1e76925df52300ae5c60ad49c2918
     - path: spec/flows/FLOW-0008-REPLACED-DISK.yaml
-      blob: 4ee58bc90c741828e173e32c6e470513e4652151
+      blob: 94d1f8483524298a3164a100e3ff4ad7dfced4e1
     - path: spec/flows/FLOW-0009-SLOT-CAPACITY.yaml
-      blob: d25ff1031eb5fae7336ab87be0c52a99501cd799
+      blob: 1e4d61b7738e5bce04e7557b49d9d84838bdc10f
     - path: spec/flows/FLOW-0010-REPLACEMENT-CAPACITY.yaml
-      blob: 51d6159a1145820c62a6cd0fa43cb5fd02cd0ae7
+      blob: c8ba412b4c2c694898f618c0a0ed7e529d1bf721
     - path: spec/flows/FLOW-0011-SYNC-RECORD.yaml
       blob: 81e8c977130478498cf4a7c3e2947db668ae7dae
     - path: spec/flows/FLOW-0012-CONFIRMED-PASSWORD.yaml
       blob: fdefaf1d8fc9a678934fbb30d7a6e4b38d728b93
     - path: spec/flows/FLOW-0013-TRASH-COUNT.yaml
-      blob: 140d06ed722a2daaa1cfee486c5c5ccf1860edee
+      blob: 5e3e5ab49f0114c7917afa72de22153ce5997389
     - path: spec/flows/FLOW-0014-SHARE-REMOUNT.yaml
-      blob: f6a5625a31afee9174069a41f0d3fd69fb3b71f5
+      blob: b98d77a673687964e8f47beaa0829fa86f0bc79a
+    - path: spec/flows/FLOW-0X81NFV0-CONFIRMED-CHANGE.yaml
+      blob: faa1c11946165f833fed1c3def9ef61d7435d9bb
+    - path: spec/flows/FLOW-0X81NFVM-EVACUATION.yaml
+      blob: e090a3cee48f2c422ea014eb9a83252311554d10
+    - path: spec/flows/FLOW-0X81NFW8-PARITY-CHANGE.yaml
+      blob: 2c58ba923ddecbc2dbfc9847698c21b4986823ff
     - path: spec/strategic/context-map.yaml
-      blob: aa70f296f29b27709f0d147ff722ad5fa5f6647b
+      blob: b9fa75a2b8effb441c06d925855e5e1873300c3d
     - path: spec/strategic/glossary.yaml
-      blob: 187100b09626aae13e89971ae28719d08be548e7
+      blob: d68156759b491c38fdbfab26313cbfce71a6e48f
     - path: spec/strategic/quality.yaml
       blob: 740f838e7a99f6503412526104abcb69ac7f189c
 votes:
     - panelist: advocate-1
       stance: advocate
       vote: approve
-      reason: STORY-0002-SHARE の最後の答え（消えると明記して公開し、画面の警告と説明を具体的にする）に応えて、構築で決めた「残す空き」を PoolAccess で provisioning から sharing へ渡し、INV-0710-MOVE が移せない条件と警告の文を実際の動き（ENV-0011）に合わせています。保存・削除と 30 日のごみ箱（「何をしたい」と人の答え）も保たれ、次の工程は迷わず進めます。
+      reason: 差分は、追加中の新しい HDD や変更先の新しいパリティ用が sync の前に抜けたとき、交換や画面の確認を待たずに元の構成へ戻すと決めたものです。 「今の 5 台と中のファイルはそのままで」容量を増やし、失敗しても作り直しや退避をしないで済むというストーリーに応えています。 人の最新の答え（パリティ用が欠けている間は実施させず、修復か置き換えを先にする）とも、INV-0X82DCMH・INV-0X82DCR6・REQ-0X84KF73-08-GONE が食い違っていません。
       concerns:
-          - 後の工程で直すこと（資料にある予定どおり）。spec/features/FEAT-0015-TRASH.yaml の警告の要求と受け入れ基準（16 行目、97〜104 行目）はまだ 50 GB 固定です。構築で決めた残す空きに合わせ、初期値でない値（例えば 100 GB と 20 GB）の受け入れ基準と試験を足してください。
-          - INV-0710-MOVE の「この限界を画面に書き」は、機能仕様で文言を決めるときに「データ用の HDD の空きがどれも残す空きを下回ると」という条件と、その値が利用者に分かる形にしてください。
-          - PoolAccess の minfree を構築の記録とマウント中の fstab のどちらから読むかは、実装で実際に効いている値と一致させてください。読めないときに 0 扱いにすると警告が出なくなります。
+          - 非阻害。INV-0X82DCR6-LAYOUT-RESUME の「欠けた HDD があるときは、交換するか、つなぎ直して画面で戻ったことを確認した後に、中止の続きを行う」は、追加中の新しい HDD が対象外であることを同じ文では述べていません。 INV-0215 が「追加中の新しい HDD は欠けとしない」「交換や画面の確認を待たずに中止を完了する」と定め、受入基準 AC-0X84KF5P-15・16 と AC-0X84KF73-18 から 21 もあるので、次の工程は迷いません。
+          - 非阻害。INV-0215 の「元の HDD を戻す処理」という語は、INV-0X82DCPY-ABORT の手順に出てきません。 実装と検証で、この処理が済んだかどうかと中止直前の段階を保存し、再起動をまたいでも同じ判定になることを確かめるとよいです。
+          - 非阻害。sdh check はエラーなしの条件付き合格です。SIGNOFF-STALE は今回の修正で承認が失効したもので、model の承認の記録し直しが要ります。 feature と verify の承認も失効しています。SPEC-BLUR は機能仕様側の警告で、model を止める理由にはしません。未観測 32 件と仮定 1 件の中身は見ていません。
     - panelist: advocate-2
       stance: advocate
       vote: approve
-      reason: 差分の INV-0710-MOVE と両方の PoolAccess は、STORY-0002-SHARE の最後の答え「消えると明記して公開する。画面の警告と説明を具体的にする」に沿い、ENV-0011 の「どの HDD の空きも下限を切ると消える」とも一致する。構築で決めた残す空きが sharing に渡るので、「保存・削除もしたい」の限界を実際の値で知らせる形に次の工程が迷わず進める。
+      reason: 追加・取り外し・パリティ変更の条件、段階の順序、中止・再開がモデルで決まっていて、ストーリーの「今の 5 台と中のファイルはそのままで容量を増やし、追加分も 1 台の故障から復元できる」に応えています。今回の INV-0215 の変更は、FEAT-0X84KF73-PARITY と FEAT-0X84KF5P-ADD-DATA の要求・受入基準（NEWGONE・ADDGONE 系）と合い、「パリティが欠けている場合は実施できないようにする」という最新の答えとも食い違いません。
       concerns:
-          - 後の工程で直すこと。spec/features/FEAT-0015-TRASH.yaml の警告の要求は 50 GB 固定なので、残す空きに合わせ、初期値でない値の受け入れ基準と試験を足す（資料にある予定どおり）。
-          - 前の合議の指摘では、コード側の残す空きは構築の記録と fstab の 2 か所にある。実装では、実際にマウントしている minfreespace と一致する値を PoolAccess に渡し、読めないときに 0 扱いで警告が出なくならないようにする。今回はコードを読んでいない。
+          - 追加中の新しい HDD が確認し直しを待つ間に抜けた場合は、人が再開して段階が失敗するまで中止されません（人が中止を選ぶこともできます）。パリティ用の追加ではその間 /srv/pool が読み取り専用のままになりうるので、画面の案内は実装で確認するとよいです。直す必要はありません。
+          - sdh check の警告は、承認の失効（SIGNOFF-STALE。feature・model・verify の承認の取り直しが必要）と SPEC-BLUR（順序を持つ方針の未参照）です。処理の順序は INV-0X82DCN4-LAYOUT-ORDER などで決まっているので、model を進める妨げにはなりません。
+          - 未観測 32 件と仮定 1 件の中身は見ていません。
     - panelist: neutral-1
       stance: neutral
       vote: approve
-      reason: STORY-0002-SHARE の最後の答え「消えると明記して公開する。画面の警告と説明を具体的にする」に対し、sharing の INV-0710-MOVE は消える条件（データ用のすべての HDD の空きが残す空きを下回り、移し先のフォルダを新しく作る必要がある）と、当てにしない範囲、残す空きの値を示す警告を決めている。 値は provisioning と sharing の PoolAccess で同じ定義（構築で決めたバイトの整数、初期値 50 GB）になり、ENV-0011・戦略設計とも合うので、次の工程へ進めてよいと見ます。
+      reason: 前回の合議後の INV-0215 の変更は、追加中や変更先の新しい HDD が sync の成功前に抜けた場合に、元の 5 台の構成へ自動で戻すと決めたもので、「今の 5 台と中のファイルはそのままで」「追加した分も 1 台の故障から復元できる」に応えています。人の答え（パリティ用が欠けている間は実施させない、失敗は自動で中止して理由を表示する）とも食い違わず、要求・受入基準・LayoutChange の各不変条件とそろっているので、次の工程へ進めます。
       concerns:
-          - '後の工程で直すこと: 機能仕様に、初期値でない残す空きの受け入れ基準と試験を必ず足す（例: 下限 100 GB で全 HDD の空きが 60 GB なら警告が出る、下限 20 GB で空きが 30 GB なら出ない）。 初期値だけで試すと、50 GB 固定の実装でも合格する。資料にも予定として書かれているので、差し戻す理由にはしない。'
-          - PoolAccess の「構築で決めた値」を、実装で構築の記録と fstab の minfreespace のどちらから読むかは、model には書かれていない（前の戦略設計の合議の指摘では 2 か所にある。今回コードは読んでいない）。 読めないときに 0 として扱うと警告が出ないので、実装では、マウントに使っている値と一致することを確かめる。
-          - INV-0710-MOVE の rationale は「限界は受け入れて注意を出す」までで、最後の答え（仕様と試験を実際の動きに合わせる）には触れていない。内容は一致しているので、直さなくても後の工程は困らない。
-          - sdh check は条件付きの合格だが、資料に条件（未観測の範囲）の内訳が無く、確かめていない。git diff も実行できないため、差分は資料の記述と現在の model.yaml で確かめた。
+          - INV-0303-PRECHECK（protection）は、HDD の欠けを failed ではなく skipped で終わらせます。一方 INV-0215 は、追加中の新しい HDD が抜けたら「それを使う段階の失敗」として中止するとしています。戦術設計か機能仕様で、新しい HDD が原因の skipped を段階の失敗として扱うこと（待ちにしないこと）を明確にし、テストで確かめてください。INV-0215 と AC-0X84KF73-20 / AC-0X84KF5P で結果は決まっているので、反対の理由にはしません。
+          - 追加する新しい HDD は対応表に無く、DiskWatch の対象外です。確認し直しを待っている間に抜けた場合は、人が再開するまで中止されません（パリティ用の別の HDD への変更とは扱いが違います）。AC にそのとおり書かれた意図的な決定ですが、画面で待ちの状態と、中止を選べることが分かるようにしてください。
+          - INV-0215 は、欠けの定義、構成の変更中の例外、中止の扱い、読み取り専用の理由が 1 つの文に詰まり、実装で読み違えやすいです。実装時は条件ごとのテストに分けることを勧めます。
+          - check の SIGNOFF-STALE（feature・model・verify）は、今回の変更に伴うものです。合議の後に承認し直してください。SPEC-BLUR（順序を持つ方針の未参照）は、順序が INV-0X82DCN4-LAYOUT-ORDER にあるので、この工程では直さなくてよいと判断します。未観測 32 件と仮定 1 件は、中身を確認していません。
+          - 確認の範囲は、ストーリー、差分、check、要判断事項、AI レビュー、provisioning の model.yaml 全体と、protection・inventory の関係する不変条件、パリティ用と追加の要求・受入基準の関係箇所です。ほかの model.yaml、strategic、flows は、直前の合議から変更が無い前提で読み直していません。木は前半だけ読みました。
     - panelist: skeptic-1
       stance: skeptic
       vote: approve
-      reason: STORY-0002-SHARE の最後の答え（消えると明記し、画面の警告と説明を具体的にする）に対し、INV-0710 は移せない条件を「データ用のすべての HDD の空きが残す空きを下回る」とし、ENV-0011 と一致する。警告に使う値は provisioning から PoolAccess で sharing へ渡ると両方の model.yaml で決まっており、次の工程は迷わず進める。
+      reason: 直前の合議後に変わった INV-0215 の文は、INV-0X82DCR6・INV-0X82DCPY・追加とパリティの受入基準と食い違っていません。 新しい HDD が途中で抜けても元の構成に戻るので、ストーリーの「今の 5 台と中のファイルはそのままで」と、最新の答え（パリティ用が欠けている間は実施できないようにし、修復か置き換え）に応えています。 差し戻すほどの欠けや、次の工程を止める曖昧さは見つかりませんでした。
       concerns:
-          - '後の工程で直すこと: spec/features/FEAT-0015-TRASH.yaml 16 行目の警告条件、src/sharing の LOW_SPACE と share.rs の「50 GB」の文言、tests/acceptance/trash.rs 163 行目がまだ固定値。下限を 50 GB より大きくすると、消える状態でも警告が出ない。資料のとおり、初期値でない残す空きの受け入れ基準と試験が必要。'
-          - packaging/check-trash-on-mergerfs.sh は、前の合議の指摘では minfreespace=1000T でもごみ箱に残ることを期待していて、ENV-0011 と逆（今回はスクリプトの先頭だけを検索で確認）。試験の工程で ENV-0011 の verify の 3 条件に合わせる。
-          - model.yaml は PoolAccess の残す空きを「構築で決めた値」とするが、実装には構築の記録と fstab の行の 2 つの出どころがある（pool.rs 124・158 行目付近）。実装の工程で、警告の値がマウント中の minfreespace と一致することを確かめる。
-          - sdh check の「条件付きの合格」の条件の中身は資料に無く、確認していない。git diff と sdh story tree は実行できないため、対象ファイルを直接読んで確認した。
+          - 変更先の新しいパリティ用が「確認し直しを待っている間」に抜けたことを、何が検出するかが明示されていません。 POL-0201-WATCH の点検対象は「構成のすべての HDD」で、新しい HDD は欠けにもしないので、そのままの実装では AC-0X84KF73-19-NEWGONEWAIT を満たせないおそれがあります。 実装では、点検の対象に変更先の新しい HDD を含めるか、POL-0201 に一文足すとよいです。初期化より前に抜けた場合も同じです。
+          - 確認し直しを待っている間に新しい HDD が抜けたとき、パリティ用の別の HDD への変更は即座に中止し、追加は再開して段階が失敗してから中止します。 文と受入基準はそろっていますが、データ用の追加やパリティ用の追加では、画面に「抜けた」ことが出ないまま確認を求める形になりえます。実装では画面に状態を出すことが望ましいです。
+          - INV-0215 は、欠けとしない対象の列挙の途中に追加の場合の中止の規則が入り、「番号を付け替える…割り当て名」が列挙の続きだと読み取りにくくなっています。 意味は取れるので差し戻しの理由にはしません。
+          - REQ-0X84KF5P-03-POOL と REQ-0X84KF73-08-GONE の touches.elements に、INV-0215（欠けとしない規則）がありません。 テストとの対応を追うときに漏れる可能性があります。
+          - sdh check には承認の失効（SIGNOFF-STALE）が feature・model・verify の 3 件残っています。 文を変えたことによるものなので、合議の後に承認し直す必要があります。SPEC-BLUR 6 件と未観測 32 件・仮定 1 件は、今回の差分で新しく生じた問題とは確認していません（未観測と仮定の中身は読んでいません）。
     - panelist: skeptic-2
       stance: skeptic
       vote: approve
-      reason: STORY-0002-SHARE の最後の答え（消えると明記し、画面の警告と説明を具体的にし、仕様を実際の動きに合わせる）に対し、INV-0710-MOVE は移せない条件と警告の条件・示す値を書いており、ENV-0011 とも合う。 両コンテキストの PoolAccess に残す空きがそろったので、次の工程は構築で変えた値を使って迷わず進める。
+      reason: |
+          今回の INV-0215 の変更は、ストーリーの「今の 5 台と中のファイルはそのままで」と、答え「自動で中止し、理由を画面に表示する」に沿っています。新しい HDD が抜けても交換待ちにならず元の構成に戻り、元の構成のパリティ用の欠けを止める答えとも矛盾しません。 要求と受入基準（AC-0X84KF73-18〜21、AC-0X84KF5P-15・16）とも一致し、sdh check は警告だけで、要判断事項はありません。
       concerns:
-          - '後の工程で決めること: PoolAccess の minfree を構築の記録と fstab のどちらから読むか。読めないときに 0 扱いにすると警告が一度も出ないので、初期値を使うか、判定できないと示すかを機能仕様か実装で決める（前の strategy の合議の指摘で、model.yaml には「構築で決めた値」としか書かれていない）。'
-          - '受け入れ基準と試験: 初期値以外の値（20 GB と 100 GB など）で確かめる。境界は「下回る」なので、1 台でも空きが残す空きと同じかそれ以上なら警告せず、全台が未満なら警告する、の両側を入れる。'
-          - '後の工程で直すこと: FEAT-0015-TRASH.yaml の 16 行目の要求は 50 GB 固定のままで、INV-0710 と食い違う。資料のとおり機能仕様の工程で直し、画面の常設の説明にも値と条件が出るようにする。'
+          - "（非阻害）「変更先の新しいパリティ用が抜けたら、欠けとせず中止する（確認し直しを待っている間を含む）」という引き金は、StoragePool 側の INV-0215 にしか書かれていません。 LayoutChange 側の INV-0X82DCR6 は「欠けたら中止」と「段階の失敗」だけで、INV-0X82DCPY の失敗の条件にも含まれません。 REQ-0X84KF73-08-GONE の touches にも INV-0215 がありません。 確認し直しの待ちの間は実行中の段階が無く、POL-0201-WATCH は欠けを見つける定義なので、誰が検知して abort を呼ぶかを実装で決め、AC-0X84KF73-19 で必ず試してください。\n"
+          - "（非阻害）追加中の新しい HDD が、sync の開始前や段階の合間（件数の上限の待ちを含む）に抜けた場合、段階の処理が自然に失敗するとは限りません。 データ用は管理用のファイルしか記録前の中身が無いため、sync が成功し得ます。新しいパリティ用は、空のマウント先に root で書き込み得ます。 実装では、各段階の前後に新しい HDD のマウント・UUID・読めることを確かめ、満たさなければ段階の失敗にしてください。\n"
+          - "（非阻害、以前の合議でも指摘）パリティ用を別の HDD に変更している間は、例外のため、外した元のパリティ用の欠けを検知しません。 元の HDD を抜かないという案内を、後の工程で確かめてください。\n"
+          - SIGNOFF-STALE（feature・model・verify の承認の失効）は、変更に伴う想定どおりのものです。合議の後に承認し直してください。

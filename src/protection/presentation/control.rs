@@ -139,7 +139,7 @@ pub fn trial(desk: &Desk, built: bool) -> Outcome<Html> {
         SetupState::AwaitingReboot => html!(
             "{}{}{}",
             items,
-            notice(Tone::Info, "Pi を再起動してもよいですか", html!("<p>電源を入れたときに、5 台と /srv/pool が自動で戻ることを確かめます。Pi で動いているほかの作業は中断します。再起動の後は、残りの試験が自動で進みます。</p>")),
+            notice(Tone::Info, "Pi を再起動してもよいですか", html!("<p>電源を入れたときに、登録している HDD と /srv/pool が自動で戻ることを確かめます。Pi で動いているほかの作業は中断します。再起動の後は、残りの試験が自動で進みます。</p>")),
             button("/trial/reboot", Press::Main, "Pi を再起動する", &[]),
         ),
         SetupState::Untested if !setup.failure.is_empty() => html!(
